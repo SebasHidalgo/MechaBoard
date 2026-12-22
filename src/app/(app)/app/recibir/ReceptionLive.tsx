@@ -37,7 +37,7 @@ export function ReceptionLive({
   const topic = UUID.test(id) ? topics.reception(shopId, id) : null;
   const step = stepOf(params.get("paso")) ?? 0;
   const others = usePresence(topic, person, step);
-  // Leaving Recibir: step 8's typed promise, carried between its steps, goes (KeptForm's `carry`).
+  // Leaving Recibir: step 8's typed acceptance, carried between its steps, goes (KeptForm's `carry`).
   useEffect(() => forgetCarried, []);
   return (
     <Others value={{ others, people }}>

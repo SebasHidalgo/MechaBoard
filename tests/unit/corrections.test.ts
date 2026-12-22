@@ -10,18 +10,16 @@ import {
 // A received reception's corrections (docs/f2.md, R12, F2-H2): which steps, and each part from what to what, in words.
 
 describe("what is corrected", () => {
-  it("every step after the plate, and the promise; never the plate or the acceptance", () => {
-    expect(CORRECTABLE).toEqual([2, 3, 4, 5, 6, 8]);
-    expect([1, 7, 9, 0, NaN].some(isCorrectable)).toBe(false);
+  it("every step after the plate but the photos; never the plate, the acceptance or the estimated date (F2-J3)", () => {
+    expect(CORRECTABLE).toEqual([2, 3, 4, 5, 6]);
+    expect([1, 7, 8, 9, 0, NaN].some(isCorrectable)).toBe(false);
     expect(Object.keys(PART_TITLE)).toEqual([
       "brought_by",
       "reported",
       "reading",
       "damages",
       "belongings",
-      "promise",
     ]);
-    expect(PART_TITLE.promise).toBe("Se lo prometió para");
   });
 });
 
@@ -107,17 +105,7 @@ describe("from what to what", () => {
     });
   });
 
-  it("the promise, its day and hour in Costa Rica", () => {
-    expect(
-      sides(
-        "promise",
-        { promised_at: "2026-12-17T22:00:00+00:00" },
-        { promised_at: "2026-12-18T14:30:00+00:00" },
-      ),
-    ).toEqual({
-      before: momentShown(new Date("2026-12-17T22:00:00Z")),
-      after: momentShown(new Date("2026-12-18T14:30:00Z")),
-    });
+  it("a moment, its day and hour in Costa Rica", () => {
     expect(momentShown(new Date("2026-12-17T22:00:00Z"))).toBe(
       "17 de diciembre de 2026, 4:00 p. m.",
     );

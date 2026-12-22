@@ -8,12 +8,10 @@ import { buttonVariants } from "@/components/ui/button";
 import { HowItWorks } from "@/components/ui/how-it-works";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
-import { crDay, receptionNumber } from "@/lib/acceptance";
-import { addDays, addMonths } from "@/lib/calendar";
+import { receptionNumber } from "@/lib/acceptance";
 import { CORRECT_TITLE, isCorrectable } from "@/lib/corrections";
 import { plateShown } from "@/lib/customer-display";
 import { receptionHref } from "@/lib/reception";
-import { crTime } from "@/lib/time-of-day";
 import { requireShopSession } from "@/server/auth/session";
 import { carriedAnswer } from "@/server/actions/carry";
 import { newFormToken } from "@/server/actions/once";
@@ -54,7 +52,7 @@ const CLOSED = {
   },
 } as const;
 
-// One part of a received reception, corrected (F2-H2): the step's fields as received, or the promise's pickers.
+// One part of a received reception, corrected (F2-H2): the step's fields as received.
 export default async function Page({
   params,
   searchParams,
@@ -104,7 +102,6 @@ export default async function Page({
       </div>
     );
   }
-  const today = crDay(new Date());
   const answer = await carriedAnswer(query);
   const initial = valuesOf(r);
   return (
@@ -133,13 +130,6 @@ export default async function Page({
               formToken={newFormToken()}
               initial={initial}
               drawing={r.drawing}
-              promise={{
-                today,
-                // Within a year of the receipt, as the server and the database hold it.
-                max: addDays(addMonths(crDay(r.receivedAt), 12), -1),
-                date: crDay(r.promisedAt),
-                time: crTime(r.promisedAt),
-              }}
               cancelHref={back.href}
             />
           </KeptForm>

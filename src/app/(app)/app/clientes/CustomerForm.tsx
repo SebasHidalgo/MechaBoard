@@ -24,7 +24,7 @@ import { refusalToast } from "@/lib/answer";
 import { ID_TYPE_LABEL } from "@/lib/customer-display";
 import { customerFieldErrors, ID_EXAMPLE, ID_HINT } from "@/lib/customer-form";
 import { LIMITS, type IdType } from "@/lib/customers";
-import { phoneE164, phoneLine } from "@/lib/normalize";
+import { phoneE164 } from "@/lib/normalize";
 import { staleSafe } from "@/lib/stale-action";
 import { useFieldErrors } from "@/lib/use-field-errors";
 import { useHydrated } from "@/lib/use-hydrated";
@@ -36,6 +36,11 @@ import {
   updateCustomerAction,
 } from "./actions";
 import type { NewOwnerOf } from "../vehiculos/owner";
+import {
+  LandlineTag,
+  LandlineWhatsapp,
+  readsLandline,
+} from "../../LandlineWhatsapp";
 
 const FIELDS = [
   "kind",
@@ -85,10 +90,6 @@ const hintFor: Record<(typeof PERSON_TYPES)[number], string> = {
     "hidden group-has-[[name=idType]_option[value=passport]:checked]/form:inline",
 };
 
-const lineOf = (typed: string) => {
-  const e164 = phoneE164(typed);
-  return e164 ? phoneLine(e164) : null;
-};
 const digits = (s: string) => s.replace(/\D/g, "").length;
 
 // Whole enough to ask about: a fixed length right away; a length that varies once the field is left.
@@ -303,7 +304,7 @@ export function CustomerForm({
       )
     );
   };
-  const landline = !!customerId && lineOf(phone) === "landline";
+  const landline = readsLandline(phone);
 
   return (
     <form
@@ -375,9 +376,12 @@ export function CustomerForm({
 
         <div className="grid gap-x-4 gap-y-6 sm:grid-cols-2">
           <div className="grid content-start gap-1.5">
-            <label htmlFor="phone" className="text-app-label font-bold">
-              Teléfono
-            </label>
+            <div className="flex items-end gap-x-3">
+              <label htmlFor="phone" className="text-app-label font-bold">
+                Teléfono
+              </label>
+              <LandlineTag landline={landline} />
+            </div>
             <MaskedInput
               id="phone"
               name="phone"
@@ -399,19 +403,11 @@ export function CustomerForm({
               {phoneHint(phone)}
             </p>
             {err("phone")}
+            <LandlineWhatsapp
+              landline={landline}
+              defaultChecked={v.landlineWhatsapp === "on"}
+            />
           </div>
-          {landline && (
-            // Level with the phone field beside it: its label's line and gap above, its height.
-            <label className="flex min-h-13 cursor-pointer items-center gap-3 self-start rounded-control border-2 border-border-subtle bg-surface-paper px-3.5 py-2 has-checked:border-border-strong sm:mt-[calc(var(--text-app-label)*var(--text-app-label--line-height)+0.375rem)]">
-              <input
-                type="checkbox"
-                name="landlineWhatsapp"
-                defaultChecked={v.landlineWhatsapp === "on"}
-                className="size-6 min-h-0 shrink-0 cursor-pointer accent-ink"
-              />
-              <span className="font-bold">Este fijo tiene WhatsApp</span>
-            </label>
-          )}
         </div>
 
         <div className="grid gap-1.5">

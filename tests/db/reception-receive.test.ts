@@ -157,7 +157,7 @@ async function ready(s = shop) {
   await saved(id, 7, { photosNone: "1", photosNoneReason: "Sin cámara." });
   return { ...c, id };
 }
-// Step 8 as the page sends it: tomorrow at 10 (the pickers' date and time, F2-H2), the box ticked for what the page shows, a name.
+// Step 8 as the page sends it: accepted at the counter, the box ticked for what the page shows, a name; no date since F2-J3.
 async function step8(id: string, more: Record<string, string> = {}) {
   const d = await draftById(shop.ctx.owner, id);
   const { rows } = await owner.query(
@@ -166,8 +166,7 @@ async function step8(id: string, more: Record<string, string> = {}) {
   );
   return {
     receptionId: id,
-    date: crDay(new Date(Date.now() + 86_400_000)),
-    time: "10:00",
+    via: "counter",
     agreed: d ? reviewedOf(d, shopTerms(rows[0])) : "",
     acceptedBy: "  Ana Ñ Recibe ",
     formToken: newFormToken(),
@@ -195,31 +194,40 @@ beforeEach(() => {
 });
 
 describe("receiving (F2-H)", () => {
-  it("turns the draft into a reception: its number, the promise, who accepted, the text with the shop's name, and lands on its page", async () => {
+  it("turns the draft into a reception: its number, who accepted, the text with the shop's name, no date yet, and lands on its page", async () => {
     const d = await ready();
     const before = await draftCount(shop.ctx.reception);
-    expect(landing(await receive(await step8(d.id)))).toBe(
-      `/app/recepciones/${d.id}?aviso=recepcion-lista`,
-    );
+    expect(
+      landing(
+        await receive(
+          await step8(d.id, {
+            date: crDay(new Date(Date.now() + 86_400_000)),
+            time: "10:00",
+          }),
+        ),
+      ),
+    ).toBe(`/app/recepciones/${d.id}?aviso=recepcion-lista`);
     const r = await row(d.id);
-    const tomorrow = new Date(
-      Date.parse(`${crDay(new Date())}T10:00:00-06:00`) + 86_400_000,
-    );
     expect(r).toMatchObject({
       status: "received",
       step: 8,
-      promised_at: tomorrow,
+      promised_at: null,
       accepted_via: "counter",
       accepted_by: "Ana Ñ Recibe",
       accepted_staff_id: shop.ctx.reception.profileId,
-      terms_version: "1.0",
+      terms_version: "1.1",
     });
     expect(r.number).toBeGreaterThan(0);
     const { rows: names } = await owner.query(
       "SELECT name FROM shops WHERE id = $1",
       [shop.shopId],
     );
-    expect(r.terms_text).toContain(`El cliente revisó con ${names[0].name}`);
+    expect(r.terms_text).toContain(
+      `El cliente revisó lo que ${names[0].name} anotó`,
+    );
+    expect(r.terms_text).toContain(
+      "le informa la fecha estimada de entrega después del diagnóstico",
+    );
     // It leaves «En curso», and its count, which «Recibir» hears live.
     expect(await draftCount(shop.ctx.reception)).toBe(before - 1);
     expect(
@@ -275,29 +283,13 @@ describe("receiving (F2-H)", () => {
     );
   });
 
-  it("says at its field a promise missing or past, the box not ticked and no name; nothing is received", async () => {
+  it("says at its field how it is accepted not chosen, the box not ticked and no name; nothing is received", async () => {
     const d = await ready();
-    const yesterday = new Date(Date.now() - 86_400_000);
     const cases: [Record<string, string>, Record<string, string>][] = [
-      [{ date: "" }, { date: "Elija la fecha." }],
+      [{ via: "" }, { via: "Elija si el cliente acepta aquí o por enlace." }],
       [
-        { date: "", dateText: "31/02/2027" },
-        {
-          date: "Escriba la fecha como 17/12/2026, o elíjala en el calendario.",
-        },
-      ],
-      [{ date: crDay(yesterday) }, { date: "Esa fecha ya pasó." }],
-      [{ time: "" }, { time: "Elija la hora." }],
-      [{ time: "", timeText: "4:30" }, { time: "Escriba si es a. m. o p. m." }],
-      [
-        { time: "", timeText: "25:00" },
-        {
-          time: "Escriba la hora como 4:30 p. m., o elíjala en el reloj.",
-        },
-      ],
-      [
-        { date: crDay(new Date()), time: "00:00" },
-        { time: "Esa hora ya pasó: elija una más tarde." },
+        { via: "mañana" },
+        { via: "Elija si el cliente acepta aquí o por enlace." },
       ],
       [
         { agreed: "" },
@@ -313,10 +305,6 @@ describe("receiving (F2-H)", () => {
           acceptedBy: `Escriba el nombre de quien acepta, hasta ${ACCEPTED_BY_MAX} letras.`,
         },
       ],
-      [
-        { date: crDay(new Date(Date.now() + 400 * 86_400_000)) },
-        { date: "Elija una fecha dentro del próximo año." },
-      ],
       // A box sent for no page: not what the customer reviewed.
       [{ agreed: "x" }, { agreed: REVIEW_AGAIN.anotado }],
     ];
@@ -326,6 +314,41 @@ describe("receiving (F2-H)", () => {
         JSON.stringify(sent),
       ).toMatchObject({ ok: false, fieldErrors });
     expect((await row(d.id)).status).toBe("draft");
+  });
+
+  it("«El cliente no está: aceptará por enlace» takes every step still, gives the number, and waits for the customer: no box, no name, no time (F2-J3)", async () => {
+    const c = await car();
+    as("reception");
+    const early = landing(
+      await startReceptionAction(form({ vehicleId: c.vehicle })).catch(
+        (e) => e,
+      ),
+    );
+    const unready = /recepcion=([0-9a-f-]{36})/.exec(early)![1];
+    const away = { via: "link", agreed: "", acceptedBy: "" };
+    expect(await receive(await step8(unready, away))).toMatchObject({
+      ok: false,
+      error: "Primero confirme el cliente, en el paso 2.",
+    });
+    const d = await ready();
+    expect(
+      landing(await receive(await step8(d.id, { ...away, acceptedBy: "X" }))),
+    ).toBe(`/app/recepciones/${d.id}?aviso=recepcion-pendiente`);
+    const r = await row(d.id);
+    expect(r).toMatchObject({
+      status: "received",
+      accepted_via: "link",
+      accepted_by: null,
+      accepted_staff_id: null,
+      accepted_at: null,
+      promised_at: null,
+      terms_version: "1.1",
+    });
+    expect(r.number).toBeGreaterThan(0);
+    expect(r.terms_text).toContain("está de acuerdo");
+    expect(await receptionById(shop.ctx.mechanic, d.id)).toMatchObject({
+      accepted: { via: "link", by: null, at: null, pending: true },
+    });
   });
 
   it("refuses a page left behind: someone saved a step since, so the box goes and step 8 is drawn again", async () => {
@@ -400,7 +423,7 @@ describe("receiving (F2-H)", () => {
     ]);
     expect(rows[0].name).toMatch(/ Ñ$/);
     expect((await row(d.id)).terms_text).toContain(
-      `El cliente revisó con ${rows[0].name}`,
+      `El cliente revisó lo que ${rows[0].name} anotó`,
     );
     await owner.query("UPDATE shops SET name = $2 WHERE id = $1", [
       shop.shopId,
@@ -584,8 +607,8 @@ describe("the received reception", () => {
           via: "counter",
           by: "Ana Ñ Recibe",
           staff: expect.any(String),
-          version: "1.0",
-          text: expect.stringContaining("El cliente revisó con"),
+          version: "1.1",
+          text: expect.stringContaining("El cliente revisó lo que"),
         },
       });
     expect(await receptionById(other.ctx.owner, d.id)).toBeNull();
@@ -638,7 +661,7 @@ describe("the received reception", () => {
     });
     const until = new Date((await row(d.id)).received_at);
     until.setUTCFullYear(until.getUTCFullYear() + 1);
-    const text = expect.stringContaining("El cliente revisó con");
+    const text = expect.stringContaining("El cliente revisó lo que");
     for (const role of ["owner", "admin"] as const)
       expect(await receptionById(shop.ctx[role], d.id), role).toMatchObject({
         owner: { name: null },

@@ -16,7 +16,6 @@ import {
   FUEL_LEVELS,
   FUEL_UNREADABLE,
   GONE_PAGE,
-  LAST_STEP,
   ODOMETER_UNREADABLE,
   receptionHref,
   stepHref,
@@ -30,7 +29,7 @@ import {
 } from "@/lib/step-values";
 import { ActionBar } from "./ActionBar";
 import { restartReceptionAction } from "./actions";
-import { carryTyped, heldAccepting, heldTyped } from "./carried";
+import { carryTyped, heldTyped } from "./carried";
 
 // A step whose draft was discarded or received while someone typed in it (F2-F3, F2-H; docs/realtime.md): what they typed stays, to copy or to start again.
 export function ReceptionGone({
@@ -48,11 +47,6 @@ export function ReceptionGone({
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
-  // Step 8's promise and name, once a day or an hour was chosen.
-  const [accepting] = useState(() => {
-    const a = step === LAST_STEP ? heldAccepting(receptionId) : null;
-    return a?.promise ? a : null;
-  });
   // Read once, as the page is drawn again: what the step's form held then, if it differs from what was saved.
   const [typed] = useState(() => {
     const t = heldTyped(receptionId);
@@ -64,9 +58,8 @@ export function ReceptionGone({
   const received = `${receptionHref(receptionId)}?aviso=recepcion-recibida`;
   // Nothing typed: Recibir says it is gone, or the received reception shows itself.
   useEffect(() => {
-    if (!typed && !accepting)
-      router.replace(how === "received" ? received : GONE_PAGE);
-  }, [typed, accepting, router, how, received]);
+    if (!typed) router.replace(how === "received" ? received : GONE_PAGE);
+  }, [typed, router, how, received]);
 
   const back = (
     <Link
@@ -109,45 +102,6 @@ export function ReceptionGone({
       </Notice>
     </>
   );
-  if (accepting)
-    return (
-      <div className="grid gap-6 md:gap-8">
-        {told}
-        <section aria-label="Lo que usted escribió" className="grid gap-6">
-          <div className="grid gap-1.5">
-            <label htmlFor="kept-promise" className="text-app-label font-bold">
-              Se lo promete para
-            </label>
-            <Input
-              id="kept-promise"
-              readOnly
-              defaultValue={accepting.promise}
-              className="sm:max-w-md"
-            />
-          </div>
-          {accepting.acceptedBy.trim() && (
-            <div className="grid gap-1.5">
-              <label
-                htmlFor="kept-accepted"
-                className="text-app-label font-bold"
-              >
-                Nombre de quien acepta
-              </label>
-              <Input
-                id="kept-accepted"
-                readOnly
-                defaultValue={accepting.acceptedBy}
-                className="sm:max-w-md"
-              />
-            </div>
-          )}
-        </section>
-        <ActionBar>
-          {back}
-          {see}
-        </ActionBar>
-      </div>
-    );
   if (!typed)
     return (
       <div className="grid gap-6">

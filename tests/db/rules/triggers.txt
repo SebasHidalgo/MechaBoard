@@ -40,6 +40,7 @@ CREATE TRIGGER shop_invitations_guard AFTER INSERT OR UPDATE ON public.shop_invi
 CREATE TRIGGER shop_invitations_kind AFTER INSERT ON public.shop_invitations FOR EACH ROW EXECUTE FUNCTION app.shop_invitations_kind()
 CREATE TRIGGER shop_invitations_log AFTER INSERT OR UPDATE ON public.shop_invitations FOR EACH ROW EXECUTE FUNCTION app.shop_invitations_log()
 CREATE TRIGGER shops_guard AFTER UPDATE ON public.shops FOR EACH ROW EXECUTE FUNCTION app.shops_guard()
+CREATE TRIGGER shops_line BEFORE INSERT OR UPDATE ON public.shops FOR EACH ROW EXECUTE FUNCTION app.shops_line()
 CREATE TRIGGER live_signal AFTER INSERT OR DELETE OR UPDATE ON public.vehicles FOR EACH ROW EXECUTE FUNCTION app.live_signal()
 CREATE TRIGGER vehicles_guard BEFORE INSERT OR UPDATE ON public.vehicles FOR EACH ROW EXECUTE FUNCTION app.vehicles_guard()
 CREATE TRIGGER vehicles_log AFTER INSERT OR UPDATE ON public.vehicles FOR EACH ROW EXECUTE FUNCTION app.vehicles_log()

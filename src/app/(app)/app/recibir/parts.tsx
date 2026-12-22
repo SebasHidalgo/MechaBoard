@@ -5,6 +5,7 @@ import { LiveRefresh, LiveRows } from "@/components/live/live";
 import { buttonVariants } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
+import { receptionNumber } from "@/lib/acceptance";
 import { belongingsText } from "@/lib/belongings";
 import { phoneShown, plateShown } from "@/lib/customer-display";
 import { damagesText } from "@/lib/damage";
@@ -16,6 +17,7 @@ import {
   kmShown,
   nextStep,
   placeOf,
+  receptionHref,
   receptionVehicleHref,
   resumeHref,
   STEPS,
@@ -409,6 +411,73 @@ export function InProgress({
       <p className="text-app-meta text-ink-muted">
         Una recepción sin cambios por {DRAFT_DAYS} días se descarta sola.
       </p>
+    </section>
+  );
+}
+
+// «Esperan aceptación» (F2-J3): received for the customer to accept through the link, so nobody forgets them; each opens its page, where the link is sent again; live.
+export function AwaitingAcceptance({
+  shopId,
+  since,
+  receptions,
+}: {
+  shopId: string;
+  since: number;
+  receptions: {
+    id: string;
+    number: number;
+    receivedAt: Date;
+    vehicle: { plate: string; noPlate: boolean; line: string };
+    owner: { name: string | null };
+  }[];
+}) {
+  return (
+    <section aria-labelledby="esperan" className="grid gap-3">
+      <h2 id="esperan" className="font-display text-app-heading font-extrabold">
+        Esperan aceptación
+      </h2>
+      <LiveRefresh topic={topics.receptions(shopId)} since={since} />
+      <LiveRows>
+        {receptions.length === 0 ? (
+          <p className="text-app-label text-ink-muted">
+            Ninguna. Una recepción que el cliente acepta por enlace queda aquí
+            hasta que la acepte.
+          </p>
+        ) : (
+          <ul className="grid gap-2">
+            {receptions.map((r) => (
+              <li key={r.id} data-live-key={r.id} className="rounded-control">
+                <Link
+                  href={receptionHref(r.id)}
+                  className="grid min-h-tap-lg gap-1 rounded-control border-2 border-border-strong bg-surface-raised px-3 py-2.5 hover:bg-surface-sunken focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                >
+                  <span className="flex flex-wrap items-center gap-2">
+                    <PlateBadge
+                      size="sm"
+                      plate={plateShown(r.vehicle.plate, r.vehicle.noPlate)}
+                    />
+                    <span className="min-w-0 truncate font-bold">
+                      {ownerName(r.owner)}
+                    </span>
+                  </span>
+                  <span className="text-app-label text-ink-muted">
+                    <span className="numeric">{receptionNumber(r.number)}</span>{" "}
+                    · Recibida{" "}
+                    <span className="whitespace-nowrap">
+                      {whenOf.format(r.receivedAt)}
+                    </span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </LiveRows>
+      {receptions.length >= IN_PROGRESS_MAX && (
+        <p className="text-app-label text-ink-muted">
+          Se muestran las {IN_PROGRESS_MAX} que más esperan.
+        </p>
+      )}
     </section>
   );
 }

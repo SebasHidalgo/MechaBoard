@@ -431,6 +431,10 @@ beforeAll(async () => {
     "INSERT INTO reception_evidence (shop_id, reception_id, kept_until, reported) VALUES ($1, $2, now() + interval '1 day', 'Frenos')",
     [B, shopB.reception],
   );
+  await owner.query(
+    "INSERT INTO reception_estimates (shop_id, reception_id, estimated_at) VALUES ($1, $2, now() + interval '2 days')",
+    [B, shopB.reception],
+  );
   {
     const { sql, params } = photoRow(B, shopB.photo, shopB.reception);
     await owner.query(sql, params);
@@ -510,6 +514,7 @@ type ShopTable = {
     | "reception"
     | "receptionConflict"
     | "receptionCorrection"
+    | "receptionEstimate"
     | "receptionEvidence"
     | "receptionPhoto"
     | "receptionLink"
@@ -608,6 +613,13 @@ const SHOP_TABLES: Record<string, ShopTable> = {
     model: "receptionCorrection",
     insertForB: () => ({
       sql: "INSERT INTO reception_corrections (shop_id, reception_id, part, before, after) VALUES ($1, $2, 'reported', '{}', '{}')",
+      params: [B, shopB.reception],
+    }),
+  },
+  reception_estimates: {
+    model: "receptionEstimate",
+    insertForB: () => ({
+      sql: "INSERT INTO reception_estimates (shop_id, reception_id, estimated_at) VALUES ($1, $2, now() + interval '2 days')",
       params: [B, shopB.reception],
     }),
   },
@@ -793,6 +805,10 @@ const CROSS_SHOP: Record<string, () => { sql: string; params: unknown[] }> = {
   }),
   "reception_corrections.reception_id → receptions": () => ({
     sql: "INSERT INTO reception_corrections (shop_id, reception_id, part, before, after) VALUES ($1, $2, 'reported', '{}', '{}')",
+    params: [A, shopB.reception],
+  }),
+  "reception_estimates.reception_id → receptions": () => ({
+    sql: "INSERT INTO reception_estimates (shop_id, reception_id, estimated_at) VALUES ($1, $2, now() + interval '2 days')",
     params: [A, shopB.reception],
   }),
   "reception_evidence.reception_id → receptions": () => ({

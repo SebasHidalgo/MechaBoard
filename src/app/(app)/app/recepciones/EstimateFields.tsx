@@ -5,13 +5,13 @@ import { DatePicker } from "@/components/ui/date-picker";
 import { groupLegendClass } from "@/components/ui/field";
 import { FieldError } from "@/components/ui/field-error";
 import { TimePicker } from "@/components/ui/time-picker";
-import { promiseProblem } from "@/lib/acceptance";
+import { estimateProblem } from "@/lib/acceptance";
 
 // Typing in a picker clears the problem at its field.
-export const PROMISE_LINKED = { dateText: ["date"], timeText: ["time"] };
+export const ESTIMATE_LINKED = { dateText: ["date"], timeText: ["time"] };
 
-/** The promise's date and time (R8's step 8, F2-H2's pickers): from today to `max`, as the server and the database hold it. */
-export function PromiseFields({
+/** The estimated date and time (R8, F2-J3; F2-H2's pickers): from today to `max`, as the server and the database hold it. */
+export function EstimateFields({
   legend,
   today,
   max,
@@ -59,7 +59,7 @@ export function PromiseFields({
             defaultValue={sent ? sent.date : initial?.date}
             defaultText={sent?.dateText}
             onValue={setDay}
-            onProblem={(p) => setProblem("date", promiseProblem.date(p))}
+            onProblem={(p) => setProblem("date", estimateProblem.date(p))}
             {...invalid("date")}
           />
           {said("date")}
@@ -74,7 +74,7 @@ export function PromiseFields({
             today={day === today}
             defaultValue={sent ? sent.time : initial?.time}
             defaultText={sent?.timeText}
-            onProblem={(p) => setProblem("time", promiseProblem.time(p))}
+            onProblem={(p) => setProblem("time", estimateProblem.time(p))}
             {...invalid("time")}
           />
           {said("time")}

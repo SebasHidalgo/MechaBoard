@@ -6,19 +6,14 @@ import { Prisma } from "@/generated/prisma/client";
 import {
   ACCEPTED_BY_MAX,
   crDay,
-  promiseOf,
+  estimateOf,
   reviewChange,
   TERMS_VERSION,
   termsText,
 } from "@/lib/acceptance";
 import { yearOn } from "@/lib/calendar";
 import { phoneShown, vehicleLine } from "@/lib/customer-display";
-import {
-  type Correctable,
-  isCorrectable,
-  type Part,
-  VOID_REASON_MAX,
-} from "@/lib/corrections";
+import { isCorrectable, type Part, VOID_REASON_MAX } from "@/lib/corrections";
 import { phoneE164, plateKey } from "@/lib/normalize";
 import {
   BROUGHT_BY_MAX,
@@ -64,7 +59,7 @@ import {
   CustomerErasedError,
   DamageDrawingError,
   PhotoError,
-  PromisePassedError,
+  EstimatePassedError,
   withShop,
   type ShopContext,
 } from "@/server/db";
@@ -468,6 +463,44 @@ export async function draftsInProgress(ctx: ShopContext) {
   });
 }
 
+/** Received for the customer to accept through the link, not yet (F2-J3): Inicio's «Esperan aceptación», the longest waiting first; an erased customer's link ended, so theirs is left out. */
+export async function awaitingAcceptance(ctx: ShopContext) {
+  return withShop(ctx, async (db, me) => {
+    assertCan(me.role, { action: "receiveVehicles" });
+    const rows = await db.reception.findMany({
+      where: {
+        status: "received",
+        acceptedVia: "link",
+        acceptedAt: null,
+        customerSnapshot: { not: Prisma.DbNull },
+      },
+      orderBy: [{ receivedAt: "asc" }, { id: "asc" }],
+      take: IN_PROGRESS_MAX,
+      select: {
+        id: true,
+        number: true,
+        receivedAt: true,
+        plateSnapshot: true,
+        customerSnapshot: true,
+        vehicle: { select: vehicleSelect },
+      },
+    });
+    return rows.flatMap((r) => {
+      if (r.number === null || !r.receivedAt) return [];
+      const vehicle = vehicleOf(r.vehicle);
+      return [
+        {
+          id: r.id,
+          number: r.number,
+          receivedAt: r.receivedAt,
+          vehicle: { ...vehicle, plate: r.plateSnapshot ?? vehicle.plate },
+          owner: ownerAsReceived(r.customerSnapshot),
+        },
+      ];
+    });
+  });
+}
+
 type Form = Record<string, string | undefined>;
 type StepAnswer = { ok: true; step: number } | { ok: false; codes: string[] };
 type Fields = Pick<
@@ -745,25 +778,27 @@ export async function discardDraft(
 }
 
 type ReceiveAnswer =
-  { ok: true; number: number } | { ok: false; codes: string[] };
+  | { ok: true; number: number; pending: boolean }
+  | { ok: false; codes: string[] };
 
-/** Receives a draft from step 8 as the customer reviewed it (`agreed`): the promise, the counter's acceptance and the number (docs/f2.md, F2-H). */
+/** Receives a draft from step 8 (docs/f2.md, R8, F2-H, F2-J3): accepted at the counter as the customer reviewed it (`agreed`), or pending their acceptance through the link; the number; no date, set after the diagnosis. */
 export async function receiveReception(
   ctx: ShopContext,
   id: string,
   form: Form,
-  now = new Date(),
 ): Promise<ReceiveAnswer> {
   if (!uuid.safeParse(id).success)
     return { ok: false, codes: ["recepcion.no-esta"] };
-  const promise = promiseOf(form, now);
+  const link = form.via === "link";
+  if (!link && form.via !== "counter") return { ok: false, codes: ["via"] };
   const name = trimmed(form.acceptedBy);
-  const codes = "codes" in promise ? [...promise.codes] : [];
-  if (!form.agreed) codes.push("agreed");
-  if (!name) codes.push("acceptedBy");
-  else if (length(name) > ACCEPTED_BY_MAX) codes.push("acceptedBy.largo");
-  if (codes.length || "codes" in promise) return { ok: false, codes };
-  const receive = withShop(ctx, async (db, me): Promise<ReceiveAnswer> => {
+  const codes: string[] = [];
+  if (!link && !form.agreed) codes.push("agreed");
+  if (!link && !name) codes.push("acceptedBy");
+  else if (!link && length(name) > ACCEPTED_BY_MAX)
+    codes.push("acceptedBy.largo");
+  if (codes.length) return { ok: false, codes };
+  return withShop(ctx, async (db, me): Promise<ReceiveAnswer> => {
     assertCan(me.role, { action: "receiveVehicles" });
     // A photo sent or taken out meanwhile waits for this, or is read below: the customer accepts what was there.
     await holdReception(db, id);
@@ -809,18 +844,22 @@ export async function receiveReception(
     );
     // Ticked for another page: something it showed changed since, so the customer has not reviewed this.
     const shown = { vehicle: vehicleOf(d.vehicle), owner: ownerOf(d.vehicle) };
-    const cause = reviewChange(
-      form.agreed ?? "",
-      reviewedOf({ revision: d.revision, photos: d.photos, ...shown }, terms),
-    );
+    const cause = link
+      ? null
+      : reviewChange(
+          form.agreed ?? "",
+          reviewedOf(
+            { revision: d.revision, photos: d.photos, ...shown },
+            terms,
+          ),
+        );
     if (cause) return { ok: false, codes: [`agreed.${cause}`] };
-    // The text kept is the one the customer read.
+    // The text kept is the one the customer read, or will read on their link's page.
     const { count } = await db.reception.updateMany({
       where: { id, revision: d.revision, status: "draft" },
       data: {
         status: "received",
-        promisedAt: promise.at,
-        acceptedBy: name,
+        ...(link ? { acceptedVia: "link" as const } : { acceptedBy: name }),
         termsVersion: terms.version,
         termsText: terms.text,
       },
@@ -829,18 +868,14 @@ export async function receiveReception(
       where: { id },
       select: { number: true },
     });
-    if (count === 1 && after?.number) return { ok: true, number: after.number };
+    if (count === 1 && after?.number)
+      return { ok: true, number: after.number, pending: link };
     // Someone else received it first, or saved a step the customer has not reviewed.
     const why = await whyNot(db, id);
     return {
       ok: false,
-      codes: [why === "recepcion.cambio" ? "agreed.anotado" : why],
+      codes: [why === "recepcion.cambio" && !link ? "agreed.anotado" : why],
     };
-  });
-  return receive.catch((e: unknown) => {
-    if (e instanceof PromisePassedError)
-      return { ok: false, codes: ["time.pasada"] };
-    throw e;
   });
 }
 
@@ -865,7 +900,7 @@ async function whyNotNow(db: Prisma.TransactionClient, id: string) {
 
 // A refusal the database answered for a write the server checked first: the clock or another person, a moment later.
 function laterRefusal(e: unknown): Answer {
-  if (e instanceof PromisePassedError)
+  if (e instanceof EstimatePassedError)
     return { ok: false, codes: ["time.pasada"] };
   if (e instanceof CorrectionClosedError)
     return { ok: false, codes: ["correccion.plazo"] };
@@ -908,7 +943,6 @@ export async function correctReception(
         damages: true,
         belongings: true,
         belongingsNote: true,
-        promisedAt: true,
       },
     });
     if (!r || r.status === "draft" || !r.receivedAt)
@@ -919,12 +953,12 @@ export async function correctReception(
       return { ok: false, codes: ["correccion.plazo"] };
     // Nothing is written back about an erased customer (R16; the database's MB029).
     if (r.customer.erasedAt) return { ok: false, codes: ["cliente.borrado"] };
-    const fields = correctionFields(
-      step,
-      form,
-      { receivedAt: r.receivedAt, damageDrawing: r.damageDrawing },
-      now,
-    );
+    // The marks on the drawing received.
+    const drawing =
+      r.damageDrawing && Object.hasOwn(DRAWINGS, r.damageDrawing)
+        ? (r.damageDrawing as Drawing)
+        : undefined;
+    const fields = fieldsOf(step, form, drawing) ?? ["damages"];
     if (Array.isArray(fields)) return { ok: false, codes: fields };
     // Who brought it's phone, read as the contacts are: a mechanic never gets here.
     const phone =
@@ -956,22 +990,39 @@ function unchanged(fields: object, now: object) {
   );
 }
 
-// A part's fields as the database stores them, or the codes of what does not pass: the marks on the drawing received, the promise within its year.
-function correctionFields(
-  step: Correctable,
+/** Sets or changes a received reception's estimated date (docs/f2.md, R8, F2-J3): the roles that receive, any day, after an erasure too; never past, within the receipt's year; the database writes its history's line, who and when. */
+export async function setEstimate(
+  ctx: ShopContext,
+  id: string,
   form: Form,
-  r: { receivedAt: Date; damageDrawing: string | null },
-  now: Date,
-): Fields | { promisedAt: Date } | string[] {
-  if (step === 8) {
-    const promise = promiseOf(form, now, r.receivedAt);
-    return "codes" in promise ? promise.codes : { promisedAt: promise.at };
-  }
-  const drawing =
-    r.damageDrawing && Object.hasOwn(DRAWINGS, r.damageDrawing)
-      ? (r.damageDrawing as Drawing)
-      : undefined;
-  return fieldsOf(step, form, drawing) ?? ["damages"];
+  now = new Date(),
+): Promise<Answer> {
+  if (!uuid.safeParse(id).success)
+    return { ok: false, codes: ["recepcion.no-esta"] };
+  const save = withShop(ctx, async (db, me): Promise<Answer> => {
+    assertCan(me.role, { action: "receiveVehicles" });
+    const r = await db.reception.findFirst({
+      where: { id },
+      select: { status: true, receivedAt: true, promisedAt: true },
+    });
+    if (!r || r.status === "draft" || !r.receivedAt)
+      return { ok: false, codes: ["recepcion.no-esta"] };
+    if (r.status === "voided")
+      return { ok: false, codes: ["recepcion.anulada"] };
+    const estimate = estimateOf(form, now, r.receivedAt);
+    if ("codes" in estimate) return { ok: false, codes: estimate.codes };
+    if (r.promisedAt?.getTime() === estimate.at.getTime())
+      return { ok: false, codes: ["fecha.igual"] };
+    // The policy reaches a received reception only for a statement that says what it does (receptions_writers_change).
+    await db.$executeRaw`SELECT set_config('app.estimating', 'on', true)`;
+    const { count } = await db.reception.updateMany({
+      where: { id, status: "received" },
+      data: { promisedAt: estimate.at },
+    });
+    if (count !== 1) return { ok: false, codes: [await whyNotNow(db, id)] };
+    return { ok: true };
+  });
+  return save.catch(laterRefusal);
 }
 
 /** Voids a received reception with its reason (R12, F2-H2): the owner's and the admin's; its number stays, never used again. */
@@ -1056,6 +1107,15 @@ export async function receptionById(
           },
           receivedAt: true,
           promisedAt: true,
+          estimates: {
+            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+            select: {
+              id: true,
+              actorId: true,
+              createdAt: true,
+              estimatedAt: true,
+            },
+          },
           acceptedVia: true,
           acceptedBy: true,
           acceptedStaffId: true,
@@ -1083,8 +1143,7 @@ export async function receptionById(
           customerId: true,
         },
       });
-      if (!r || r.number === null || !r.receivedAt || !r.promisedAt)
-        return null;
+      if (!r || r.number === null || !r.receivedAt) return null;
       // The marks on the drawing they were made on, as received.
       const drawing: Drawing =
         r.damageDrawing && Object.hasOwn(DRAWINGS, r.damageDrawing)
@@ -1129,6 +1188,7 @@ export async function receptionById(
         r.acceptedStaffId,
         r.voidedBy,
         ...r.corrections.map((c) => c.actorId),
+        ...r.estimates.map((e) => e.actorId),
       ]);
       const brought = seesContacts
         ? await db.$queryRaw<{ brought_by_phone: string | null }[]>`
@@ -1198,12 +1258,27 @@ export async function receptionById(
           !can(me.role, { action: "readEvidence" }) &&
           yearOn(r.receivedAt) > now,
         receivedAt: r.receivedAt,
+        // The estimated date (F2-J3): none until set; each one set, newest first, with who and when.
         promisedAt: r.promisedAt,
+        estimates: r.estimates.map((e) => ({
+          id: e.id,
+          at: e.estimatedAt,
+          by: who(e.actorId),
+          setAt: e.createdAt,
+        })),
+        // Why this person may not set it: voided, or a role that does not receive.
+        estimateClosed: !received
+          ? ("anulada" as const)
+          : !can(me.role, { action: "receiveVehicles" })
+            ? ("rol" as const)
+            : null,
         accepted: {
           via: r.acceptedVia,
           by: kept?.acceptedBy ?? r.acceptedBy,
           staff: (r.acceptedStaffId && names.get(r.acceptedStaffId)) ?? null,
           at: r.acceptedAt,
+          // Received for the customer to accept through the link, not yet (F2-J3).
+          pending: r.acceptedVia === "link" && r.acceptedAt === null,
           version: r.termsVersion ?? "",
           text: r.termsText ?? "",
         },

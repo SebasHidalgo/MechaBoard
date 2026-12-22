@@ -12,6 +12,7 @@ const FIELDS: Record<string, string> = {
   name: "el nombre",
   canton: "la ubicación",
   phone: "el teléfono",
+  whatsapp: "el WhatsApp del fijo",
 };
 const list = new Intl.ListFormat("es", { type: "conjunction" });
 
@@ -69,6 +70,7 @@ function describeEvent(e: Event, team: boolean): Line {
       )} del taller.`;
     case "reception.replaced":
     case "reception.corrected":
+    case "reception.estimated":
     case "reception.voided":
     case "reception.discarded":
     case "reception.erased":

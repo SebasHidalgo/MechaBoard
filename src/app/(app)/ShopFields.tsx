@@ -12,6 +12,11 @@ import { CANTONS, PROVINCES } from "@/lib/costa-rica";
 import { pasteGuard } from "@/lib/use-field-errors";
 import { useHydrated } from "@/lib/use-hydrated";
 import { FieldError } from "@/components/ui/field-error";
+import {
+  LandlineTag,
+  LandlineWhatsapp,
+  readsLandline,
+} from "./LandlineWhatsapp";
 
 export type ShopField = "name" | "province" | "canton" | "phone";
 export const SHOP_FIELDS: readonly ShopField[] = [
@@ -35,12 +40,17 @@ export function ShopFields({
   defaults,
   error,
   onEdit,
+  mark,
 }: {
   defaults: ShopValues;
   error: (k: ShopField) => string | undefined;
   onEdit: (k: ShopField, v: string) => void;
+  // Ajustes's «¿Este fijo tiene WhatsApp?» (F2-J3); a new shop sets it there.
+  mark?: { defaultChecked: boolean; onChange: (on: boolean) => void };
 }) {
   const live = useHydrated();
+  const [phone, setPhone] = useState(defaults.phone);
+  const landline = !!mark && readsLandline(phone);
   const [province, setProvince] = useState(defaults.province);
   // A paste that does not fit, said at the field until it changes.
   const [phoneProblem, setPhoneProblem] = useState<string | null>(null);
@@ -162,7 +172,10 @@ export function ShopFields({
       </fieldset>
 
       <div className="grid gap-1.5">
-        <Label htmlFor="phone">Teléfono del taller</Label>
+        <div className="flex items-end gap-x-3">
+          <Label htmlFor="phone">Teléfono del taller</Label>
+          <LandlineTag landline={landline} />
+        </div>
         <MaskedInput
           id="phone"
           name="phone"
@@ -170,7 +183,12 @@ export function ShopFields({
           placeholder="Ej.: 2222-3333"
           autoComplete="tel"
           defaultValue={defaults.phone}
-          onChange={(e) => onEdit("phone", e.target.value)}
+          onChange={(e) => {
+            const typed = e.target.value;
+            if (landline && !readsLandline(typed)) mark?.onChange(false);
+            setPhone(typed);
+            onEdit("phone", typed);
+          }}
           onProblem={setPhoneProblem}
           required
           aria-invalid={phoneError ? true : undefined}
@@ -182,6 +200,13 @@ export function ShopFields({
           8 dígitos, fijo o celular.
         </p>
         <ShopFieldError id="phone-error" text={phoneError ?? undefined} />
+        {mark && (
+          <LandlineWhatsapp
+            landline={landline}
+            defaultChecked={mark.defaultChecked}
+            onChecked={mark.onChange}
+          />
+        )}
       </div>
     </>
   );

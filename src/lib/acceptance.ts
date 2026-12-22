@@ -14,7 +14,7 @@ import {
 } from "@/lib/time-of-day";
 import type { FieldErrors } from "@/shared/result";
 
-// Step 8 (docs/f2.md, R8, R14; F2-H): the promise, in Costa Rica's hours, and the acceptance at the counter.
+// Step 8 (docs/f2.md, R8, R14; F2-H, F2-J3): the acceptance, at the counter or through the link; the estimated date, in Costa Rica's hours, set after.
 
 /** Costa Rica keeps one offset all year. */
 const OFFSET = "-06:00";
@@ -23,12 +23,16 @@ const ZONE = "America/Costa_Rica";
 export const ACCEPTED_BY_MAX = 120;
 
 /** The acceptance's text in use; a version once used never changes, and the database's check lists each (`receptions_terms_version`). */
-export const TERMS_VERSION = "1.0";
+export const TERMS_VERSION = "1.1";
 type Shop = { name: string; phone: string | null };
+const reach = (phone: string | null) => (phone ? ` al ${phone}` : "");
 const TERMS: Record<string, (shop: Shop) => string> = {
-  // For the lawyer before the first pilot (docs/f2.md, R14 and F2-K).
+  // For the lawyer before the first pilot (docs/f2.md, R14 and F2-K); accepted with a promised date, until F2-J3.
   "1.0": ({ name, phone }) =>
-    `El cliente revisó con ${name} lo anotado en esta recepción (el estado del vehículo, lo que reporta y lo que deja dentro) y está de acuerdo. ${name} usa sus datos y los del vehículo solo para atenderlo, y los guarda en servidores en los Estados Unidos. El cliente puede pedirle verlos, corregirlos o borrarlos${phone ? ` al ${phone}` : ""}.`,
+    `El cliente revisó con ${name} lo anotado en esta recepción (el estado del vehículo, lo que reporta y lo que deja dentro) y está de acuerdo. ${name} usa sus datos y los del vehículo solo para atenderlo, y los guarda en servidores en los Estados Unidos. El cliente puede pedirle verlos, corregirlos o borrarlos${reach(phone)}.`,
+  // No date: the estimated one comes after the diagnosis; at the counter or through the link alike.
+  "1.1": ({ name, phone }) =>
+    `El cliente revisó lo que ${name} anotó en esta recepción (el estado del vehículo, lo que reporta y lo que deja dentro) y está de acuerdo. ${name} le informa la fecha estimada de entrega después del diagnóstico. ${name} usa sus datos y los del vehículo solo para atenderlo, y los guarda en servidores en los Estados Unidos. El cliente puede pedirle verlos, corregirlos o borrarlos${reach(phone)}.`,
 };
 
 /** A version's text with the shop's name and phone. */
@@ -56,8 +60,8 @@ function timeIn(form: Form): { time: string } | { code: string } {
   return parseTime(form.timeText ?? "") ?? { code: "time" };
 }
 
-/** The promised moment as the form chose it, or the codes of what is missing or wrong; within a year of `from`, the receipt (receptions_promised_at). */
-export function promiseOf(
+/** The estimated moment as the form chose it, or the codes of what is missing or wrong; within a year of `from`, the receipt (receptions_promised_at). */
+export function estimateOf(
   form: Form,
   now: Date,
   from: Date = now,
@@ -80,22 +84,18 @@ export function promiseOf(
 export const hourKept = (printed: string) =>
   printed.replace(/\s*([ap])\.\s*m\./u, "\u00a0$1.\u00a0m.");
 
-/** «Hoy», «Mañana», or «viernes 18 de diciembre», then the hour; either alone while the other is not chosen. */
-export function promiseWords(day: string, hhmm: string, now: Date) {
+/** «Hoy, 4:00 p. m.», «Mañana, 10:00 a. m.» or «viernes 18 de diciembre, 7:45 a. m.». */
+export function estimateShown(at: Date, now: Date) {
+  const day = crDay(at);
   const today = crDay(now);
-  const words = !day
-    ? ""
-    : day === today
+  const words =
+    day === today
       ? "Hoy"
       : day === addDays(today, 1)
         ? "Mañana"
         : dayWords(day);
-  return [words, hhmm && timeShown(hhmm)].filter(Boolean).join(", ");
+  return `${words}, ${hourKept(timeShown(crTime(at)))}`;
 }
-
-/** «Hoy, 4:00 p. m.», «Mañana, 10:00 a. m.» or «viernes 18 de diciembre, 7:45 a. m.». */
-export const promisedShown = (at: Date, now: Date) =>
-  promiseWords(crDay(at), crTime(at), now);
 
 /** Ticked before something step 8 shows changed: the customer has not reviewed it as it is now; each cause its own words (F2-H2). */
 export const REVIEW_AGAIN = {
@@ -142,6 +142,8 @@ const MESSAGES: Record<string, [field: string, text: string]> = {
   ],
   "time.ampm": ["time", "Escriba si es a. m. o p. m."],
   "time.pasada": ["time", "Esa hora ya pasó: elija una más tarde."],
+  "fecha.igual": ["date", "Esa ya es la fecha estimada: elija otra."],
+  via: ["via", "Elija si el cliente acepta aquí o por enlace."],
   agreed: ["agreed", "Marque que el cliente revisó y está de acuerdo."],
   "agreed.anotado": ["agreed", REVIEW_AGAIN.anotado],
   "agreed.fotos": ["agreed", REVIEW_AGAIN.fotos],
@@ -165,8 +167,8 @@ const TIME_CODES: Record<TimeProblem, string> = {
   ampm: "time.ampm",
   early: "time.pasada",
 };
-/** A promise picker's own check, in the words the server would answer. */
-export const promiseProblem = {
+/** A date or time picker's own check, in the words the server would answer. */
+export const estimateProblem = {
   date: (p: DateProblem | null) => (p ? MESSAGES[DATE_CODES[p]][1] : null),
   time: (p: TimeProblem | null) => (p ? MESSAGES[TIME_CODES[p]][1] : null),
 };

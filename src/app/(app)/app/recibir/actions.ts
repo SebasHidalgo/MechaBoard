@@ -347,7 +347,7 @@ export const removePhotoAction = shopAction(
   },
 );
 
-// «Recibir» (F2-H): step 8's promise and the counter's acceptance; the database gives the number.
+// «Recibir» (F2-H, F2-J3): the counter's acceptance, or the customer's to come through the link; the database gives the number.
 export const receiveReceptionAction = shopAction(
   {
     schema: sent,
@@ -378,6 +378,8 @@ export const receiveReceptionAction = shopAction(
     }
     if (!answer.ok) refuse(answer.codes);
     revalidatePath(...FLOW);
-    redirect(`${receptionHref(id)}?aviso=recepcion-lista`);
+    redirect(
+      `${receptionHref(id)}?aviso=${answer.pending ? "recepcion-pendiente" : "recepcion-lista"}`,
+    );
   },
 );

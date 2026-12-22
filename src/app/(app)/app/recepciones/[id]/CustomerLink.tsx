@@ -63,6 +63,7 @@ export function CustomerLink({
   receptionId,
   formToken,
   live,
+  before,
   closed,
   whatsapp,
 }: {
@@ -71,6 +72,8 @@ export function CustomerLink({
   formToken: string;
   // The link the customer holds now, as the page words it; null when none is live.
   live: { id: string; line: string } | null;
+  // One was made before and has ended (expired or revoked): «Reenviar enlace» replaces it in one step (F2-J3).
+  before: boolean;
   // Why no new link: voided, or its customer erased; the live one may still be revoked.
   closed: string | null;
   // The customer's phone offers WhatsApp now (R1, F2-J2); the server's answer has the last word.
@@ -145,6 +148,7 @@ export function CustomerLink({
       );
     return answer;
   };
+  const again = useAction(resend);
   return (
     <div className="grid gap-4">
       {made ? (
@@ -222,7 +226,21 @@ export function CustomerLink({
           </Button>
         </div>
       ) : (
-        !closed && (
+        !closed &&
+        (before ? (
+          // The one before ended: nothing to confirm, the new one goes out as «Reenviar enlace» does.
+          <Button
+            type="button"
+            size="lg"
+            className="w-full sm:w-auto sm:justify-self-start"
+            disabled={again.pending}
+            aria-busy={again.pending || undefined}
+            onClick={() => again.run()}
+          >
+            <ArrowsClockwise aria-hidden="true" weight="bold" />
+            {again.pending ? "Creando…" : "Reenviar enlace"}
+          </Button>
+        ) : (
           <Button
             type="button"
             size="lg"
@@ -234,7 +252,7 @@ export function CustomerLink({
             <LinkSimple aria-hidden="true" weight="bold" />
             {first.pending ? "Creando…" : "Crear enlace"}
           </Button>
-        )
+        ))
       )}
       <noscript>
         <p className="text-app-label text-ink-muted">

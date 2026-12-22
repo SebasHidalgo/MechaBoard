@@ -144,7 +144,11 @@ describe("a reception's lines in Equipo's history", () => {
         reception,
         detail: "brought_by,fuel,promise",
       },
-      "Ana corrigió la recepción R-0142 del vehículo BÑR-482: quién lo trae, el combustible y la hora prometida.",
+      "Ana corrigió la recepción R-0142 del vehículo BÑR-482: quién lo trae, el combustible y la fecha estimada.",
+    ],
+    [
+      { action: "reception.estimated", reception },
+      "Ana anotó la fecha estimada de la recepción R-0142 del vehículo BÑR-482.",
     ],
     [
       { action: "reception.voided", reception },

@@ -1,4 +1,4 @@
-import { Prohibit } from "@phosphor-icons/react/dist/ssr";
+import { Hourglass, Prohibit } from "@phosphor-icons/react/dist/ssr";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
-import { crDay, promisedShown, receptionNumber } from "@/lib/acceptance";
+import { crDay, estimateShown, receptionNumber } from "@/lib/acceptance";
 import { brand } from "@/lib/brand";
 import { dayShown } from "@/lib/calendar";
 import {
@@ -23,8 +23,7 @@ import {
   voidHref,
 } from "@/lib/corrections";
 import { plateShown } from "@/lib/customer-display";
-import { LAST_STEP } from "@/lib/reception";
-import { cn } from "@/lib/utils";
+import { estimateHref, LAST_STEP } from "@/lib/reception";
 import { newFormToken } from "@/server/actions/once";
 import { requireShopSession } from "@/server/auth/session";
 import { linkPanel } from "@/server/modules/receptions/links";
@@ -32,7 +31,7 @@ import { withThumbs } from "@/server/modules/receptions/photos";
 import { receptionById } from "@/server/modules/receptions/receptions";
 import { liveSince, topics } from "@/shared/live";
 import { roleName } from "@/shared/roles";
-import { Heading, Row, rowClass, termClass } from "../../clientes/parts";
+import { Heading, Row } from "../../clientes/parts";
 import { AddPhoto } from "../../recibir/AddPhoto";
 import { ownerName } from "../../recibir/parts";
 import { Recorded } from "../../recibir/Recorded";
@@ -48,10 +47,10 @@ const GONE = "Alguien que ya no está";
 
 const link =
   "inline-flex min-h-tap items-center justify-self-start font-bold break-words underline underline-offset-4 focus-visible:outline-3 focus-visible:outline-focus";
-const correct =
-  "-my-3 -mr-3 inline-flex min-h-tap shrink-0 items-center rounded-pill px-3 text-app-label font-bold text-ink underline underline-offset-4 hover:decoration-2 focus-visible:outline-3 focus-visible:outline-focus";
+const listClass =
+  "divide-y-2 divide-border-subtle overflow-hidden rounded-control border-2 border-border-strong bg-surface-raised";
 
-// A received reception (F2-H): what was recorded, the promise and the acceptance, read only, for every member (R12); contacts for the roles that see them. F2-H2: its corrections, «Corregir» for whoever may, and voiding.
+// A received reception (F2-H): what was recorded, the estimated date and the acceptance, read only, for every member (R12); contacts for the roles that see them. F2-H2: its corrections, «Corregir» for whoever may, and voiding. F2-J3: the date set after the diagnosis, and the acceptance pending through the link.
 export default async function Page({
   params,
 }: PageProps<"/app/recepciones/[id]">) {
@@ -68,6 +67,8 @@ export default async function Page({
   const liveLink = links?.lines.find((l) => !l.revokedAt && l.expiresAt > now);
   const plate = plateShown(r.vehicle.plate, r.vehicle.noPlate);
   const accepted = r.accepted;
+  // Still waiting for the customer: voided or erased, nothing accepts it any more.
+  const pending = accepted.pending && !r.voided && !r.erased;
   const open = r.correctionClosed === null;
   // What reception may do, and until when, said under «Lo anotado».
   const hint =
@@ -78,10 +79,29 @@ export default async function Page({
           ? `${roleName("reception")} corrige solo el día en que se recibió. Para corregirla, pídaselo a ${roleName("admin")} o al ${roleName("owner")}.`
           : null
       : null;
+  // Each estimated date set and the acceptance through the link, newest first, with who and when.
+  const history = [
+    ...r.estimates.map((e) => ({
+      key: e.id,
+      what: `Fecha estimada: ${estimateShown(e.at, now)}`,
+      who: e.by ?? GONE,
+      at: e.setAt,
+    })),
+    ...(accepted.via === "link" && accepted.at
+      ? [
+          {
+            key: "aceptada",
+            what: "Aceptó por enlace",
+            who: accepted.by ?? "El cliente",
+            at: accepted.at,
+          },
+        ]
+      : []),
+  ].sort((a, b) => b.at.getTime() - a.at.getTime());
   return (
     <div className="grid gap-8 md:gap-10">
       <ShopShown shopId={ctx.shopId} />
-      {/* Its own corrections and voiding, its vehicle's line, and its customer's erasure; every member hears the customers' topic. */}
+      {/* Its own corrections, estimates, acceptance and voiding, its vehicle's line, and its customer's erasure; every member hears the customers' topic. */}
       <LiveRefresh
         topic={topics.customers(ctx.shopId)}
         since={read}
@@ -94,10 +114,15 @@ export default async function Page({
             <span className="numeric">
               Recepción {receptionNumber(r.number)}
             </span>
-            {r.voided && " "}
+            {(r.voided || pending) && " "}
             {r.voided && (
               <Badge tone="error" tail={false} icon={Prohibit}>
                 Anulada
+              </Badge>
+            )}
+            {pending && (
+              <Badge tone="wait" tail={false} icon={Hourglass}>
+                Pendiente de aceptación
               </Badge>
             )}
           </span>
@@ -120,6 +145,13 @@ export default async function Page({
           </span>
         </Notice>
       )}
+      {pending && (
+        <Notice tone="warning" title="El cliente aún no acepta">
+          {links
+            ? "Se recibió sin el cliente: acepta en su enlace, donde revisa lo anotado, escribe su nombre y toca «Acepto». Envíeselo en «Enlace del cliente»."
+            : `Se recibió sin el cliente: acepta en su enlace, donde revisa lo anotado y escribe su nombre. Se lo envía ${roleName("reception")}, ${roleName("admin")} o el ${roleName("owner")}.`}
+        </Notice>
+      )}
       {r.keptUntil && (
         <Notice title="Respaldo de esta recepción">
           <span className="numeric">
@@ -129,32 +161,83 @@ export default async function Page({
       )}
       <div className="grid items-start gap-8 lg:grid-cols-[24rem_minmax(0,1fr)] lg:gap-10">
         <div className="grid gap-8 md:gap-10">
+          {links && (
+            // The customer's copy and their acceptance (R10, F2-J, F2-J3): first, so it goes out right after receiving; only the roles that see contacts.
+            <section aria-labelledby="enlace" className="grid gap-4">
+              <Heading id="enlace">Enlace del cliente</Heading>
+              <p className="max-w-[62ch] text-ink-muted">
+                {pending
+                  ? `El cliente abre su enlace en el teléfono, sin entrar a ${brand.name}: revisa lo anotado, los daños y las fotos, y acepta. Cada enlace dura 30 días.`
+                  : `El cliente abre su comprobante en el teléfono, sin entrar a ${brand.name}: lo anotado, los daños, las fotos y lo que aceptó. Cada enlace dura 30 días.`}
+              </p>
+              <CustomerLink
+                shopId={ctx.shopId}
+                receptionId={r.id}
+                formToken={newFormToken()}
+                live={
+                  liveLink
+                    ? {
+                        id: liveLink.id,
+                        line: `${ended(`El cliente tiene un enlace activo, creado el ${momentShown(liveLink.madeAt)}`)} Vence el ${dayShown(crDay(liveLink.expiresAt))}.`,
+                      }
+                    : null
+                }
+                before={links.lines.length > 0}
+                closed={
+                  links.closed === "anulada"
+                    ? "La recepción está anulada: no se le crea un enlace, y el que tenga el cliente lo dice."
+                    : links.closed === "borrado"
+                      ? "El cliente se borró: su recepción ya no lleva enlace."
+                      : null
+                }
+                whatsapp={links.whatsapp}
+              />
+              {links.lines.length > 0 && (
+                <ol aria-label="Enlaces creados" className={listClass}>
+                  {links.lines.map((l) => (
+                    <li key={l.id} className="grid gap-0.5 px-4 py-3">
+                      <span className="numeric font-semibold">
+                        {ended(
+                          `Lo creó ${l.madeBy ?? GONE.toLowerCase()} el ${momentShown(l.madeAt)}`,
+                        )}
+                      </span>
+                      <span className="numeric text-app-label text-ink-muted">
+                        {l.revokedAt
+                          ? ended(
+                              `${l.replaced ? "Reemplazado" : "Revocado"} por ${l.revokedBy ?? GONE.toLowerCase()} el ${momentShown(l.revokedAt)}`,
+                            )
+                          : l.expiresAt > now
+                            ? `Activo: vence el ${dayShown(crDay(l.expiresAt))}.`
+                            : `Venció el ${dayShown(crDay(l.expiresAt))}.`}
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </section>
+          )}
           <section aria-labelledby="entrega" className="grid gap-4">
             <Heading id="entrega">Entrega</Heading>
             <div className="overflow-hidden rounded-control border-2 border-border-strong bg-surface-raised">
               <dl className="divide-y-2 divide-border-subtle">
-                <div className={rowClass}>
-                  <dt
-                    className={cn(
-                      termClass,
-                      "flex items-center justify-between gap-3",
-                    )}
-                  >
-                    Se lo prometió para
-                    {open && (
-                      <Link
-                        href={correctHref(r.id, LAST_STEP)}
-                        className={correct}
-                        aria-label={CORRECT_TITLE[LAST_STEP]}
-                      >
-                        Corregir
-                      </Link>
-                    )}
-                  </dt>
-                  <dd className="numeric text-app-field font-bold">
-                    {promisedShown(r.promisedAt, new Date())}
-                  </dd>
-                </div>
+                <Row term="Fecha estimada">
+                  {r.promisedAt ? (
+                    <span className="numeric text-app-field font-bold">
+                      {estimateShown(r.promisedAt, now)}
+                    </span>
+                  ) : (
+                    <span className="font-semibold">
+                      Se la informamos después del diagnóstico.
+                    </span>
+                  )}
+                  {r.estimateClosed === null && (
+                    <Link href={estimateHref(r.id)} className={link}>
+                      {r.promisedAt
+                        ? "Cambiar fecha estimada"
+                        : "Poner fecha estimada"}
+                    </Link>
+                  )}
+                </Row>
                 <Row term="Vehículo">
                   <Link
                     href={`/app/vehiculos/${r.vehicle.id}`}
@@ -177,84 +260,65 @@ export default async function Page({
                 </Row>
                 <Row term="Aceptación">
                   <span className="numeric break-words">
-                    {ended(
-                      [
-                        accepted.by
-                          ? `${accepted.by} aceptó en el mostrador`
-                          : "El cliente aceptó en el mostrador",
-                        accepted.staff && `, con ${accepted.staff}`,
-                        accepted.at && `, el ${momentShown(accepted.at)}`,
-                      ]
-                        .filter(Boolean)
-                        .join(""),
-                    )}
+                    {pending
+                      ? "Pendiente: el cliente acepta en su enlace."
+                      : accepted.pending
+                        ? "El cliente no la aceptó."
+                        : accepted.via === "link"
+                          ? ended(
+                              [
+                                accepted.by
+                                  ? `${accepted.by} aceptó por enlace`
+                                  : "El cliente aceptó por enlace",
+                                accepted.at &&
+                                  `, el ${momentShown(accepted.at)}`,
+                              ]
+                                .filter(Boolean)
+                                .join(""),
+                            )
+                          : ended(
+                              [
+                                accepted.by
+                                  ? `${accepted.by} aceptó en el mostrador`
+                                  : "El cliente aceptó en el mostrador",
+                                accepted.staff && `, con ${accepted.staff}`,
+                                accepted.at &&
+                                  `, el ${momentShown(accepted.at)}`,
+                              ]
+                                .filter(Boolean)
+                                .join(""),
+                            )}
                   </span>
                 </Row>
               </dl>
               <figure className="grid gap-1.5 border-t-2 border-border-subtle bg-surface-paper px-5 py-4">
                 <figcaption className="text-app-label text-ink-muted">
-                  Lo que aceptó, versión{" "}
+                  {pending
+                    ? "El texto que el cliente acepta, versión "
+                    : accepted.pending
+                      ? "El texto que se le iba a pedir, versión "
+                      : "Lo que aceptó, versión "}
                   <span className="numeric">{accepted.version}</span>
                 </figcaption>
                 <blockquote className="break-words">{accepted.text}</blockquote>
               </figure>
             </div>
           </section>
-          {links && (
-            // The customer's copy (R10, F2-J): the roles that see contacts send it; the others never see it.
-            <section aria-labelledby="enlace" className="grid gap-4">
-              <Heading id="enlace">Enlace del cliente</Heading>
-              <p className="max-w-[62ch] text-ink-muted">
-                El cliente abre su comprobante en el teléfono, sin entrar a{" "}
-                {brand.name}: lo anotado, los daños, las fotos y lo que aceptó.
-                Cada enlace dura 30 días.
-              </p>
-              <CustomerLink
-                shopId={ctx.shopId}
-                receptionId={r.id}
-                formToken={newFormToken()}
-                live={
-                  liveLink
-                    ? {
-                        id: liveLink.id,
-                        line: `${ended(`El cliente tiene un enlace activo, creado el ${momentShown(liveLink.madeAt)}`)} Vence el ${dayShown(crDay(liveLink.expiresAt))}.`,
-                      }
-                    : null
-                }
-                closed={
-                  links.closed === "anulada"
-                    ? "La recepción está anulada: no se le crea un enlace, y el que tenga el cliente lo dice."
-                    : links.closed === "borrado"
-                      ? "El cliente se borró: su recepción ya no lleva enlace."
-                      : null
-                }
-                whatsapp={links.whatsapp}
-              />
-              {links.lines.length > 0 && (
-                <ol
-                  aria-label="Enlaces creados"
-                  className="divide-y-2 divide-border-subtle overflow-hidden rounded-control border-2 border-border-strong bg-surface-raised"
-                >
-                  {links.lines.map((l) => (
-                    <li key={l.id} className="grid gap-0.5 px-4 py-3">
-                      <span className="numeric font-semibold">
-                        {ended(
-                          `Lo creó ${l.madeBy ?? GONE.toLowerCase()} el ${momentShown(l.madeAt)}`,
-                        )}
-                      </span>
-                      <span className="numeric text-app-label text-ink-muted">
-                        {l.revokedAt
-                          ? ended(
-                              `${l.replaced ? "Reemplazado" : "Revocado"} por ${l.revokedBy ?? GONE.toLowerCase()} el ${momentShown(l.revokedAt)}`,
-                            )
-                          : l.expiresAt > now
-                            ? `Activo: vence el ${dayShown(crDay(l.expiresAt))}.`
-                            : `Venció el ${dayShown(crDay(l.expiresAt))}.`}
-                      </span>
-                    </li>
-                  ))}
-                </ol>
-              )}
+          {history.length > 0 && (
+            <section aria-labelledby="historial" className="grid gap-4">
+              <Heading id="historial" count={history.length}>
+                Historial
+              </Heading>
+              <ol className={listClass}>
+                {history.map((h) => (
+                  <li key={h.key} className="grid gap-0.5 px-4 py-3">
+                    <span className="numeric font-semibold">{h.what}</span>
+                    <span className="numeric text-app-label text-ink-muted">
+                      {h.who}, el {momentShown(h.at)}
+                    </span>
+                  </li>
+                ))}
+              </ol>
             </section>
           )}
         </div>
@@ -295,7 +359,7 @@ export default async function Page({
               <Heading id="correcciones" count={r.corrections.length}>
                 Correcciones
               </Heading>
-              <ol className="divide-y-2 divide-border-subtle overflow-hidden rounded-control border-2 border-border-strong bg-surface-raised">
+              <ol className={listClass}>
                 {r.corrections.map((c) => {
                   const sides = correctionSides({
                     ...c,

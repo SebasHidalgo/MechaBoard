@@ -265,6 +265,12 @@ export function receptionRecordLine(
           ? `: ${fields(e.detail, CORRECTED_FIELDS)}.`
           : ".",
       ];
+    case "reception.estimated":
+      return [
+        ...line`${actor} anotó la fecha estimada de la recepción ${receptionOf(e.reception)}`,
+        ...which,
+        ".",
+      ];
     case "reception.discarded":
     case "reception.erased":
     case "reception.expired":
@@ -287,10 +293,10 @@ const RECEPTION_FIELDS: Record<string, string> = {
   damages: "los daños",
   belongings: "las pertenencias",
 };
-// A correction names the same fields, and the promise (receptions_log).
+// A correction names the same fields; one before F2-J3 may name the date, now the estimated date (receptions_log).
 const CORRECTED_FIELDS: Record<string, string> = {
   ...RECEPTION_FIELDS,
-  promise: "la hora prometida",
+  promise: "la fecha estimada",
 };
 const DONE: Record<string, string> = {
   "reception.corrected": "corrigió",

@@ -195,6 +195,7 @@ export const DEFINER_FUNCTIONS = {
     "app.code_requests_since(ip text, address text, since timestamp with time zone)",
     // A customer's link (F2-J): only the receipt's fields, a try counted and limited.
     "app.link_tries_since(ip text, since timestamp with time zone)",
+    "app.reception_accept(link_hash text, ip text, name text, seen text)",
     "app.reception_receipt(link_hash text, ip text, file_key text)",
     "app.reception_receipt_photo(link_hash text, ip text, photo uuid, file_key text)",
     "app.shop_invitation_offer(link_hash text)",

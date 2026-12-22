@@ -53,6 +53,11 @@ const FLASH = {
     variant: "success",
     text: "Recepción lista: el vehículo quedó recibido.",
   },
+  // Received for the customer to accept through their link (F2-J3).
+  "recepcion-pendiente": {
+    variant: "success",
+    text: "Vehículo recibido. Falta que el cliente acepte: envíele el enlace.",
+  },
   "recepcion-recibida": {
     variant: "info",
     text: "Esa recepción ya se recibió: así quedó.",
@@ -63,6 +68,12 @@ const FLASH = {
   },
   // A received reception corrected or voided (F2-H2); one that changed meanwhile lands on its page, as it is now.
   "recepcion-corregida": { variant: "success", text: "Corrección guardada." },
+  // Its estimated date (F2-J3).
+  "fecha-estimada": { variant: "success", text: "Fecha estimada guardada." },
+  "fecha-anulada": {
+    variant: "warning",
+    text: "Esta recepción está anulada: ya no lleva fecha estimada.",
+  },
   "correccion-cambio": {
     variant: "warning",
     text: "Alguien más corrigió esta recepción mientras usted la tenía abierta: su corrección no se guardó. Revise cómo quedó y corrija de nuevo.",

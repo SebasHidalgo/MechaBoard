@@ -120,6 +120,12 @@ column public.reception_corrections.id: app_user SELECT
 column public.reception_corrections.part: app_user SELECT
 column public.reception_corrections.reception_id: app_user SELECT
 column public.reception_corrections.shop_id: app_user SELECT
+column public.reception_estimates.actor_id: app_user SELECT
+column public.reception_estimates.created_at: app_user SELECT
+column public.reception_estimates.estimated_at: app_user SELECT
+column public.reception_estimates.id: app_user SELECT
+column public.reception_estimates.reception_id: app_user SELECT
+column public.reception_estimates.shop_id: app_user SELECT
 column public.reception_evidence.accepted_by: app_user SELECT
 column public.reception_evidence.belongings: app_user SELECT
 column public.reception_evidence.belongings_note: app_user SELECT
@@ -157,7 +163,7 @@ column public.reception_photos.zone: app_user INSERT
 column public.receptions.accepted_at: app_user SELECT
 column public.receptions.accepted_by: app_user SELECT, UPDATE
 column public.receptions.accepted_staff_id: app_user SELECT
-column public.receptions.accepted_via: app_user SELECT
+column public.receptions.accepted_via: app_user SELECT, UPDATE
 column public.receptions.belongings: app_user SELECT, UPDATE
 column public.receptions.belongings_note: app_user SELECT, UPDATE
 column public.receptions.brought_by_name: app_user SELECT, UPDATE
@@ -226,6 +232,7 @@ column public.shops.canton: app_onboarding INSERT
 column public.shops.canton: app_user UPDATE
 column public.shops.id: app_onboarding SELECT
 column public.shops.id: app_self SELECT
+column public.shops.landline_whatsapp: app_user UPDATE
 column public.shops.name: app_onboarding INSERT, SELECT
 column public.shops.name: app_self SELECT
 column public.shops.name: app_user UPDATE
@@ -316,6 +323,7 @@ function app.profile_id(): app_user EXECUTE
 function app.prune_auth_log(): app_job EXECUTE
 function app.queue_stray_photo_files(): app_job EXECUTE
 function app.rank(role): app_user EXECUTE
+function app.reception_accept(text,text,text,text): app_guest EXECUTE
 function app.reception_contacts(uuid[]): app_user EXECUTE
 function app.reception_receipt(text,text,text): app_guest EXECUTE
 function app.reception_receipt_photo(text,text,uuid,text): app_guest EXECUTE

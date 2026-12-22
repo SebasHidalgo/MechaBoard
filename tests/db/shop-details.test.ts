@@ -163,3 +163,79 @@ describe("the shop's details", () => {
     expect(await stored(ctx.shopId)).toEqual(details);
   });
 });
+
+// «¿Este fijo tiene WhatsApp?» (F2-J3): a landline's own mark, held to the line by the server and the database.
+describe("the shop's landline WhatsApp", () => {
+  const mark = async (id: string) =>
+    (
+      await owner.query(
+        "SELECT phone, landline_whatsapp FROM shops WHERE id = $1",
+        [id],
+      )
+    ).rows[0];
+  const asOwner = async (ctx: ShopContext, sql: string) => {
+    const c = await member.connect();
+    try {
+      await c.query("BEGIN");
+      await c.query(
+        "SELECT set_config('app.shop_id', $1, true), set_config('app.profile_id', $2, true)",
+        [ctx.shopId, ctx.profileId],
+      );
+      await c.query("SET LOCAL ROLE app_user");
+      await c.query(sql, [ctx.shopId]);
+      await c.query("COMMIT");
+    } catch (e) {
+      await c.query("ROLLBACK").catch(() => {});
+      throw e;
+    } finally {
+      c.release();
+    }
+  };
+
+  it("keeps the mark on a landline, and records it", async () => {
+    const ctx = await shopWith("owner");
+    await updateShop(ctx, { ...details, landlineWhatsapp: true });
+    expect(await mark(ctx.shopId)).toEqual({
+      phone: "2222-3333",
+      landline_whatsapp: true,
+    });
+    expect((await records(ctx.shopId)).at(-1)).toMatchObject({
+      detail: "whatsapp",
+    });
+  });
+
+  it("drops the mark sent with a mobile, at the server", async () => {
+    const ctx = await shopWith("admin");
+    // The database's clearing off, its CHECK alone left: a mark sent with a mobile would be refused.
+    await owner.query("ALTER TABLE shops DISABLE TRIGGER shops_line");
+    try {
+      await updateShop(ctx, {
+        ...details,
+        phone: "8888-7777",
+        landlineWhatsapp: true,
+      });
+    } finally {
+      await owner.query("ALTER TABLE shops ENABLE TRIGGER shops_line");
+    }
+    expect(await mark(ctx.shopId)).toEqual({
+      phone: "8888-7777",
+      landline_whatsapp: false,
+    });
+  });
+
+  it("is cleared by the database once the phone is no landline, whoever writes", async () => {
+    const ctx = await shopWith("owner");
+    await asOwner(
+      ctx,
+      "UPDATE shops SET landline_whatsapp = true WHERE id = $1",
+    );
+    expect((await mark(ctx.shopId)).landline_whatsapp).toBe(true);
+    await asOwner(ctx, "UPDATE shops SET phone = '8888-7777' WHERE id = $1");
+    expect((await mark(ctx.shopId)).landline_whatsapp).toBe(false);
+    await asOwner(
+      ctx,
+      "UPDATE shops SET landline_whatsapp = true WHERE id = $1",
+    );
+    expect((await mark(ctx.shopId)).landline_whatsapp).toBe(false);
+  });
+});

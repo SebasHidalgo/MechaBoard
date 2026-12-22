@@ -2,7 +2,7 @@
 BEGIN;
 
 -- 0. Deploy forward only: where a newer version ran, this one stops first (bootstrap-versions.txt).
-SELECT set_config('app.bootstrap_version', '20270105100000', true);
+SELECT set_config('app.bootstrap_version', '20270106100000', true);
 CREATE SCHEMA IF NOT EXISTS app;
 CREATE TABLE IF NOT EXISTS app.bootstrap_runs (
   version text PRIMARY KEY,
@@ -136,7 +136,7 @@ REVOKE ALL ON ALL SEQUENCES IN SCHEMA public
   FROM app_user, app_self, app_pilot, app_form, app_job, app_operator, app_guest, app_catalog, app_onboarding,
     mechaboard_runtime;
 GRANT SELECT ON public.shops TO app_user;
-GRANT UPDATE (name, canton, phone, updated_at) ON public.shops TO app_user;
+GRANT UPDATE (name, canton, phone, landline_whatsapp, updated_at) ON public.shops TO app_user;
 -- Names and how a role reads; never a contact (phone, email): those go through app.member_contacts().
 GRANT SELECT (id, name, role_form) ON public.profiles TO app_user;
 GRANT SELECT, DELETE ON public.memberships TO app_user;
@@ -571,7 +571,8 @@ DECLARE
   changed text := concat_ws(',',
     CASE WHEN OLD.name IS DISTINCT FROM NEW.name THEN 'name' END,
     CASE WHEN OLD.canton IS DISTINCT FROM NEW.canton THEN 'canton' END,
-    CASE WHEN OLD.phone IS DISTINCT FROM NEW.phone THEN 'phone' END);
+    CASE WHEN OLD.phone IS DISTINCT FROM NEW.phone THEN 'phone' END,
+    CASE WHEN OLD.landline_whatsapp IS DISTINCT FROM NEW.landline_whatsapp THEN 'whatsapp' END);
 BEGIN
   IF changed = '' THEN RETURN NULL; END IF;
   IF app.shop_id() IS NOT NULL AND app.actor_role() IS DISTINCT FROM 'owner'
@@ -586,6 +587,17 @@ END
 $$;
 CREATE OR REPLACE TRIGGER shops_guard AFTER UPDATE ON public.shops
   FOR EACH ROW EXECUTE FUNCTION app.shops_guard();
+-- «¿Este fijo tiene WhatsApp?» (F2-J3): only a landline keeps its mark, whoever writes the phone (shops_landline_whatsapp).
+CREATE OR REPLACE FUNCTION app.shops_line() RETURNS trigger
+  LANGUAGE plpgsql SET search_path = ''
+  AS $$
+BEGIN
+  NEW.landline_whatsapp := coalesce(NEW.phone ~ '^[24]', false) AND NEW.landline_whatsapp;
+  RETURN NEW;
+END
+$$;
+CREATE OR REPLACE TRIGGER shops_line BEFORE INSERT OR UPDATE ON public.shops
+  FOR EACH ROW EXECUTE FUNCTION app.shops_line();
 
 -- Only owners read the trail; the policy asks the database for the acting member's role.
 DROP POLICY IF EXISTS membership_events_owner ON public.membership_events;
@@ -2497,10 +2509,10 @@ GRANT SELECT (id, shop_id, number, status, step, revision, vehicle_id, customer_
               voided_at, voided_by, void_reason, photos_none_reason, created_by, created_at, updated_at, updated_by)
   ON public.receptions TO app_user;
 GRANT INSERT (shop_id, vehicle_id) ON public.receptions TO app_user;
--- Receiving (F2-H) writes the status, the promise, who accepted and the text, voiding (F2-H2) the reason; how, which member and when are the guard's.
+-- Receiving (F2-H) writes the status, who accepted, the text and whether the link will (F2-J3), voiding (F2-H2) the reason, the estimated date its own statement; which member and when are the guard's.
 GRANT UPDATE (step, brought_by_name, brought_by_phone, reported, odometer_km, odometer_unreadable, fuel, fuel_unreadable,
               damages, belongings, belongings_note, photos_none_reason,
-              status, promised_at, accepted_by, terms_version, terms_text, void_reason)
+              status, promised_at, accepted_via, accepted_by, terms_version, terms_text, void_reason)
   ON public.receptions TO app_user;
 GRANT DELETE ON public.receptions TO app_user;
 GRANT SELECT ON public.shop_counters TO app_user;
@@ -2517,11 +2529,12 @@ CREATE POLICY receptions_writers_add ON public.receptions
   WITH CHECK (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) IN ('owner', 'admin', 'reception')
               AND status = 'draft');
 DROP POLICY IF EXISTS receptions_writers_change ON public.receptions;
--- A draft is saved or received (F2-H); a received one only by a statement that says it corrects or voids it, the guard holding who and until when (F2-H2, R12).
+-- A draft is saved or received (F2-H); a received one only by a statement that says it corrects or voids it, or sets its estimated date (F2-J3), the guard holding who and until when (F2-H2, R12).
 CREATE POLICY receptions_writers_change ON public.receptions
   FOR UPDATE TO app_user
   USING (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) IN ('owner', 'admin', 'reception')
-         AND (status = 'draft' OR (SELECT current_setting('app.correcting', true)) = 'on'))
+         AND (status = 'draft' OR (SELECT current_setting('app.correcting', true)) = 'on'
+              OR (SELECT current_setting('app.estimating', true)) = 'on'))
   WITH CHECK (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) IN ('owner', 'admin', 'reception'));
 DROP POLICY IF EXISTS receptions_writers_discard ON public.receptions;
 CREATE POLICY receptions_writers_discard ON public.receptions
@@ -2532,6 +2545,12 @@ CREATE POLICY receptions_writers_discard ON public.receptions
 GRANT SELECT (id, shop_id, reception_id, actor_id, created_at, part, before, after) ON public.reception_corrections TO app_user;
 DROP POLICY IF EXISTS reception_corrections_members ON public.reception_corrections;
 CREATE POLICY reception_corrections_members ON public.reception_corrections
+  FOR SELECT TO app_user
+  USING (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) IS NOT NULL);
+-- Each estimated date set (F2-J3): every member reads the reception's history; the log alone writes it.
+GRANT SELECT (id, shop_id, reception_id, actor_id, created_at, estimated_at) ON public.reception_estimates TO app_user;
+DROP POLICY IF EXISTS reception_estimates_members ON public.reception_estimates;
+CREATE POLICY reception_estimates_members ON public.reception_estimates
   FOR SELECT TO app_user
   USING (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) IS NOT NULL);
 -- An erased customer's reception's words (F2-I, R16): the owner and the admin read them until they are 12 months old; the erasure alone writes them.
@@ -3014,6 +3033,12 @@ DECLARE
   acting public.role := app.actor_role();
   -- A member's own change of a received or voided reception (F2-H2); the database's owner and an erasure's trigger (R16) only empty words.
   own boolean := TG_OP = 'UPDATE' AND OLD.status <> 'draft' AND pg_trigger_depth() = 1 AND acting IS NOT NULL;
+  -- A member's statement that sets the estimated date and nothing else (F2-J3): any day, after an erasure too.
+  estimating boolean := own AND coalesce(current_setting('app.estimating', true), '') = 'on';
+  -- The customer's «Acepto» through their link (F2-J3): app.reception_accept alone, no member, no trigger above it.
+  accepting boolean := TG_OP = 'UPDATE' AND OLD.status <> 'draft' AND pg_trigger_depth() = 1 AND acting IS NULL
+    AND coalesce(current_setting('app.accepting', true), '') = 'on';
+  estimated timestamptz;
   -- A member's save that passes no step (F2-I3): a move's, kept as typed, or a photo's that unticks «none»; the furthest step unchanged.
   moving boolean := TG_OP = 'UPDATE' AND OLD.status = 'draft' AND NEW.status = 'draft' AND pg_trigger_depth() = 1
     AND acting IS NOT NULL AND coalesce(current_setting('app.moving', true), '') = 'on';
@@ -3045,9 +3070,10 @@ BEGIN
   NEW.accepted_by := nullif(btrim(NEW.accepted_by, E' \t\r\n'), '');
   NEW.void_reason := nullif(btrim(NEW.void_reason, E' \t\r\n'), '');
   NEW.photos_none_reason := nullif(btrim(NEW.photos_none_reason, E' \t\r\n'), '');
-  -- R12: a voided one never changes; reception corrects only on the day it was received, in Costa Rica; voiding is the owner's and the admin's.
+  -- R12: a voided one never changes; reception corrects only on the day it was received, in Costa Rica, and sets the estimated date any day; voiding is the owner's and the admin's.
   IF own AND (OLD.status = 'voided' OR acting NOT IN ('owner', 'admin', 'reception')
-              OR (acting = 'reception' AND NEW.status <> 'voided' AND app.cr_day(OLD.received_at) <> app.cr_day(now()))) THEN
+              OR (acting = 'reception' AND NEW.status <> 'voided' AND NOT estimating
+                  AND app.cr_day(OLD.received_at) <> app.cr_day(now()))) THEN
     RAISE EXCEPTION 'reception_correction_not_allowed' USING ERRCODE = 'MB036';
   END IF;
   IF own AND NEW.status = 'voided' AND acting NOT IN ('owner', 'admin') THEN
@@ -3066,6 +3092,32 @@ BEGIN
     RAISE EXCEPTION 'reception_belongings' USING ERRCODE = 'check_violation', CONSTRAINT = 'receptions_belongings';
   END IF;
   IF TG_OP = 'UPDATE' AND OLD.status <> 'draft' THEN
+    -- The customer's acceptance through the link (F2-J3): once, of a received reception pending it; the name typed, the time the database's.
+    IF accepting THEN
+      IF OLD.status <> 'received' OR OLD.accepted_via IS DISTINCT FROM 'link' OR OLD.accepted_at IS NOT NULL THEN
+        RAISE EXCEPTION 'reception_acceptance_done' USING ERRCODE = 'MB048';
+      END IF;
+      reason := NEW.accepted_by;
+      NEW := OLD;
+      NEW.accepted_by := reason;
+      NEW.accepted_at := now();
+      NEW.revision := OLD.revision + 1;
+      NEW.updated_at := now();
+      RETURN NEW;
+    END IF;
+    -- The estimated date (F2-J3): set after the diagnosis, changed later, never cleared nor past; nothing else in the same statement.
+    IF estimating THEN
+      IF NOT coalesce(NEW.promised_at > now(), false) THEN
+        RAISE EXCEPTION 'reception_promise_passed' USING ERRCODE = 'check_violation', CONSTRAINT = 'receptions_promised_at';
+      END IF;
+      estimated := NEW.promised_at;
+      NEW := OLD;
+      NEW.promised_at := estimated;
+      NEW.revision := OLD.revision + 1;
+      NEW.updated_at := now();
+      NEW.updated_by := app.profile_id();
+      RETURN NEW;
+    END IF;
     -- Nothing new once its customer is erased (R16): no correction, nor a voiding's reason (F2-H3).
     IF own AND EXISTS (SELECT 1 FROM public.customers c
                        WHERE c.shop_id = OLD.shop_id AND c.id = OLD.customer_id AND c.erased_at IS NOT NULL) THEN
@@ -3228,10 +3280,16 @@ BEGIN
     NEW.terms_version := NULL;
     NEW.terms_text := NULL;
   ELSE
-    -- At the counter, by the member receiving it on the customer's behalf (amendment 1); the database's owner, no member, names one.
-    NEW.accepted_via := 'counter';
-    NEW.accepted_staff_id := coalesce(app.profile_id(), NEW.accepted_staff_id);
-    NEW.accepted_at := now();
+    -- At the counter, by the member receiving it on the customer's behalf (amendment 1; the database's owner, no member, names one); or, the customer not there, pending their acceptance through the link (F2-J3), whose name and time are the customer's to write.
+    IF NEW.accepted_via IS DISTINCT FROM 'link' THEN
+      NEW.accepted_via := 'counter';
+      NEW.accepted_staff_id := coalesce(app.profile_id(), NEW.accepted_staff_id);
+      NEW.accepted_at := now();
+    ELSE
+      NEW.accepted_by := NULL;
+      NEW.accepted_staff_id := NULL;
+      NEW.accepted_at := NULL;
+    END IF;
     NEW.number := app.next_reception_number(NEW.shop_id);
     NEW.received_at := now();
     NEW.plate_snapshot := car_plate;
@@ -3277,6 +3335,15 @@ BEGIN
       INSERT INTO public.customer_events (shop_id, actor_id, action, customer_id, vehicle_id, reception_id)
       VALUES (NEW.shop_id, app.profile_id(), 'reception.received', NEW.customer_id, NEW.vehicle_id, NEW.id);
     END IF;
+    -- Each estimated date set (F2-J3): its reception's history, who and when; a member's change of one already received is the shop's record's too, never its date.
+    IF NEW.status <> 'draft' AND NEW.promised_at IS DISTINCT FROM OLD.promised_at AND NEW.promised_at IS NOT NULL THEN
+      INSERT INTO public.reception_estimates (shop_id, reception_id, actor_id, estimated_at)
+      VALUES (NEW.shop_id, NEW.id, app.profile_id(), NEW.promised_at);
+      IF OLD.status = 'received' AND pg_trigger_depth() = 1 AND app.actor_role() IS NOT NULL THEN
+        INSERT INTO public.membership_events (shop_id, actor_id, action, vehicle_id, reception_id)
+        VALUES (NEW.shop_id, app.profile_id(), 'reception.estimated', NEW.vehicle_id, NEW.id);
+      END IF;
+    END IF;
     -- A member's correction (F2-H2, R12): each part it changed, from what to what, then the shop's record names the fields, as «Guardar lo mío».
     IF OLD.status = 'received' AND NEW.status = 'received' AND pg_trigger_depth() = 1 AND app.actor_role() IS NOT NULL THEN
       INSERT INTO public.reception_corrections (shop_id, reception_id, actor_id, part, before, after, phone_before, phone_after)
@@ -3297,9 +3364,7 @@ BEGIN
            jsonb_build_object('damages', OLD.damages), jsonb_build_object('damages', NEW.damages), NULL, NULL),
           ('belongings', (NEW.belongings, NEW.belongings_note) IS DISTINCT FROM (OLD.belongings, OLD.belongings_note),
            jsonb_build_object('belongings', OLD.belongings, 'note', OLD.belongings_note),
-           jsonb_build_object('belongings', NEW.belongings, 'note', NEW.belongings_note), NULL, NULL),
-          ('promise', NEW.promised_at IS DISTINCT FROM OLD.promised_at,
-           jsonb_build_object('promised_at', OLD.promised_at), jsonb_build_object('promised_at', NEW.promised_at), NULL, NULL)
+           jsonb_build_object('belongings', NEW.belongings, 'note', NEW.belongings_note), NULL, NULL)
         ) AS p (part, changed, was, now, phone_was, phone_now)
         WHERE p.changed;
       changed := concat_ws(',',
@@ -3311,8 +3376,7 @@ BEGIN
         CASE WHEN (NEW.fuel, NEW.fuel_unreadable) IS DISTINCT FROM (OLD.fuel, OLD.fuel_unreadable) THEN 'fuel' END,
         CASE WHEN NEW.damages IS DISTINCT FROM OLD.damages THEN 'damages' END,
         CASE WHEN NEW.belongings IS DISTINCT FROM OLD.belongings OR NEW.belongings_note IS DISTINCT FROM OLD.belongings_note
-             THEN 'belongings' END,
-        CASE WHEN NEW.promised_at IS DISTINCT FROM OLD.promised_at THEN 'promise' END);
+             THEN 'belongings' END);
       IF changed <> '' THEN
         INSERT INTO public.membership_events (shop_id, actor_id, action, vehicle_id, reception_id, detail)
         VALUES (NEW.shop_id, app.profile_id(), 'reception.corrected', NEW.vehicle_id, NEW.id, changed);
@@ -3466,15 +3530,27 @@ CREATE OR REPLACE FUNCTION app.link_file_key(link_hash text, key_hash text) RETU
   DELETE FROM public.link_file_keys k USING due WHERE k.key_hash = due.key_hash;
   INSERT INTO public.link_file_keys (key_hash, link_hash, expires_at) VALUES (key_hash, link_hash, now() + interval '2 minutes');
   $$;
--- What the customer's link shows, signed out (as app_guest, R10): the receipt's fields alone, never the identification, an email, notes, a phone but the shop's, or another vehicle.
-CREATE OR REPLACE FUNCTION app.reception_receipt(link_hash text, ip text, file_key text)
+-- What the page showed, for the customer's «Acepto» (F2-J3): every save counts a revision, a received reception's photos are only ever added, and its vehicle is read as it is now.
+CREATE OR REPLACE FUNCTION app.receipt_seen(shop uuid, reception uuid) RETURNS text
+  LANGUAGE sql STABLE SET search_path = ''
+  AS $$
+  SELECT r.revision || '.' || (SELECT count(*) FROM public.reception_photos p WHERE p.shop_id = shop AND p.reception_id = reception)
+         || '.' || md5(row(v.plate, v.no_plate, v.type, v.make_id, v.make_other, v.model_id, v.model_other, v.year, v.color)::text)
+  FROM public.receptions r
+  JOIN public.vehicles v ON v.shop_id = r.shop_id AND v.id = r.vehicle_id
+  WHERE r.shop_id = shop AND r.id = reception
+  $$;
+-- What the customer's link shows, signed out (as app_guest, R10): the receipt's fields alone, never the identification, an email, notes, a phone but the shop's, or another vehicle; whether it waits for their «Acepto» (F2-J3).
+DROP FUNCTION IF EXISTS app.reception_receipt(text, text, text);
+CREATE FUNCTION app.reception_receipt(link_hash text, ip text, file_key text)
   RETURNS TABLE (shop_name text, shop_phone text, number int, status public.reception_status, received_at timestamptz,
                  voided_at timestamptz, plate text, no_plate boolean, vehicle_type public.vehicle_type, make text, model text,
                  year smallint, color public.vehicle_color, reported text, odometer_km int,
                  odometer_unreadable boolean, fuel smallint, fuel_unreadable boolean, damage_drawing text, damages jsonb,
                  belongings jsonb, belongings_note text, photos_none_reason text, promised_at timestamptz,
                  accepted_via public.reception_acceptance, accepted_by text, accepted_at timestamptz, terms_version text,
-                 terms_text text, expires_at timestamptz, corrected jsonb, photos jsonb)
+                 terms_text text, expires_at timestamptz, corrected jsonb, photos jsonb, shop_whatsapp boolean,
+                 estimate_set_at timestamptz, pending boolean, seen text)
   LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
   AS $$
 DECLARE
@@ -3495,12 +3571,17 @@ BEGIN
          r.terms_version, r.terms_text, l.expires_at,
          coalesce((SELECT jsonb_object_agg(k.part, k.at) FROM (
                      SELECT c.part, max(c.created_at) AS at FROM public.reception_corrections c
-                     WHERE c.shop_id = r.shop_id AND c.reception_id = r.id AND (r.status <> 'voided' OR c.part <> 'promise')
+                     WHERE c.shop_id = r.shop_id AND c.reception_id = r.id
                      GROUP BY c.part) AS k), '{}'),
          coalesce((SELECT jsonb_agg(jsonb_build_object('id', p.id, 'slot', p.slot, 'zone', p.zone, 'caption', p.caption,
                                                        'thumb_path', p.thumb_path, 'seen', p.seen)
                                     ORDER BY p.created_at, p.id)
-                   FROM public.reception_photos p WHERE p.shop_id = r.shop_id AND p.reception_id = r.id), '[]')
+                   FROM public.reception_photos p WHERE p.shop_id = r.shop_id AND p.reception_id = r.id), '[]'),
+         s.phone !~ '^[24]' OR s.landline_whatsapp,
+         CASE WHEN r.status <> 'voided' THEN (SELECT max(e.created_at) FROM public.reception_estimates e
+                                              WHERE e.shop_id = r.shop_id AND e.reception_id = r.id) END,
+         r.status = 'received' AND r.accepted_via = 'link' AND r.accepted_at IS NULL,
+         app.receipt_seen(r.shop_id, r.id)
   FROM public.receptions r
   JOIN public.shops s ON s.id = r.shop_id
   JOIN public.reception_links l ON l.shop_id = r.shop_id AND l.reception_id = r.id AND l.token_hash = link_hash
@@ -3528,6 +3609,42 @@ BEGIN
     PERFORM app.link_file_key(link_hash, file_key);
   END IF;
   RETURN file;
+END
+$$;
+-- The customer's «Acepto» (F2-J3, as app_guest): through a live link, once, of a received reception pending it and as its page showed it, with the name typed; a miss counts a try.
+CREATE OR REPLACE FUNCTION app.reception_accept(link_hash text, ip text, name text, seen text) RETURNS text
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
+  AS $$
+DECLARE
+  hit record;
+  r record;
+  typed text := nullif(btrim(name, E' \t\r\n'), '');
+BEGIN
+  SELECT * INTO hit FROM app.link_reception(link_hash);
+  PERFORM app.link_try(ip, FOUND);
+  IF hit.reception_id IS NULL THEN
+    RETURN NULL;
+  END IF;
+  -- Two «Acepto» at once: the second waits for the first, and finds it accepted.
+  PERFORM app.hold_reception(hit.reception_id);
+  SELECT x.status, x.accepted_via, x.accepted_at INTO r FROM public.receptions x
+  WHERE x.shop_id = hit.shop_id AND x.id = hit.reception_id FOR UPDATE;
+  IF r.status = 'voided' THEN
+    RETURN 'anulada';
+  END IF;
+  IF r.accepted_via IS DISTINCT FROM 'link' OR r.accepted_at IS NOT NULL THEN
+    RETURN 'ya';
+  END IF;
+  IF typed IS NULL OR char_length(typed) > 120 THEN
+    RETURN 'nombre';
+  END IF;
+  IF app.receipt_seen(hit.shop_id, hit.reception_id) IS DISTINCT FROM seen THEN
+    RETURN 'cambio';
+  END IF;
+  PERFORM set_config('app.accepting', 'on', true);
+  UPDATE public.receptions x SET accepted_by = typed WHERE x.shop_id = hit.shop_id AND x.id = hit.reception_id;
+  PERFORM set_config('app.accepting', '', true);
+  RETURN 'aceptada';
 END
 $$;
 -- Storage's check for someone signed out (F2-J): a photo's file of the reception a live link opens, asked with a key of the last two minutes; Storage hands over the request's headers.
@@ -3749,7 +3866,8 @@ GRANT EXECUTE ON FUNCTION app.profile_id(), app.invitation_offer(text), app.acce
   app.admin_listed() TO app_self;
 GRANT EXECUTE ON FUNCTION app.shop_invitation_offer(text), app.code_requests_since(text, text, timestamptz),
   app.sign_in_allowed(text), app.allow_signup(text, text), app.link_tries_since(text, timestamptz),
-  app.reception_receipt(text, text, text), app.reception_receipt_photo(text, text, uuid, text) TO app_guest;
+  app.reception_receipt(text, text, text), app.reception_receipt_photo(text, text, uuid, text),
+  app.reception_accept(text, text, text, text) TO app_guest;
 -- Auth's role runs the hook and nothing else of ours (its grants on auth's own tables are Supabase's).
 GRANT USAGE ON SCHEMA app TO supabase_auth_admin;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA app FROM supabase_auth_admin;

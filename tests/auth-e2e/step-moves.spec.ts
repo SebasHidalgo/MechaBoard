@@ -78,7 +78,7 @@ test("a step chosen in the list saves what was typed and goes, never asking, on 
   await go(page, "Qué reporta el cliente");
   await expect(page).toHaveURL(at(d.id, 3));
   await words(page).fill("Frenos y dirección.");
-  await go(page, "Entrega y aceptación");
+  await go(page, "Revisión y aceptación");
   await expect(page).toHaveURL(at(d.id, 8));
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(await row(d.id)).toMatchObject({
@@ -89,7 +89,7 @@ test("a step chosen in the list saves what was typed and goes, never asking, on 
   // Emptied: saved as it is, the step marked, and «Recibir» waits for it.
   await go(page, "Qué reporta el cliente");
   await words(page).fill("");
-  await go(page, "Entrega y aceptación");
+  await go(page, "Revisión y aceptación");
   await expect(page).toHaveURL(at(d.id, 8));
   expect(await row(d.id)).toMatchObject({ step: 7, reported: null });
   const missing = page.locator("#faltan-pasos");
@@ -120,7 +120,7 @@ test("a step chosen in the list saves what was typed and goes, never asking, on 
   // On a computer the list stands beside the step: the same move.
   await page.setViewportSize({ width: 1440, height: 900 });
   await words(page).fill("Desde la computadora.");
-  await chosen(page, "Entrega y aceptación").click();
+  await chosen(page, "Revisión y aceptación").click();
   await expect(page).toHaveURL(at(d.id, 8));
   expect((await row(d.id)).reported).toBe("Desde la computadora.");
 });
@@ -150,7 +150,7 @@ test("what cannot be saved keeps the person on the step, at its field, and the t
   await go(page, "Daños visibles");
   await expect(page).toHaveURL(at(d.id, 5));
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await go(page, "Entrega y aceptación");
+  await go(page, "Revisión y aceptación");
   await expect(accepts).toHaveValue("Dora Ñ Acepta");
 });
 
@@ -251,7 +251,7 @@ test("another person's save of the same step meanwhile opens the conflict; «Gua
     "UPDATE receptions SET reported = 'Lo de la dueña.' WHERE id = $1 RETURNING id",
     [d.id],
   );
-  await go(page, "Entrega y aceptación");
+  await go(page, "Revisión y aceptación");
   const choice = page.getByRole("dialog");
   await expect(choice).toContainText("Lo de la dueña.");
   await choice.getByRole("button", { name: "Guardar lo mío" }).click();
@@ -269,7 +269,7 @@ test("without scripts, a step of the list sends the step's form: saved, then the
   await page.route(NO_SCRIPTS, (r) => r.abort());
   await page.goto(stepUrl(d.id, 3));
   await words(page).fill("Sin scripts.");
-  await go(page, "Entrega y aceptación");
+  await go(page, "Revisión y aceptación");
   await expect(page).toHaveURL(at(d.id, 8));
   expect(await row(d.id)).toMatchObject({ step: 7, reported: "Sin scripts." });
 

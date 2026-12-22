@@ -1,5 +1,6 @@
 import {
   CalendarBlank,
+  Hourglass,
   Phone,
   Prohibit,
   ShieldCheck,
@@ -12,9 +13,16 @@ import { PlateBadge } from "@/components/domain/plate-badge";
 import { VehicleDrawing } from "@/components/domain/vehicle-drawing/VehicleDrawing";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { FieldError } from "@/components/ui/field-error";
+import { Input } from "@/components/ui/input";
 import { Notice } from "@/components/ui/notice";
 import { PhotoLink, PhotoViewer } from "@/components/ui/photo-viewer";
-import { crDay, promisedShown, receptionNumber } from "@/lib/acceptance";
+import {
+  ACCEPTED_BY_MAX,
+  crDay,
+  estimateShown,
+  receptionNumber,
+} from "@/lib/acceptance";
 import { belongingShown, storedBelongings } from "@/lib/belongings";
 import { brand } from "@/lib/brand";
 import { dayShown } from "@/lib/calendar";
@@ -33,15 +41,17 @@ import {
   storedDamages,
   zoneLabel,
 } from "@/lib/damage";
-import { phoneLine } from "@/lib/normalize";
 import { inStepOrder, photoName } from "@/lib/photos";
 import { FUEL_LEVELS, kmShown } from "@/lib/reception";
 import { cn } from "@/lib/utils";
+import { newFormToken } from "@/server/actions/once";
 import { clientIp } from "@/server/ip";
 import { type Receipt, receiptOf } from "@/server/modules/receptions/links";
+import { AcceptButton } from "./AcceptButton";
+import { AcceptForm } from "./AcceptForm";
 import { Block, Limited, Unavailable } from "./parts";
 
-// What the customer opens from their link (docs/f2.md, R10, F2-J): signed out, read only, drawn whole on the server so it reads without scripts.
+// What the customer opens from their link (docs/f2.md, R10, F2-J): signed out, drawn whole on the server so it reads without scripts; F2-J3: «Acepto» while it waits for them, a plain form too.
 export const instant = false;
 
 const opened = async (params: PageProps<"/r/[token]">["params"]) =>
@@ -51,7 +61,8 @@ const metadata: Metadata = {
   title: "Comprobante",
   description: null,
   robots: { index: false, follow: false },
-  referrer: "no-referrer",
+  // Never to another site; a no-referrer page posts its «Acepto» with Origin: null, which Next refuses.
+  referrer: "same-origin",
 };
 // The preview a chat draws says the shop alone (R10): no plate, no name.
 export async function generateMetadata(
@@ -64,18 +75,40 @@ export async function generateMetadata(
   return { ...metadata, openGraph: { title, type: "website" } };
 }
 
-export default async function Page({ params }: PageProps<"/r/[token]">) {
+// «Acepto»'s answer, by its code in the address; each shown only when the page's own state agrees.
+const ANSWERS = ["aceptada", "ya", "nombre", "cambio", "error"] as const;
+type Said = (typeof ANSWERS)[number];
+
+export default async function Page({
+  params,
+  searchParams,
+}: PageProps<"/r/[token]">) {
   await connection();
   const r = await opened(params);
   if (r === "limit") return <Limited />;
   // In the page, not notFound(): after the prerendered shell that would leave the page blank without scripts.
   if (!r) return <Unavailable />;
-  return <ReceiptPage r={r} token={(await params).token} />;
+  const code = (await searchParams).acepto;
+  const said = ANSWERS.find((a) => a === code) ?? null;
+  return <ReceiptPage r={r} token={(await params).token} said={said} />;
 }
 
-function ReceiptPage({ r, token }: { r: Receipt; token: string }) {
+function ReceiptPage({
+  r,
+  token,
+  said,
+}: {
+  r: Receipt;
+  token: string;
+  said: Said | null;
+}) {
   const now = new Date();
   const voided = r.status === "voided";
+  const pending = r.pending && !voided;
+  const nameProblem =
+    pending && said === "nombre"
+      ? `Escriba su nombre completo, hasta ${ACCEPTED_BY_MAX} caracteres.`
+      : null;
   const number = receptionNumber(r.number);
   const plate = plateShown(r.plate, r.no_plate);
   const drawing: Drawing =
@@ -94,6 +127,11 @@ function ReceiptPage({ r, token }: { r: Receipt; token: string }) {
       </p>
     ) : null;
   const askShop = `Hola, le escribo por la recepción ${number}${r.no_plate ? "" : ` (placa ${plate})`}.`;
+  const failed = (
+    <Notice tone="danger" title="No se pudo enviar su aceptación">
+      Intente de nuevo. Si sigue sin poder, llame o escriba al taller.
+    </Notice>
+  );
   return (
     <div className="surface-app min-h-svh bg-surface">
       <header className="surface-inverse">
@@ -107,6 +145,17 @@ function ReceiptPage({ r, token }: { r: Receipt; token: string }) {
         </div>
       </header>
       <main className="mx-auto grid max-w-2xl gap-8 px-4 pt-6 pb-14 sm:px-8 sm:pt-8">
+        {said === "aceptada" && r.accepted_via === "link" && r.accepted_at && (
+          <Notice tone="success" title="Listo: usted aceptó esta recepción">
+            Quedó guardada con su nombre, la fecha y la hora. El taller ya lo
+            ve.
+          </Notice>
+        )}
+        {said === "ya" && r.accepted_at && (
+          <Notice title="Esta recepción ya estaba aceptada">
+            No hace falta aceptarla de nuevo.
+          </Notice>
+        )}
         {voided && (
           <Notice tone="danger" title="Esta recepción está anulada">
             <span className="numeric">
@@ -131,12 +180,29 @@ function ReceiptPage({ r, token }: { r: Receipt; token: string }) {
                   Anulada
                 </Badge>
               )}
+              {pending && (
+                <Badge tone="wait" tail={false} icon={Hourglass}>
+                  Pendiente de aceptación
+                </Badge>
+              )}
             </h1>
             <p className="text-ink-muted">
               Recepción{" "}
               <span className="numeric font-bold text-ink">{number}</span> ·{" "}
               <span className="numeric">{momentShown(r.received_at)}</span>
             </p>
+            {pending && (
+              <p>
+                Revise lo anotado y, si está de acuerdo,{" "}
+                <a
+                  href="#acepto"
+                  className="font-bold underline underline-offset-4 focus-visible:outline-3 focus-visible:outline-focus"
+                >
+                  acéptelo al final
+                </a>
+                .
+              </p>
+            )}
           </div>
           <div className="flex flex-wrap items-center gap-4 border-t-2 border-border-subtle pt-5">
             <PlateBadge plate={plate} size="md" />
@@ -150,7 +216,8 @@ function ReceiptPage({ r, token }: { r: Receipt; token: string }) {
               })}
             </p>
           </div>
-          {r.promised_at && (
+          {!voided && (
+            // The estimated date, set after the diagnosis (F2-J3): the latest, and when it was set.
             <div className="grid gap-1.5 rounded-control border-2 border-border-strong bg-surface-paper p-4">
               <p className="flex items-center gap-2 text-app-label font-bold">
                 <CalendarBlank
@@ -158,12 +225,26 @@ function ReceiptPage({ r, token }: { r: Receipt; token: string }) {
                   weight="bold"
                   className="size-5"
                 />
-                Se lo tenemos para
+                Fecha estimada
               </p>
-              <p className="font-display numeric text-app-title font-extrabold first-letter:uppercase">
-                {promisedShown(r.promised_at, now)}
-              </p>
-              {corrected("promise")}
+              {r.promised_at ? (
+                <>
+                  <p className="font-display numeric text-app-title font-extrabold first-letter:uppercase">
+                    {estimateShown(r.promised_at, now)}
+                  </p>
+                  {r.estimate_set_at && (
+                    <p className="numeric text-app-label text-ink-muted">
+                      {ended(
+                        `Actualizada el ${momentShown(r.estimate_set_at)}`,
+                      )}
+                    </p>
+                  )}
+                </>
+              ) : (
+                <p className="text-app-field font-semibold">
+                  Se la informamos después del diagnóstico.
+                </p>
+              )}
             </div>
           )}
         </section>
@@ -345,22 +426,91 @@ function ReceiptPage({ r, token }: { r: Receipt; token: string }) {
           </div>
         </PhotoViewer>
 
-        <Block id="acepto" title="Lo que aceptó">
-          <p className="numeric">
-            {ended(
-              `${r.accepted_by ?? "El cliente"} lo aceptó ${r.accepted_via === "link" ? "desde este enlace" : "en el taller"}${r.accepted_at ? `, el ${momentShown(r.accepted_at)}` : ""}`,
+        {pending ? (
+          // Their «Acepto» (F2-J3): the text and its version, their name as their signature; no reject here, the shop's phone below.
+          <Block id="acepto" title="Revise y acepte">
+            {said === "cambio" && (
+              <Notice tone="warning" title="Cambió lo anotado">
+                El taller lo cambió mientras usted lo revisaba. Revíselo de
+                nuevo y, si está de acuerdo, acepte.
+              </Notice>
             )}
-          </p>
-          <figure className="grid gap-1.5 rounded-control border-2 border-border-strong bg-surface-paper px-5 py-4">
-            <figcaption className="text-app-label text-ink-muted">
-              Texto aceptado, versión{" "}
-              <span className="numeric">{r.terms_version}</span>
-            </figcaption>
-            <blockquote className="break-words whitespace-pre-line">
-              {r.terms_text}
-            </blockquote>
-          </figure>
-        </Block>
+            <p>
+              Si lo anotado está bien, escriba su nombre completo y toque
+              «Acepto». Su nombre queda como su firma, con la fecha y la hora.
+            </p>
+            <figure className="grid gap-1.5 rounded-control border-2 border-border-strong bg-surface-paper px-5 py-4">
+              <figcaption className="text-app-label text-ink-muted">
+                Texto que acepta, versión{" "}
+                <span className="numeric">{r.terms_version}</span>
+              </figcaption>
+              <blockquote
+                id="texto"
+                className="break-words whitespace-pre-line"
+              >
+                {r.terms_text}
+              </blockquote>
+            </figure>
+            {/* A failure: here before the scripts, in the form with them. */}
+            {said === "error" && failed}
+            <AcceptForm formToken={newFormToken()} failed={failed}>
+              <input type="hidden" name="token" value={token} />
+              {/* What this page showed: changed meanwhile, the database asks to review it again. */}
+              <input type="hidden" name="seen" value={r.seen} />
+              <div className="grid gap-1.5">
+                <label htmlFor="nombre" className="text-app-label font-bold">
+                  Su nombre completo
+                </label>
+                <Input
+                  id="nombre"
+                  name="name"
+                  required
+                  maxLength={ACCEPTED_BY_MAX}
+                  autoComplete="name"
+                  autoCapitalize="words"
+                  aria-invalid={nameProblem ? true : undefined}
+                  aria-describedby={
+                    nameProblem ? "nombre-error texto" : "texto"
+                  }
+                  className="sm:max-w-md"
+                />
+                {nameProblem && (
+                  <FieldError id="nombre-error">{nameProblem}</FieldError>
+                )}
+              </div>
+              <AcceptButton />
+            </AcceptForm>
+            <p className="text-app-label text-ink-muted">
+              ¿Algo no está bien? No acepte:{" "}
+              <a
+                href="#dudas"
+                className="font-bold text-ink underline underline-offset-4 focus-visible:outline-3 focus-visible:outline-focus"
+              >
+                llame o escriba al taller
+              </a>
+              .
+            </p>
+          </Block>
+        ) : (
+          r.accepted_at && (
+            <Block id="acepto" title="Lo que aceptó">
+              <p className="numeric">
+                {ended(
+                  `${r.accepted_by ?? "El cliente"} lo aceptó ${r.accepted_via === "link" ? "desde este enlace" : "en el taller"}, el ${momentShown(r.accepted_at)}`,
+                )}
+              </p>
+              <figure className="grid gap-1.5 rounded-control border-2 border-border-strong bg-surface-paper px-5 py-4">
+                <figcaption className="text-app-label text-ink-muted">
+                  Texto aceptado, versión{" "}
+                  <span className="numeric">{r.terms_version}</span>
+                </figcaption>
+                <blockquote className="break-words whitespace-pre-line">
+                  {r.terms_text}
+                </blockquote>
+              </figure>
+            </Block>
+          )
+        )}
 
         <section
           aria-labelledby="dudas"
@@ -377,7 +527,7 @@ function ReceiptPage({ r, token }: { r: Receipt; token: string }) {
             .
           </p>
           <div className="grid gap-2 sm:flex">
-            {phoneLine(r.shop_phone) !== "landline" && (
+            {r.shop_whatsapp && (
               <Button asChild size="lg">
                 <a
                   href={`${whatsappLink(r.shop_phone)}?text=${encodeURIComponent(askShop)}`}

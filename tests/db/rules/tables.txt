@@ -20,6 +20,7 @@ profiles: rls on, not forced
 provinces: rls on, not forced
 reception_conflicts: rls on, forced
 reception_corrections: rls on, forced
+reception_estimates: rls on, forced
 reception_evidence: rls on, forced
 reception_links: rls on, forced
 reception_photos: rls on, forced

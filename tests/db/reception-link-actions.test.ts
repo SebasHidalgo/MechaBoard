@@ -65,7 +65,6 @@ const {
 const { linkPanel, makeLink, receiptOf, receiptPhoto, revokeLink } =
   await import("@/server/modules/receptions/links");
 const { newFormToken } = await import("@/server/actions/once");
-const { crDay } = await import("@/lib/acceptance");
 const { appUrl } = await import("@/lib/app-url");
 const { hashIp } = await import("@/server/ip");
 
@@ -86,7 +85,6 @@ const form = (fields: Record<string, string>, s = shop) => {
 };
 const row = async (id: string) =>
   (await owner.query("SELECT * FROM receptions WHERE id = $1", [id])).rows[0];
-const tomorrow = () => crDay(new Date(Date.now() + 86_400_000));
 const ip = () => `203.0.113.${randomInt(1, 254)}`;
 const token = () => randomBytes(32).toString("base64url");
 
@@ -145,8 +143,7 @@ async function received(
   );
   const d = await draftById(ctx, id);
   const answer = await receiveReception(ctx, id, {
-    date: tomorrow(),
-    time: "10:00",
+    via: "counter",
     agreed: d ? reviewedOf(d, shopTerms(rows[0])) : "",
     acceptedBy: "Ana Ñ Acepta",
   });
@@ -166,6 +163,36 @@ afterAll(async () => {
 });
 beforeEach(() => {
   vi.spyOn(console, "info").mockImplementation(() => {});
+});
+
+describe("the shop's phone on the receipt (F2-J3)", () => {
+  it("is in international form; WhatsApp is offered by a mobile, or by a landline marked so", async () => {
+    const r = await received();
+    const made = await makeLink(shop.ctx.owner, r.id);
+    if (!made.ok) throw new Error(made.code);
+    const shopPhone = async (phone: string, mark: boolean) => {
+      await owner.query(
+        "UPDATE shops SET phone = $2, landline_whatsapp = $3 WHERE id = $1",
+        [shop.shopId, phone, mark],
+      );
+      return receiptOf(made.token, ip());
+    };
+    try {
+      expect(await shopPhone("2222-7777", false)).toMatchObject({
+        shop_phone: "+50622227777",
+        shop_whatsapp: false,
+      });
+      expect(await shopPhone("2222-7777", true)).toMatchObject({
+        shop_whatsapp: true,
+      });
+      expect(await shopPhone("8888-7777", false)).toMatchObject({
+        shop_phone: "+50688887777",
+        shop_whatsapp: true,
+      });
+    } finally {
+      await shopPhone("2222-7777", false);
+    }
+  });
 });
 
 describe("making a link", () => {

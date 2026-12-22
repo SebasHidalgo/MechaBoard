@@ -13,8 +13,11 @@ import { can } from "@/shared/permissions";
 import { roleLabel } from "@/shared/roles";
 import { requireShopSession } from "@/server/auth/session";
 import { shopDetails } from "@/server/modules/shops/admin";
-import { draftsInProgress } from "@/server/modules/receptions/receptions";
-import { InProgress } from "./recibir/parts";
+import {
+  awaitingAcceptance,
+  draftsInProgress,
+} from "@/server/modules/receptions/receptions";
+import { AwaitingAcceptance, InProgress } from "./recibir/parts";
 import { liveSince } from "@/shared/live";
 import { ShopShown } from "@/components/session-guard";
 
@@ -35,15 +38,16 @@ const today = new Intl.DateTimeFormat("es-CR", {
   timeZone: "America/Costa_Rica",
 });
 
-// Home: the order board as on the landing, empty and honest about it, the receptions in progress, then the shop's own facts.
+// Home: the order board as on the landing, empty and honest about it, the receptions waiting for acceptance and those in progress, then the shop's own facts.
 export default async function Page() {
   await connection();
   const since = liveSince();
   const { ctx, person } = await requireShopSession();
   const receives = can(ctx.role, { action: "receiveVehicles" });
-  const [shop, drafts] = await Promise.all([
+  const [shop, drafts, awaiting] = await Promise.all([
     shopDetails(ctx),
     receives ? draftsInProgress(ctx) : null,
+    receives ? awaitingAcceptance(ctx) : null,
   ]);
   const facts = [
     ["Dónde", cantonLabel(shop.canton)],
@@ -118,6 +122,14 @@ export default async function Page() {
           )}
         </div>
       </section>
+
+      {awaiting && (
+        <AwaitingAcceptance
+          shopId={ctx.shopId}
+          since={since}
+          receptions={awaiting}
+        />
+      )}
 
       {drafts && (
         <InProgress shopId={ctx.shopId} since={since} drafts={drafts} />

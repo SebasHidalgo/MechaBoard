@@ -105,8 +105,16 @@ export type ReceiptRow = {
   belongings: Prisma.JsonValue;
   belongings_note: string | null;
   photos_none_reason: string | null;
-  // None for a voided reception: its promise no longer holds.
+  // The estimated date, none until set (F2-J3) and none for a voided reception.
   promised_at: Date | null;
+  // When the estimated date shown was set.
+  estimate_set_at: Date | null;
+  // Received, waiting for the customer's «Acepto» through this link (F2-J3).
+  pending: boolean;
+  // What the page showed, sent back with «Acepto»: the reception's revision and its photos' count.
+  seen: string;
+  // The shop's phone offers WhatsApp: a mobile, or a landline marked so (F2-J3).
+  shop_whatsapp: boolean;
   accepted_via: "counter" | "link" | null;
   accepted_by: string | null;
   accepted_at: Date | null;
@@ -145,6 +153,25 @@ export const receiptForGuest = async (
       SELECT * FROM app.reception_receipt(${linkHash}, ${ipHash}, ${keyHash})`,
   ).then(
     (rows) => rows[0] ?? null,
+    (e: unknown) => {
+      if (e instanceof LinkLimitError) return "limit";
+      throw e;
+    },
+  );
+
+// The customer's «Acepto» through a live link (app.reception_accept): its answer, or none for a link that is not live.
+export type AcceptAnswer = "aceptada" | "ya" | "anulada" | "nombre" | "cambio";
+export const acceptForGuest = async (
+  linkHash: string,
+  ipHash: string,
+  name: string,
+  seen: string,
+): Promise<AcceptAnswer | "limit" | null> =>
+  withGuest(
+    (tx) => tx.$queryRaw<{ answer: AcceptAnswer | null }[]>`
+      SELECT app.reception_accept(${linkHash}, ${ipHash}, ${name}, ${seen}) AS answer`,
+  ).then(
+    (rows) => rows[0]?.answer ?? null,
     (e: unknown) => {
       if (e instanceof LinkLimitError) return "limit";
       throw e;

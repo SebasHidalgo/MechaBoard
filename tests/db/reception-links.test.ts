@@ -291,6 +291,10 @@ describe("a customer's link", () => {
         "expires_at",
         "corrected",
         "photos",
+        "shop_whatsapp",
+        "estimate_set_at",
+        "pending",
+        "seen",
       ].sort(),
     );
     expect(row).toMatchObject({
@@ -315,7 +319,7 @@ describe("a customer's link", () => {
       expect(text).not.toContain(secret);
   });
 
-  it("answers nothing for a wrong, expired or erased customer's link; a voided one still opens, said voided, without its promise", async () => {
+  it("answers nothing for a wrong, expired or erased customer's link; a voided one still opens, said voided, without its estimated date", async () => {
     expect(await opened(randomBytes(32).toString("base64url"))).toEqual([]);
     const late = await received();
     const { token: lateToken } = await made(shop, late.id);
@@ -343,10 +347,7 @@ describe("a customer's link", () => {
     );
     if (typeof moved === "string") throw new Error(moved);
     expect(await opened(voidedToken)).toMatchObject([
-      {
-        promised_at: expect.any(Date),
-        corrected: { promise: expect.any(String) },
-      },
+      { promised_at: expect.any(Date), estimate_set_at: expect.any(Date) },
     ]);
     await voidIt(voided.id);
     const rows = await opened(voidedToken);
@@ -356,8 +357,8 @@ describe("a customer's link", () => {
       status: "voided",
       voided_at: expect.any(Date),
       promised_at: null,
+      estimate_set_at: null,
     });
-    expect(shown.corrected).not.toHaveProperty("promise");
   });
 
   it("ends at once when its customer is erased: revoked by who erased (F2-J)", async () => {

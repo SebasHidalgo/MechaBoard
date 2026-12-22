@@ -3,6 +3,8 @@ import { createHash, randomBytes } from "node:crypto";
 import { cache } from "react";
 import { z } from "zod";
 import {
+  acceptForGuest,
+  type AcceptAnswer,
   CustomerErasedError,
   inBatches,
   JOB_BATCH,
@@ -15,6 +17,7 @@ import {
   withShop,
   type ShopContext,
 } from "@/server/db";
+import { phoneE164 } from "@/lib/normalize";
 import { hashIp } from "@/server/ip";
 import { logStep } from "@/server/log";
 import {
@@ -42,7 +45,8 @@ type WhatsAppTo = {
   shopName: string;
   plate: string;
   noPlate: boolean;
-  promisedAt: Date;
+  estimatedAt: Date | null;
+  pending: boolean;
 };
 
 /** Makes the customer's link to a received reception; the one before ends at once (R10). The token goes to the screen once and is never kept; WhatsApp's message only for a phone that offers it now (R1, F2-J2), and a send by WhatsApp to any other makes no link. */
@@ -71,6 +75,8 @@ export async function makeLink(
         status: true,
         customerId: true,
         promisedAt: true,
+        acceptedVia: true,
+        acceptedAt: true,
         plateSnapshot: true,
         vehicle: { select: { plate: true, noPlate: true } },
         customer: { select: { erasedAt: true } },
@@ -97,7 +103,7 @@ export async function makeLink(
       VALUES (${ctx.shopId}::uuid, ${receptionId}::uuid, ${hashToken(token)})
       RETURNING expires_at`;
     let whatsapp: WhatsAppTo | null = null;
-    if (to?.whatsapp && to.phone && r.promisedAt) {
+    if (to?.whatsapp && to.phone) {
       const shop = await db.shop.findUniqueOrThrow({
         where: { id: ctx.shopId },
         select: { name: true },
@@ -107,7 +113,8 @@ export async function makeLink(
         shopName: shop.name,
         plate: r.plateSnapshot ?? r.vehicle.plate,
         noPlate: r.vehicle.noPlate,
-        promisedAt: r.promisedAt,
+        estimatedAt: r.promisedAt,
+        pending: r.acceptedVia === "link" && r.acceptedAt === null,
       };
     }
     return { ok: true as const, token, expiresAt: made.expires_at, whatsapp };
@@ -241,6 +248,8 @@ export const receiptOf = cache(
     );
     return {
       ...row,
+      // Stored as 2222-3333: international, for «Llamar» and WhatsApp's link.
+      shop_phone: phoneE164(row.shop_phone) ?? row.shop_phone,
       photos: row.photos.map(({ thumb_path, ...p }) => ({
         ...p,
         thumb: links.get(thumb_path) ?? null,
@@ -248,6 +257,25 @@ export const receiptOf = cache(
     };
   },
 );
+
+/** The customer's «Acepto» through their link (F2-J3): once, the name typed, as the page showed it; none for a wrong or ended link, "limit" past the IP's tries. */
+export async function acceptReceipt(
+  token: string,
+  ip: string,
+  name: string,
+  seen: string,
+): Promise<AcceptAnswer | "limit" | null> {
+  const ipHash = hashIp(ip);
+  if (await overLimit(ipHash)) return "limit";
+  const answer = await acceptForGuest(
+    hashToken(TOKEN.test(token) ? token : `!${token}`),
+    ipHash,
+    name,
+    seen,
+  );
+  if (answer === "aceptada") logStep("receipt.accepted");
+  return answer;
+}
 
 /** A full photo through a customer's link, signed for a minute, only when opened; the same none for any miss. */
 export async function receiptPhoto(

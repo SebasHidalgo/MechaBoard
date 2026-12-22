@@ -447,21 +447,23 @@ test("a mobile offers WhatsApp and «Llamar»; a landline is «Teléfono fijo»,
   await offered(false, "Teléfono fijo");
   await shots(page, "cliente-fijo");
   await page.goto(`/app/clientes/${fijo}/editar`);
-  await expect(page.getByLabel("Este fijo tiene WhatsApp")).toBeVisible();
+  await expect(fixedTag(page)).toBeVisible();
+  await expect(mark(page)).toBeVisible();
+  // Under the phone, as tall as its field: at 390 and 768 alike (F2-J3).
   const size = page.viewportSize()!;
-  for (const width of [390, 768]) {
+  for (const width of [360, 390, 768]) {
     await page.setViewportSize({ width, height: size.height });
     const card = await page
       .locator("label")
-      .filter({ has: page.getByLabel("Este fijo tiene WhatsApp") })
+      .filter({ has: mark(page) })
       .boundingBox();
     const input = await page.locator("#phone").boundingBox();
     expect(card!.height, `${width}`).toBeCloseTo(input!.height, 0);
-    if (width === 768) expect(card!.y).toBeCloseTo(input!.y, 0);
+    expect(card!.y, `${width}`).toBeGreaterThan(input!.y + input!.height);
   }
   await page.setViewportSize(size);
   await shots(page, "cliente-fijo-editar");
-  await page.getByLabel("Este fijo tiene WhatsApp").check();
+  await mark(page).check();
   await page.getByRole("button", { name: "Guardar cambios" }).click();
   await expect(toast(page, "status", "Cambios guardados.")).toBeVisible();
   await offered(true, "Teléfono fijo");
@@ -470,6 +472,149 @@ test("a mobile offers WhatsApp and «Llamar»; a landline is «Teléfono fijo»,
     [fijo],
   );
   expect(rows).toEqual([{ phone_line: "landline", has_whatsapp: true }]);
+});
+
+// «Número fijo» and «¿Este fijo tiene WhatsApp?» (F2-J3): there while the number reads as a landline, gone with it.
+const fixedTag = (page: Page) => page.getByText("Número fijo", { exact: true });
+const mark = (page: Page) =>
+  page.getByRole("checkbox", { name: "¿Este fijo tiene WhatsApp?" });
+/** The phone's field emptied and typed again, key by key. */
+async function retype(phone: Locator, digits: string) {
+  await phone.fill("");
+  await phone.pressSequentially(digits);
+}
+async function landlineMark(
+  page: Page,
+  phone: Locator,
+  start: "empty" | "landline",
+) {
+  if (start === "empty") {
+    await expect(fixedTag(page)).toHaveCount(0);
+    await expect(mark(page)).toHaveCount(0);
+    // Not whole yet: nothing to say.
+    await phone.pressSequentially("2222");
+    await expect(mark(page)).toHaveCount(0);
+    await phone.pressSequentially("1234");
+  }
+  await expect(fixedTag(page)).toBeVisible();
+  await expect(mark(page)).toBeVisible();
+  await mark(page).check();
+  // A mobile: both go, and the mark with them.
+  await retype(phone, mobile());
+  await expect(fixedTag(page)).toHaveCount(0);
+  await expect(mark(page)).toHaveCount(0);
+  await retype(phone, landline());
+  await expect(fixedTag(page)).toBeVisible();
+  await expect(mark(page)).not.toBeChecked();
+  // Emptied: gone too.
+  await phone.fill("");
+  await expect(mark(page)).toHaveCount(0);
+}
+
+test("«Número fijo» and its WhatsApp question come and go as the number is typed: the new customer's form, the edit's, and the shop's data; a mobile clears the mark (F2-J3)", async ({
+  page,
+}) => {
+  const t = await team("tecleo");
+  await signIn(page, t.owner.email);
+  await page.goto("/app/clientes/nuevo");
+  const phone = field(page, "Teléfono");
+  await landlineMark(page, phone, "empty");
+  // Saved a landline marked: the customer has WhatsApp.
+  await field(page, "Nombre completo").fill("Fabi Ñ Fija");
+  const theirs = landline();
+  await phone.pressSequentially(theirs);
+  await mark(page).check();
+  await page.getByRole("button", { name: "Guardar cliente" }).click();
+  await expect(page).toHaveURL(/\/app\/clientes\/[0-9a-f-]{36}/);
+  const saved = async () =>
+    (
+      await db.query(
+        "SELECT phone_line, has_whatsapp, landline_whatsapp FROM customers WHERE shop_id = $1 AND name = 'Fabi Ñ Fija'",
+        [t.shopId],
+      )
+    ).rows[0];
+  expect(await saved()).toEqual({
+    phone_line: "landline",
+    has_whatsapp: true,
+    landline_whatsapp: true,
+  });
+
+  // The edit: the mark as saved, and a mobile that clears it. A full load: Next keeps «Nuevo cliente» hidden after a link, its ids too.
+  const edit = `${new URL(page.url()).pathname}/editar`;
+  await page.goto(edit);
+  await expect(mark(page)).toBeChecked();
+  await landlineMark(page, phone, "landline");
+  await retype(phone, mobile());
+  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(toast(page, "status", "Cambios guardados.")).toBeVisible();
+  expect(await saved()).toEqual({
+    phone_line: "mobile",
+    has_whatsapp: true,
+    landline_whatsapp: false,
+  });
+  await page.goto(edit);
+  await retype(phone, landline());
+  await expect(mark(page)).not.toBeChecked();
+
+  // The shop's data in Ajustes: its landline, then marked.
+  await page.goto("/app/ajustes");
+  const shopPhone = field(page, "Teléfono del taller");
+  await landlineMark(page, shopPhone, "landline");
+  await shopPhone.pressSequentially("22223333");
+  await mark(page).check();
+  await shots(page, "ajustes-fijo");
+  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(page.getByText("Datos del taller guardados.")).toBeVisible();
+  await page.reload();
+  await expect(mark(page)).toBeChecked();
+  expect(
+    (
+      await db.query("SELECT landline_whatsapp FROM shops WHERE id = $1", [
+        t.shopId,
+      ])
+    ).rows[0].landline_whatsapp,
+  ).toBe(true);
+});
+
+test("with JavaScript off the question is always there and says it counts only for a landline; the server keeps the mark on a landline alone (F2-J3)", async ({
+  page: signedIn,
+  browser,
+}) => {
+  const t = await team("sinfijo");
+  await signIn(signedIn, t.owner.email);
+  // The same session with JavaScript off: <noscript> shows only there.
+  const off = await browser.newContext({
+    javaScriptEnabled: false,
+    storageState: await signedIn.context().storageState(),
+  });
+  const page = await off.newPage();
+  const kept = async (name: string) =>
+    (
+      await db.query(
+        "SELECT phone_line, landline_whatsapp FROM customers WHERE shop_id = $1 AND name = $2",
+        [t.shopId, name],
+      )
+    ).rows[0];
+  for (const [name, digits, line, marked] of [
+    ["Mora Ñ Móvil", mobile(), "mobile", false],
+    ["Fina Ñ Fija", landline(), "landline", true],
+  ] as const) {
+    await page.goto("/app/clientes/nuevo");
+    // Playwright's text search skips <noscript>; the line is the question's description.
+    await expect(mark(page)).toHaveAccessibleDescription(
+      "Solo cuenta si el teléfono es fijo: empieza con 2 o 4.",
+    );
+    await field(page, "Nombre completo").fill(name);
+    await field(page, "Teléfono").fill(digits);
+    await mark(page).check();
+    await page.getByRole("button", { name: "Guardar cliente" }).click();
+    await expect(page).toHaveURL(/\?aviso=cliente-agregado$/);
+    expect(await kept(name)).toEqual({
+      phone_line: line,
+      landline_whatsapp: marked,
+    });
+  }
+  await off.close();
 });
 
 test("a field's error goes as soon as the field changes, in the customer's form and the profile's", async ({

@@ -49,6 +49,7 @@ type ShopModel =
   | "Reception"
   | "ReceptionConflict"
   | "ReceptionCorrection"
+  | "ReceptionEstimate"
   | "ReceptionEvidence"
   | "ReceptionPhoto"
   | "ReceptionLink"
@@ -68,6 +69,7 @@ const SHOP_COLUMN: Record<string, string> = {
   ShopCounter: "shopId",
   ReceptionConflict: "shopId",
   ReceptionCorrection: "shopId",
+  ReceptionEstimate: "shopId",
   ReceptionEvidence: "shopId",
   ReceptionPhoto: "shopId",
   ReceptionLink: "shopId",
