@@ -36,14 +36,41 @@ vi.mock("next/headers", () => ({
 }));
 // The database's receipt, counted: the server's own limit answers before it is asked.
 const guest = vi.hoisted(() => ({ asked: 0 }));
+// What another tab does right after a module reads a customer's contacts, before it writes, when a test sets it.
+const race = vi.hoisted(() => ({
+  between: null as null | (() => Promise<unknown>),
+}));
 vi.mock("@/server/db", async (original) => {
   const real = await original<typeof import("@/server/db")>();
+  type Run = Parameters<typeof real.withShop>;
+  const afterContacts = <D extends object>(db: D) =>
+    new Proxy(db, {
+      get(target, key, receiver) {
+        const value: unknown = Reflect.get(target, key, receiver);
+        if (key !== "$queryRaw" || typeof value !== "function") return value;
+        return async (sql: TemplateStringsArray, ...values: unknown[]) => {
+          const rows: unknown = await value.call(target, sql, ...values);
+          const between = race.between;
+          if (between && sql.join("").includes("customer_contacts")) {
+            race.between = null;
+            await between();
+          }
+          return rows;
+        };
+      },
+    });
   return {
     ...real,
     receiptForGuest: (...a: Parameters<typeof real.receiptForGuest>) => {
       guest.asked++;
       return real.receiptForGuest(...a);
     },
+    withShop: ((ctx: Run[0], fn: Run[1], options?: Run[2]) =>
+      real.withShop(
+        ctx,
+        (db, me) => fn(race.between ? afterContacts(db) : db, me),
+        options,
+      )) as typeof real.withShop,
   };
 });
 vi.mock("next/cache", () => ({
@@ -515,6 +542,24 @@ describe("the email a link needs (F2-J4)", () => {
       email: true,
     });
     expect((await makeLink(shop.ctx.reception, r.id)).ok).toBe(true);
+  });
+
+  it("an email removed in another tab between the read and the link's write is said as none: the database refuses it (MB050), no link made (F2-J4's contract)", async () => {
+    const r = await received();
+    race.between = () =>
+      owner.query("UPDATE customers SET email = NULL WHERE id = $1", [
+        r.customer,
+      ]);
+    expect(await makeLink(shop.ctx.reception, r.id)).toEqual({
+      ok: false,
+      code: "cliente.sin-correo",
+    });
+    expect(race.between).toBeNull();
+    const links = await owner.query(
+      "SELECT count(*)::int AS n FROM reception_links WHERE reception_id = $1",
+      [r.id],
+    );
+    expect(links.rows[0].n).toBe(0);
   });
 
   it("keeps one added meanwhile: a second page's «Guardar correo» is told the customer has one, and nothing changes", async () => {

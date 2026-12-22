@@ -6,6 +6,7 @@ import { PrismaClient } from "@/generated/prisma/client";
 import {
   AdminInvitationError,
   AdminOnlyError,
+  CustomerEmailMissingError,
   CustomerErasedError,
   DuplicateCustomerError,
   DuplicatePlateError,
@@ -545,6 +546,31 @@ const CASES: Case[] = [
       };
     },
     becomes: ForbiddenError,
+  },
+  {
+    code: "MB050",
+    raised: "customer_email_missing",
+    // The server asks for the email first (makeLink, receiveReception); only one removed meanwhile meets this (F2-J4's contract).
+    statement: async (s) => {
+      const v = await owner.query(
+        "INSERT INTO vehicles (shop_id, customer_id, plate, type) VALUES ($1, $2, $3, 'automobile') RETURNING id",
+        [s.shopId, await customer(s), `CO${randomInt(100_000, 999_999)}`],
+      );
+      const r = await owner.query(
+        "INSERT INTO receptions (shop_id, vehicle_id) VALUES ($1, $2) RETURNING id",
+        [s.shopId, v.rows[0].id],
+      );
+      await owner.query(
+        `UPDATE receptions SET ${TO_CUSTOMER}, ${ANSWERED}, damages = '[]' WHERE id = $1`,
+        [r.rows[0].id],
+      );
+      return {
+        sql: "UPDATE receptions SET status = 'received', accepted_via = 'link', terms_version = '1.1', terms_text = 'El cliente revisó y está de acuerdo.' WHERE id = $1",
+        params: [r.rows[0].id],
+        as: "reception",
+      };
+    },
+    becomes: CustomerEmailMissingError,
   },
 ];
 

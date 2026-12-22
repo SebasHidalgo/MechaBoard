@@ -297,6 +297,7 @@ function app.create_profile(text,text,role_form): app_self EXECUTE
 function app.create_shop(text,text,text,text): app_self EXECUTE
 function app.customer_conflicts(text,id_type,text,uuid): app_user EXECUTE
 function app.customer_contacts(uuid[]): app_user EXECUTE
+function app.customer_has_email(uuid,uuid): app_user EXECUTE
 function app.damage_drawing(vehicle_type): app_user EXECUTE
 function app.damage_zones(text): app_user EXECUTE
 function app.damages_ok(text,jsonb): app_user EXECUTE
@@ -347,12 +348,9 @@ function app.profile_id(): app_user EXECUTE
 function app.prune_auth_log(): app_job EXECUTE
 function app.queue_stray_photo_files(): app_job EXECUTE
 function app.rank(role): app_user EXECUTE
-function app.reception_accept(text,text,text,text): app_guest EXECUTE
 function app.reception_accept(text,text,text,text,text): app_guest EXECUTE
 function app.reception_contacts(uuid[]): app_user EXECUTE
-function app.reception_receipt(text,text,text): app_guest EXECUTE
 function app.reception_receipt(text,text,text,text): app_guest EXECUTE
-function app.reception_receipt_photo(text,text,uuid,text): app_guest EXECUTE
 function app.reception_receipt_photo(text,text,uuid,text,text): app_guest EXECUTE
 function app.record_id_check(id_type,text): app_user EXECUTE
 function app.record_invitation_email(uuid,invitation_email_status): app_user EXECUTE

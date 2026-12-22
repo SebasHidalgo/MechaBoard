@@ -219,6 +219,57 @@ describe("a customer's link", () => {
     expect((await made(shop, erased.id)).rows).toBe("MB029");
   });
 
+  it("is refused for a customer without an email, where its code goes, the database's owner's too (MB050, F2-J4's contract); a mechanic still meets the policy, another shop the foreign key; one already made is still revoked", async () => {
+    const r = await received();
+    expect((await made(shop, r.id)).rows).toHaveLength(1);
+    await owner.query("UPDATE customers SET email = NULL WHERE id = $1", [
+      r.customer,
+    ]);
+    for (const role of ["owner", "admin", "reception"] as const)
+      expect((await made(shop, r.id, role)).rows, role).toBe("MB050");
+    await expect(
+      owner.query(
+        "INSERT INTO reception_links (shop_id, reception_id, token_hash) VALUES ($1, $2, $3)",
+        [shop.shopId, r.id, hash(randomBytes(32).toString("base64url"))],
+      ),
+    ).rejects.toMatchObject({ code: "MB050" });
+    expect((await made(shop, r.id, "mechanic")).rows).toBe("42501");
+    expect((await made(other, r.id, "owner")).rows).toBe("23503");
+    const [first] = (await linksOf(r.id)) as { id: string }[];
+    expect(
+      await as(
+        "app_user",
+        ctx(shop, "reception"),
+        "UPDATE reception_links SET revoked_at = now() WHERE id = $1 RETURNING id",
+        [first.id],
+      ),
+    ).toHaveLength(1);
+    await owner.query("UPDATE customers SET email = $2 WHERE id = $1", [
+      r.customer,
+      EMAIL,
+    ]);
+    expect((await made(shop, r.id)).rows).toHaveLength(1);
+  });
+
+  it("whether a customer has an email is said to who makes links, in their own shop alone: a mechanic and another shop are told nothing", async () => {
+    const r = await received();
+    const asked = (t: Team, role: Role) =>
+      as(
+        "app_user",
+        ctx(t, role),
+        "SELECT app.customer_has_email($1, $2) AS has",
+        [shop.shopId, r.customer],
+      );
+    for (const role of ["owner", "admin", "reception"] as const)
+      expect(await asked(shop, role), role).toEqual([{ has: true }]);
+    expect(await asked(shop, "mechanic")).toEqual([{ has: null }]);
+    expect(await asked(other, "owner")).toEqual([{ has: null }]);
+    await owner.query("UPDATE customers SET email = NULL WHERE id = $1", [
+      r.customer,
+    ]);
+    expect(await asked(shop, "reception")).toEqual([{ has: false }]);
+  });
+
   it("is revoked once, with who and when, nothing else changed; no member deletes one or reads its hash", async () => {
     const r = await received();
     const { token } = await made(shop, r.id);

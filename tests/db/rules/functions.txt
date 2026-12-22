@@ -24,6 +24,7 @@ app.create_profile(text,text,role_form) → boolean: plpgsql, volatile, SECURITY
 app.create_shop(text,text,text,text) → uuid: plpgsql, volatile, SECURITY DEFINER, search_path="", owner app_onboarding
 app.customer_conflicts(text,id_type,text,uuid) → TABLE(field text, customer uuid, name text): plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.customer_contacts(uuid[]) → TABLE(customer uuid, phone text, email text, id_type id_type, id_number text, id_last4 text, contact_name text, contact_phone text, notes text): plpgsql, stable, SECURITY DEFINER, search_path="", owner <owner>
+app.customer_has_email(uuid,uuid) → boolean: sql, stable, SECURITY DEFINER, search_path="", owner <owner>
 app.customer_id_checks_per_day() → integer: sql, immutable, invoker, search_path="", owner <owner>
 app.customer_id_checks_per_hour() → integer: sql, immutable, invoker, search_path="", owner <owner>
 app.customers_guard() → trigger: plpgsql, volatile, invoker, search_path="", owner <owner>
@@ -111,7 +112,6 @@ app.prune_auth_log() → integer: plpgsql, volatile, SECURITY DEFINER, search_pa
 app.queue_stray_photo_files() → integer: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.rank(role) → integer: sql, immutable, invoker, search_path="", owner <owner>
 app.receipt_seen(uuid,uuid) → text: sql, stable, invoker, search_path="", owner <owner>
-app.reception_accept(text,text,text,text) → text: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.reception_accept(text,text,text,text,text) → text: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.reception_conflicts_guard() → trigger: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.reception_contacts(uuid[]) → TABLE(reception uuid, brought_by_phone text, accepted_email text): plpgsql, stable, SECURITY DEFINER, search_path="", owner <owner>
@@ -119,9 +119,7 @@ app.reception_evidence_gone() → trigger: plpgsql, volatile, SECURITY DEFINER, 
 app.reception_links_guard() → trigger: plpgsql, volatile, invoker, search_path="", owner <owner>
 app.reception_photos_gone() → trigger: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.reception_photos_guard() → trigger: plpgsql, volatile, invoker, search_path="", owner <owner>
-app.reception_receipt(text,text,text) → TABLE(shop_name text, shop_phone text, number integer, status reception_status, received_at timestamp with time zone, voided_at timestamp with time zone, plate text, no_plate boolean, vehicle_type vehicle_type, make text, model text, year smallint, color vehicle_color, reported text, odometer_km integer, odometer_unreadable boolean, fuel smallint, fuel_unreadable boolean, damage_drawing text, damages jsonb, belongings jsonb, belongings_note text, photos_none_reason text, promised_at timestamp with time zone, accepted_via reception_acceptance, accepted_by text, accepted_at timestamp with time zone, terms_version text, terms_text text, expires_at timestamp with time zone, corrected jsonb, photos jsonb, shop_whatsapp boolean, estimate_set_at timestamp with time zone, pending boolean, seen text): plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.reception_receipt(text,text,text,text) → TABLE(shop_name text, shop_phone text, number integer, status reception_status, received_at timestamp with time zone, voided_at timestamp with time zone, plate text, no_plate boolean, vehicle_type vehicle_type, make text, model text, year smallint, color vehicle_color, reported text, odometer_km integer, odometer_unreadable boolean, fuel smallint, fuel_unreadable boolean, damage_drawing text, damages jsonb, belongings jsonb, belongings_note text, photos_none_reason text, promised_at timestamp with time zone, accepted_via reception_acceptance, accepted_by text, accepted_at timestamp with time zone, terms_version text, terms_text text, expires_at timestamp with time zone, corrected jsonb, photos jsonb, shop_whatsapp boolean, estimate_set_at timestamp with time zone, pending boolean, seen text): plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
-app.reception_receipt_photo(text,text,uuid,text) → text: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.reception_receipt_photo(text,text,uuid,text,text) → text: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.receptions_guard() → trigger: plpgsql, volatile, invoker, search_path="", owner <owner>
 app.receptions_log() → trigger: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>

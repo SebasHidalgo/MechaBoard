@@ -118,6 +118,37 @@ describe("received pending the customer's acceptance", () => {
     expect((await row(id)).number).toBeGreaterThan(0);
   });
 
+  it("needs the customer's email, where the link's code goes: without one it is refused, the database's owner's too (MB050, F2-J4's contract); at the counter it is not", async () => {
+    const draft = await receivedAs("step = 7");
+    await owner.query("UPDATE customers SET email = NULL WHERE id = $1", [
+      draft.customer,
+    ]);
+    expect(
+      await as(
+        "app_user",
+        ctx(shop, "reception"),
+        `UPDATE receptions SET ${PENDING} WHERE id = $1 RETURNING id`,
+        [draft.id],
+      ),
+    ).toBe("MB050");
+    await expect(
+      owner.query(`UPDATE receptions SET ${PENDING} WHERE id = $1`, [draft.id]),
+    ).rejects.toMatchObject({ code: "MB050" });
+    expect((await row(draft.id)).status).toBe("draft");
+    const counter = await receivedAs("step = 7");
+    await owner.query("UPDATE customers SET email = NULL WHERE id = $1", [
+      counter.customer,
+    ]);
+    expect(
+      await as(
+        "app_user",
+        ctx(shop, "reception"),
+        `UPDATE receptions SET ${COUNTER} WHERE id = $1 RETURNING id`,
+        [counter.id],
+      ),
+    ).toHaveLength(1);
+  });
+
   it("takes no name sent by a member: only the customer writes it", async () => {
     const { id } = await receivedAs(`${PENDING}, accepted_by = 'Alguien Ñ'`);
     expect((await row(id)).accepted_by).toBeNull();
