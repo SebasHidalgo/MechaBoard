@@ -13,7 +13,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { fieldClass } from "@/components/ui/field";
 import { toast } from "@/components/ui/toast";
 import { crDay } from "@/lib/acceptance";
-import { dayShown } from "@/lib/calendar";
+import { dayLong } from "@/lib/calendar";
 import { fields, useAction } from "@/lib/use-action";
 import { cn } from "@/lib/utils";
 import { makeLinkAction, revokeLinkAction } from "../actions";
@@ -159,7 +159,7 @@ export function CustomerLink({
           <p className="font-bold">
             Enlace listo. Se muestra una sola vez y vence el{" "}
             <span className="numeric whitespace-nowrap">
-              {dayShown(crDay(new Date(made.expiresAt)))}
+              {dayLong(crDay(new Date(made.expiresAt)))}
             </span>
             .
           </p>

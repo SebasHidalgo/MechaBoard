@@ -20,6 +20,7 @@ const local = {
     stack.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
   DATABASE_URL: stack.DATABASE_URL,
   DIRECT_URL: stack.DIRECT_URL,
+  MAILPIT_URL: stack.MAILPIT_URL,
   ENABLE_DEV_ROUTES: "1",
 };
 if (existsSync(".env.local")) {

@@ -45,20 +45,23 @@ const optionalPhone = z
   .refine((v) => !v?.trim() || phoneE164(v) !== null)
   .transform((v) => (v?.trim() ? phoneE164(v) : null));
 
+/** A customer's email as a form sends it: trimmed, lowercased, none when blank; step 8 asks for it too (F2-J4). */
+export const customerEmail = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .refine(
+    (v) => !v || (chars(v) <= LIMITS.email && /^[^@\s]+@[^@\s]+$/.test(v)),
+  )
+  .nullish()
+  .transform((v) => v || null);
+
 const customerFields = z.object({
   kind: z.enum(CUSTOMER_KINDS),
   name: required(LIMITS.name),
   phone,
   landlineWhatsapp: z.boolean().default(false),
-  email: z
-    .string()
-    .trim()
-    .toLowerCase()
-    .refine(
-      (v) => !v || (chars(v) <= LIMITS.email && /^[^@\s]+@[^@\s]+$/.test(v)),
-    )
-    .nullish()
-    .transform((v) => v || null),
+  email: customerEmail,
   idType: z.enum(ID_TYPES).nullish(),
   idNumber: z.string().nullish(),
   contactName: optional(LIMITS.name),

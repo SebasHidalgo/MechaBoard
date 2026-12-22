@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   useActionState,
   useEffect,
+  useId,
   useRef,
   useState,
   type FormEvent,
@@ -74,8 +75,6 @@ const LINKED = {
   make: ["model"],
 } as const;
 const VIN = { kind: "vin" } as const;
-// The vehicle's form when «Dueño» sits outside it (OwnerSlot's field names it).
-const OWNER_FORM = "vehiculo-form";
 // How long the form waits once a plate is whole enough before it asks who has it.
 const PAUSE = 400;
 
@@ -121,6 +120,10 @@ export function VehicleForm({
   withOwner?: boolean;
 }) {
   const kept = useKept();
+  const uid = useId();
+  const id = (name: string) => `${uid}-${name}`;
+  // The form's own id: «Dueño» sits outside it, and OwnerSlot's field names it.
+  const formId = id("form");
   const [state, submit, pending] = useActionState(
     staleSafe(vehicleId ? updateVehicleAction : createVehicleAction),
     kept.answer,
@@ -222,7 +225,7 @@ export function VehicleForm({
   const field = (name: Field, hint = false) => ({
     "aria-invalid": errors[name] ? true : undefined,
     "aria-describedby":
-      [errors[name] && `${name}-error`, hint && `${name}-hint`]
+      [errors[name] && id(`${name}-error`), hint && id(`${name}-hint`)]
         .filter(Boolean)
         .join(" ") || undefined,
   });
@@ -231,7 +234,7 @@ export function VehicleForm({
     return (
       errors[name] && (
         <div className="grid justify-items-start gap-2">
-          <FieldError id={`${name}-error`}>{errors[name]}</FieldError>
+          <FieldError id={id(`${name}-error`)}>{errors[name]}</FieldError>
           {who && (
             <Link
               href={`/app/vehiculos/${who.id}`}
@@ -271,7 +274,7 @@ export function VehicleForm({
     return (
       shown && (
         <p
-          id={`${field}-misfit`}
+          id={id(`${field}-misfit`)}
           className="flex items-start gap-2 text-app-label text-ink"
         >
           <Warning
@@ -288,7 +291,7 @@ export function VehicleForm({
 
   const form = (
     <form
-      id={withOwner ? OWNER_FORM : undefined}
+      id={withOwner ? formId : undefined}
       action={submit}
       onInput={changed}
       onPaste={onPaste}
@@ -316,12 +319,12 @@ export function VehicleForm({
       )}
       <fieldset disabled={pending} className="grid gap-6">
         <div className="grid gap-1.5">
-          <label htmlFor="plate" className="text-app-label font-bold">
+          <label htmlFor={id("plate")} className="text-app-label font-bold">
             <span className={plateOnly}>Placa</span>
             <span className={freeOnly}>Identificación del vehículo</span>
           </label>
           <MaskedInput
-            id="plate"
+            id={id("plate")}
             name="plate"
             format={{ kind: "plate", noPlate }}
             autoComplete="off"
@@ -336,7 +339,7 @@ export function VehicleForm({
             {...field("plate", true)}
           />
           {/* One hint, switched with «Sin placa» by CSS, before the scripts too. */}
-          <p id="plate-hint" className="text-app-label text-ink-muted">
+          <p id={id("plate-hint")} className="text-app-label text-ink-muted">
             <span className={plateOnly}>{PLATE_HINT}</span>
             <span className={freeOnly}>
               De 1 a {LIMITS.freePlate} letras y números: un permiso temporal,
@@ -364,8 +367,8 @@ export function VehicleForm({
 
         <div className="grid gap-1.5 sm:max-w-md">
           <label
-            id="type-label"
-            htmlFor="type"
+            id={id("type-label")}
+            htmlFor={id("type")}
             className="text-app-label font-bold"
           >
             Tipo de vehículo
@@ -375,9 +378,9 @@ export function VehicleForm({
               <Select
                 // A refusal sends the form back: the select starts again from it.
                 key={v.type}
-                id="type"
+                id={id("type")}
                 name="type"
-                labelId="type-label"
+                labelId={id("type-label")}
                 placeholder="Elija el tipo"
                 options={TYPE_OPTIONS}
                 shown={[COMMON_TYPES]}
@@ -387,7 +390,7 @@ export function VehicleForm({
                 onValue={onType}
                 required
                 invalid={!!errors.type}
-                describedBy={errors.type ? "type-error" : undefined}
+                describedBy={errors.type ? id("type-error") : undefined}
               />
             </div>
             {reload("marcas", "Ver marcas")}
@@ -398,8 +401,8 @@ export function VehicleForm({
         <div className="grid gap-x-4 gap-y-6 sm:grid-cols-2">
           <div className="grid content-start gap-1.5">
             <label
-              id="make-label"
-              htmlFor="make"
+              id={id("make-label")}
+              htmlFor={id("make")}
               className="text-app-label font-bold"
             >
               {label("Marca", true)}
@@ -407,9 +410,9 @@ export function VehicleForm({
             <div className="flex flex-wrap items-start gap-2">
               <div className="min-w-48 flex-1">
                 <Select
-                  id="make"
+                  id={id("make")}
                   name="make"
-                  labelId="make-label"
+                  labelId={id("make-label")}
                   placeholder="Ej.: Toyota"
                   waits={!kind && "Primero elija el tipo"}
                   options={makes.map((m) => m.name)}
@@ -457,9 +460,9 @@ export function VehicleForm({
                   invalid={!!errors.make}
                   describedBy={
                     [
-                      errors.make && "make-error",
-                      makeHint && "make-hint",
-                      cat.misfitMake && "make-misfit",
+                      errors.make && id("make-error"),
+                      makeHint && id("make-hint"),
+                      cat.misfitMake && id("make-misfit"),
                     ]
                       .filter(Boolean)
                       .join(" ") || undefined
@@ -469,7 +472,7 @@ export function VehicleForm({
               {reload("modelos", "Ver modelos")}
             </div>
             {makeHint && (
-              <p id="make-hint" className="text-app-label text-ink-muted">
+              <p id={id("make-hint")} className="text-app-label text-ink-muted">
                 {makeHint}
               </p>
             )}
@@ -478,16 +481,16 @@ export function VehicleForm({
           </div>
           <div className="grid content-start gap-1.5">
             <label
-              id="model-label"
-              htmlFor="model"
+              id={id("model-label")}
+              htmlFor={id("model")}
               className="text-app-label font-bold"
             >
               {label("Modelo", true)}
             </label>
             <Select
-              id="model"
+              id={id("model")}
               name="model"
-              labelId="model-label"
+              labelId={id("model-label")}
               placeholder="Ej.: Hilux"
               waits={
                 (!kind && "Primero elija el tipo") ||
@@ -531,16 +534,19 @@ export function VehicleForm({
               invalid={!!errors.model}
               describedBy={
                 [
-                  errors.model && "model-error",
-                  modelHint && "model-hint",
-                  cat.misfitModel && "model-misfit",
+                  errors.model && id("model-error"),
+                  modelHint && id("model-hint"),
+                  cat.misfitModel && id("model-misfit"),
                 ]
                   .filter(Boolean)
                   .join(" ") || undefined
               }
             />
             {modelHint && (
-              <p id="model-hint" className="text-app-label text-ink-muted">
+              <p
+                id={id("model-hint")}
+                className="text-app-label text-ink-muted"
+              >
                 {modelHint}
               </p>
             )}
@@ -551,11 +557,11 @@ export function VehicleForm({
 
         <div className="grid gap-x-4 gap-y-6 sm:grid-cols-2">
           <div className="grid content-start gap-1.5">
-            <label htmlFor="year" className="text-app-label font-bold">
+            <label htmlFor={id("year")} className="text-app-label font-bold">
               {label("Año", true)}
             </label>
             <YearPicker
-              id="year"
+              id={id("year")}
               name="year"
               first={LIMITS.firstYear}
               last={lastYear}
@@ -567,24 +573,24 @@ export function VehicleForm({
           </div>
           <div className="grid content-start gap-1.5">
             <label
-              id="color-label"
-              htmlFor="color"
+              id={id("color-label")}
+              htmlFor={id("color")}
               className="text-app-label font-bold"
             >
               {label("Color", true)}
             </label>
             <Select
               key={v.color}
-              id="color"
+              id={id("color")}
               name="color"
-              labelId="color-label"
+              labelId={id("color-label")}
               placeholder="Elija el color"
               options={COLOR_OPTIONS}
               defaultValue={v.color}
               search={false}
               clearable
               invalid={!!errors.color}
-              describedBy={errors.color ? "color-error" : undefined}
+              describedBy={errors.color ? id("color-error") : undefined}
             />
             {err("color")}
           </div>
@@ -593,32 +599,32 @@ export function VehicleForm({
         <div className="grid gap-x-4 gap-y-6 sm:grid-cols-2">
           <div className="grid content-start gap-1.5">
             <label
-              id="fuel-label"
-              htmlFor="fuel"
+              id={id("fuel-label")}
+              htmlFor={id("fuel")}
               className="text-app-label font-bold"
             >
               {label("Combustible", true)}
             </label>
             <Select
               key={v.fuel}
-              id="fuel"
+              id={id("fuel")}
               name="fuel"
-              labelId="fuel-label"
+              labelId={id("fuel-label")}
               placeholder="Elija el combustible"
               options={FUEL_OPTIONS}
               defaultValue={v.fuel}
               clearable
               invalid={!!errors.fuel}
-              describedBy={errors.fuel ? "fuel-error" : undefined}
+              describedBy={errors.fuel ? id("fuel-error") : undefined}
             />
             {err("fuel")}
           </div>
           <div className="grid content-start gap-1.5">
-            <label htmlFor="engine" className="text-app-label font-bold">
+            <label htmlFor={id("engine")} className="text-app-label font-bold">
               {label("Motor", true)}
             </label>
             <Input
-              id="engine"
+              id={id("engine")}
               name="engine"
               autoComplete="off"
               defaultValue={v.engine}
@@ -631,11 +637,11 @@ export function VehicleForm({
         </div>
 
         <div className="grid gap-1.5">
-          <label htmlFor="vin" className="text-app-label font-bold">
+          <label htmlFor={id("vin")} className="text-app-label font-bold">
             {label("VIN", true)}
           </label>
           <MaskedInput
-            id="vin"
+            id={id("vin")}
             name="vin"
             format={VIN}
             autoComplete="off"
@@ -648,7 +654,7 @@ export function VehicleForm({
             {...field("vin", true)}
           />
           <p
-            id="vin-hint"
+            id={id("vin-hint")}
             className="flex justify-between gap-4 text-app-label text-ink-muted sm:max-w-md"
           >
             <span>{LIMITS.vin} letras y números, sin I, O ni Q</span>
@@ -726,7 +732,7 @@ export function VehicleForm({
   return withOwner ? (
     <div className="grid gap-8">
       <OwnerSlot
-        form={OWNER_FORM}
+        form={formId}
         field="customerId"
         problem={errors.customerId}
         onChosen={() => clear("customerId")}

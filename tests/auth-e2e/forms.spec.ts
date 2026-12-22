@@ -261,8 +261,8 @@ test("a refusal keeps what was typed, with the reason beside its field", async (
   await choose(page, "Cantón", "Desamparados");
   await shopPhone.fill("123");
   await page.getByRole("button", { name: "Guardar cambios" }).click();
-  await expect(page.locator("#phone-error")).toHaveText(
-    "Escriba los 8 dígitos del teléfono del taller.",
+  await expect(shopPhone).toHaveAccessibleDescription(
+    /Escriba los 8 dígitos del teléfono del taller\./,
   );
   await expect(shopPhone).toHaveValue("123");
   await expect(page.getByLabel("Nombre del taller")).toHaveValue(
@@ -282,7 +282,9 @@ test("a refusal keeps what was typed, with the reason beside its field", async (
   await choose(page, "Cantón", "Desamparados");
   await shopPhone.fill("123");
   await page.getByRole("button", { name: "Guardar cambios" }).click();
-  await expect(page.locator("#phone-error")).toBeVisible();
+  await expect(shopPhone).toHaveAccessibleDescription(
+    /Escriba los 8 dígitos del teléfono del taller\./,
+  );
   await expect(sent(page, "canton")).toHaveValue("103");
 
   // An invitation the server refuses at delivery keeps the address typed.

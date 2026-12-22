@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState, useSyncExternalStore } from "react";
+import { useCallback, useId, useState, useSyncExternalStore } from "react";
 import { FieldError } from "@/components/ui/field-error";
 import { Label } from "@/components/ui/label";
 import { pastedCode } from "@/lib/input-format";
@@ -35,6 +35,7 @@ export function CodeField({
   onDigits: (digits: string, input: HTMLInputElement) => void;
 }) {
   const scripts = useScripts();
+  const id = useId();
   const [focused, setFocused] = useState(false);
   // A paste with more than 6 digits: said at the field, never cut.
   const [problem, setProblem] = useState<string | null>(null);
@@ -48,11 +49,11 @@ export function CodeField({
   );
   return (
     <div className="grid gap-1.5">
-      <Label htmlFor="code">Código</Label>
+      <Label htmlFor={id}>Código</Label>
       <div className="relative">
         <input
           ref={adopt}
-          id="code"
+          id={id}
           name="code"
           onChange={(e) => {
             const value = clean(e.target.value);
@@ -93,7 +94,7 @@ export function CodeField({
           maxLength={6}
           required
           aria-invalid={shown ? true : undefined}
-          aria-describedby={`${lead} ${shown ? "code-error" : "code-hint"}`}
+          aria-describedby={`${lead} ${id}-${shown ? "error" : "hint"}`}
           className={
             scripts
               ? "peer absolute inset-0 z-raised size-full cursor-text opacity-0"
@@ -128,11 +129,11 @@ export function CodeField({
         )}
       </div>
       {shown ? (
-        <FieldError id="code-error" className="mt-1.5">
+        <FieldError id={`${id}-error`} className="mt-1.5">
           {shown}
         </FieldError>
       ) : (
-        <p id="code-hint" className="mt-1.5 text-app-label text-ink-muted">
+        <p id={`${id}-hint`} className="mt-1.5 text-app-label text-ink-muted">
           {hint}
         </p>
       )}

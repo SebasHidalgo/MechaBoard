@@ -1,5 +1,5 @@
 import "server-only";
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { cache } from "react";
 import { z } from "zod";
 import {
@@ -9,7 +9,6 @@ import {
   inBatches,
   JOB_BATCH,
   LinkNotAllowedError,
-  linkTriesSince,
   receiptForGuest,
   receiptPhotoForGuest,
   type ReceiptRow,
@@ -26,18 +25,13 @@ import {
   THUMB_SECONDS,
 } from "@/server/photos/storage";
 import { assertCan, can } from "@/shared/permissions";
-import { namesOf } from "../customers/customers";
+import { contactsOf, namesOf } from "../customers/customers";
+import { customerEmail } from "../customers/schemas";
+import { hashToken, linkHashOf, overLimit, sessionHashOf } from "./link-token";
 
-// The customer's link (docs/f2.md, R10, F2-J): a token shown once, only its hash kept; opened signed out, tried at a limited pace.
+// The customer's link (docs/f2.md, R10, F2-J): a token shown once, only its hash kept; opened signed out after a code (F2-J4), tried at a limited pace.
 
-/** Guillermo's default, changeable: links tried and not found in an hour from one IP (app.link_tries_per_ip). @internal */
-export const RECEIPT_TRIES_PER_IP = 30;
-const HOUR = 3_600_000;
 const uuid = z.uuid();
-const TOKEN = /^[\w-]{43}$/;
-
-const hashToken = (token: string) =>
-  createHash("sha256").update(token).digest("hex");
 
 /** What WhatsApp's message needs (src/lib/receipt-link.ts), for a customer whose phone offers it now. */
 type WhatsAppTo = {
@@ -49,7 +43,7 @@ type WhatsAppTo = {
   pending: boolean;
 };
 
-/** Makes the customer's link to a received reception; the one before ends at once (R10). The token goes to the screen once and is never kept; WhatsApp's message only for a phone that offers it now (R1, F2-J2), and a send by WhatsApp to any other makes no link. */
+/** Makes the customer's link to a received reception whose customer has an email, where its code goes (F2-J4); the one before ends at once (R10). The token goes to the screen once and is never kept; WhatsApp's message only for a phone that offers it now (R1, F2-J2), and a send by WhatsApp to any other makes no link. */
 export async function makeLink(
   ctx: ShopContext,
   receptionId: string,
@@ -62,6 +56,7 @@ export async function makeLink(
         | "recepcion.no-esta"
         | "recepcion.anulada"
         | "cliente.borrado"
+        | "cliente.sin-correo"
         | "cliente.sin-whatsapp";
     }
 > {
@@ -88,14 +83,16 @@ export async function makeLink(
       return { ok: false as const, code: "recepcion.anulada" as const };
     if (r.customer.erasedAt)
       return { ok: false as const, code: "cliente.borrado" as const };
-    // The phone and whether it offers WhatsApp, in one statement: one snapshot, so never one phone's WhatsApp on another.
+    // The phone, whether it offers WhatsApp, and the email, in one statement: one snapshot, so never one phone's WhatsApp on another.
     const [to] = await db.$queryRaw<
-      { whatsapp: boolean; phone: string | null }[]
+      { whatsapp: boolean; phone: string | null; email: string | null }[]
     >`
-      SELECT c.has_whatsapp AS whatsapp, k.phone
+      SELECT c.has_whatsapp AS whatsapp, k.phone, k.email
       FROM customers c LEFT JOIN LATERAL app.customer_contacts(ARRAY[c.id]) k ON true
       WHERE c.id = ${r.customerId}::uuid`;
-    if (byWhatsApp && !to?.whatsapp)
+    if (!to?.email)
+      return { ok: false as const, code: "cliente.sin-correo" as const };
+    if (byWhatsApp && !to.whatsapp)
       return { ok: false as const, code: "cliente.sin-whatsapp" as const };
     const token = randomBytes(32).toString("base64url");
     const [made] = await db.$queryRaw<{ expires_at: Date }[]>`
@@ -103,7 +100,7 @@ export async function makeLink(
       VALUES (${ctx.shopId}::uuid, ${receptionId}::uuid, ${hashToken(token)})
       RETURNING expires_at`;
     let whatsapp: WhatsAppTo | null = null;
-    if (to?.whatsapp && to.phone) {
+    if (to.whatsapp && to.phone) {
       const shop = await db.shop.findUniqueOrThrow({
         where: { id: ctx.shopId },
         select: { name: true },
@@ -158,7 +155,7 @@ type LinkLine = {
   replaced: boolean;
 };
 
-/** The reception's link panel, for the roles that send links only (null for any other): each link newest first with who made and revoked or replaced it and when, whether a new one may be made, and whether WhatsApp is offered. */
+/** The reception's link panel, for the roles that send links only (null for any other): each link newest first with who made and revoked or replaced it and when, whether a new one may be made, whether the customer has the email its code needs (F2-J4), and whether WhatsApp is offered. */
 export async function linkPanel(ctx: ShopContext, receptionId: string) {
   if (!uuid.safeParse(receptionId).success) return null;
   return withShop(ctx, async (db, me) => {
@@ -167,7 +164,7 @@ export async function linkPanel(ctx: ShopContext, receptionId: string) {
       where: { id: receptionId, status: { in: ["received", "voided"] } },
       select: {
         status: true,
-        customer: { select: { erasedAt: true, hasWhatsapp: true } },
+        customer: { select: { id: true, erasedAt: true, hasWhatsapp: true } },
         links: {
           orderBy: [{ createdAt: "desc" }, { id: "desc" }],
           select: {
@@ -183,6 +180,9 @@ export async function linkPanel(ctx: ShopContext, receptionId: string) {
     });
     if (!r) return null;
     const erased = r.customer.erasedAt !== null;
+    const contact = erased
+      ? undefined
+      : (await contactsOf(db, [r.customer.id], false)).get(r.customer.id);
     const names = await namesOf(
       db,
       r.links.flatMap((l) => [l.createdBy, l.revokedBy]),
@@ -213,7 +213,52 @@ export async function linkPanel(ctx: ShopContext, receptionId: string) {
             ? ("borrado" as const)
             : null,
       whatsapp: r.customer.hasWhatsapp,
+      email: !!contact?.email,
     };
+  });
+}
+
+/** «Enlace del cliente» for a customer without an email (F2-J4): theirs from now on, saved as an edit with its history line; one added meanwhile is kept. */
+export async function addLinkEmail(
+  ctx: ShopContext,
+  receptionId: string,
+  typed: string,
+): Promise<
+  | { ok: true }
+  | {
+      ok: false;
+      code:
+        | "recepcion.no-esta"
+        | "cliente.borrado"
+        | "cliente.con-correo"
+        | "email"
+        | "email.formato";
+    }
+> {
+  if (!uuid.safeParse(receptionId).success)
+    return { ok: false, code: "recepcion.no-esta" };
+  const parsed = customerEmail.safeParse(typed);
+  if (!parsed.success) return { ok: false, code: "email.formato" };
+  if (!parsed.data) return { ok: false, code: "email" };
+  const email = parsed.data;
+  return withShop(ctx, async (db, me) => {
+    assertCan(me.role, { action: "editCustomers" });
+    const r = await db.reception.findFirst({
+      where: { id: receptionId, status: { in: ["received", "voided"] } },
+      select: { customerId: true, customer: { select: { erasedAt: true } } },
+    });
+    if (!r) return { ok: false as const, code: "recepcion.no-esta" as const };
+    if (r.customer.erasedAt)
+      return { ok: false as const, code: "cliente.borrado" as const };
+    // Held until the edit records, as the customer's own page holds it.
+    await db.$queryRaw`SELECT 1 FROM customers WHERE id = ${r.customerId}::uuid FOR UPDATE`;
+    if ((await contactsOf(db, [r.customerId], false)).get(r.customerId)?.email)
+      return { ok: false as const, code: "cliente.con-correo" as const };
+    await db.customer.updateMany({
+      where: { id: r.customerId },
+      data: { email },
+    });
+    return { ok: true as const };
   });
 }
 
@@ -223,23 +268,23 @@ export type Receipt = Omit<ReceiptRow, "photos"> & {
   })[];
 };
 
-// The server's count first, as the database's own: past the limit every link gets the same answer, found or not.
-async function overLimit(ipHash: string) {
-  return (
-    (await linkTriesSince(ipHash, new Date(Date.now() - HOUR))) >=
-    RECEIPT_TRIES_PER_IP
-  );
-}
-
-/** What a customer's link opens, or none for a wrong or ended one (the same answer); "limit" past the IP's tries. Once a request, its thumbnails signed for the page's life. */
+/** What a customer's link opens within this browser's session (F2-J4), or none for a wrong or ended link or session (the same answer); "limit" past the IP's tries. Once a request, its thumbnails signed for the page's life. */
 export const receiptOf = cache(
-  async (token: string, ip: string): Promise<Receipt | "limit" | null> => {
+  async (
+    token: string,
+    ip: string,
+    session: string | undefined,
+  ): Promise<Receipt | "limit" | null> => {
     const ipHash = hashIp(ip);
     if (await overLimit(ipHash)) return "limit";
-    // Any text is a try: one not shaped like a token is counted, never found.
-    const linkHash = hashToken(TOKEN.test(token) ? token : `!${token}`);
+    const linkHash = linkHashOf(token);
     const key = randomBytes(32).toString("base64url");
-    const row = await receiptForGuest(linkHash, ipHash, hashToken(key));
+    const row = await receiptForGuest(
+      linkHash,
+      ipHash,
+      hashToken(key),
+      sessionHashOf(session),
+    );
     if (row === "limit" || row === null) return row;
     const links = await guestSignedLinks(
       row.photos.map((p) => p.thumb_path),
@@ -258,18 +303,20 @@ export const receiptOf = cache(
   },
 );
 
-/** The customer's «Acepto» through their link (F2-J3): once, the name typed, as the page showed it; none for a wrong or ended link, "limit" past the IP's tries. */
+/** The customer's «Acepto» through their link (F2-J3), within their session (F2-J4): once, the name typed, as the page showed it; "sesion" once it ended, none for a wrong or ended link, "limit" past the IP's tries. */
 export async function acceptReceipt(
   token: string,
   ip: string,
+  session: string | undefined,
   name: string,
   seen: string,
 ): Promise<AcceptAnswer | "limit" | null> {
   const ipHash = hashIp(ip);
   if (await overLimit(ipHash)) return "limit";
   const answer = await acceptForGuest(
-    hashToken(TOKEN.test(token) ? token : `!${token}`),
+    linkHashOf(token),
     ipHash,
+    sessionHashOf(session),
     name,
     seen,
   );
@@ -277,15 +324,16 @@ export async function acceptReceipt(
   return answer;
 }
 
-/** A full photo through a customer's link, signed for a minute, only when opened; the same none for any miss. */
+/** A full photo through a customer's link within its session, signed for a minute, only when opened; the same none for any miss. */
 export async function receiptPhoto(
   token: string,
   ip: string,
   photoId: string,
+  session: string | undefined,
 ): Promise<string | "limit" | null> {
   const ipHash = hashIp(ip);
   if (await overLimit(ipHash)) return "limit";
-  const linkHash = hashToken(TOKEN.test(token) ? token : `!${token}`);
+  const linkHash = linkHashOf(token);
   const photo = uuid.safeParse(photoId).success
     ? photoId
     : "00000000-0000-4000-8000-000000000000";
@@ -295,12 +343,13 @@ export async function receiptPhoto(
     ipHash,
     photo,
     hashToken(key),
+    sessionHashOf(session),
   );
   if (file === "limit" || file === null) return file;
   return (await guestSignedLinks([file], PHOTO_SECONDS, key)).get(file) ?? null;
 }
 
-/** /privacidad: no try is kept past the hour the limit counts, nor a key for Storage past its two minutes, give or take the day the job waits. */
+/** /privacidad: no try is kept past the hour the limit counts, nor a key for Storage past its two minutes, nor a code past its hour or a session past its 30 minutes (F2-J4), give or take the day the job waits. */
 export async function deleteOldLinkTries() {
   const tries = await inBatches(() =>
     withJob(
@@ -318,10 +367,28 @@ export async function deleteOldLinkTries() {
           SELECT key_hash FROM link_file_keys ORDER BY expires_at LIMIT ${JOB_BATCH})`,
     ),
   );
+  const codes = await inBatches(() =>
+    withJob(
+      "link_try_retention",
+      (tx) =>
+        tx.$executeRaw`DELETE FROM link_codes WHERE (shop_id, id) IN (
+          SELECT shop_id, id FROM link_codes ORDER BY created_at LIMIT ${JOB_BATCH})`,
+    ),
+  );
+  const sessions = await inBatches(() =>
+    withJob(
+      "link_try_retention",
+      (tx) =>
+        tx.$executeRaw`DELETE FROM link_sessions WHERE (shop_id, id) IN (
+          SELECT shop_id, id FROM link_sessions ORDER BY expires_at LIMIT ${JOB_BATCH})`,
+    ),
+  );
   logStep("job.link_try_retention", {
     deleted: tries.deleted,
     keys: keys.deleted,
-    batches: tries.batches + keys.batches,
+    codes: codes.deleted,
+    sessions: sessions.deleted,
+    batches: tries.batches + keys.batches + codes.batches + sessions.batches,
   });
-  return tries.deleted + keys.deleted;
+  return tries.deleted + keys.deleted + codes.deleted + sessions.deleted;
 }

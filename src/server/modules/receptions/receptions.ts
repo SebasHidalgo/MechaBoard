@@ -7,6 +7,7 @@ import {
   ACCEPTED_BY_MAX,
   crDay,
   estimateOf,
+  lastEstimateDay,
   reviewChange,
   TERMS_VERSION,
   termsText,
@@ -66,6 +67,7 @@ import {
 import { assertCan, can, type Role } from "@/shared/permissions";
 import { contactsOf, namesOf } from "../customers/customers";
 import { NotFoundError } from "../customers/errors";
+import { customerEmail } from "../customers/schemas";
 
 // Receiving a vehicle (docs/f2.md, R8; F2-F): drafts on the server, a step at a time; the database holds the owner, the number and the trail.
 
@@ -399,7 +401,12 @@ export async function draftById(ctx: ShopContext, id: string) {
           ? { id: d.updatedBy, name: names.get(d.updatedBy) ?? null }
           : null,
         vehicle: vehicleOf(d.vehicle),
-        owner: { ...owner, phone: contacts?.get(owner.id)?.phone ?? null },
+        // The email too: step 8's «por enlace» sends its code there, or asks for one (F2-J4).
+        owner: {
+          ...owner,
+          phone: contacts?.get(owner.id)?.phone ?? null,
+          email: contacts?.get(owner.id)?.email ?? null,
+        },
         broughtByName: d.broughtByName,
         broughtByPhone: brought[0]?.brought_by_phone ?? null,
         reported: d.reported,
@@ -781,7 +788,7 @@ type ReceiveAnswer =
   | { ok: true; number: number; pending: boolean }
   | { ok: false; codes: string[] };
 
-/** Receives a draft from step 8 (docs/f2.md, R8, F2-H, F2-J3): accepted at the counter as the customer reviewed it (`agreed`), or pending their acceptance through the link; the number; no date, set after the diagnosis. */
+/** Receives a draft from step 8 (docs/f2.md, R8, F2-H, F2-J3): accepted at the counter as the customer reviewed it (`agreed`), or pending their acceptance through the link, whose code needs the customer's email: typed here when they have none, it is saved to them as an edit (F2-J4); the number; no date, set after the diagnosis. */
 export async function receiveReception(
   ctx: ShopContext,
   id: string,
@@ -797,6 +804,8 @@ export async function receiveReception(
   if (!link && !name) codes.push("acceptedBy");
   else if (!link && length(name) > ACCEPTED_BY_MAX)
     codes.push("acceptedBy.largo");
+  const typed = customerEmail.safeParse(form.email);
+  if (link && !typed.success) codes.push("email.formato");
   if (codes.length) return { ok: false, codes };
   return withShop(ctx, async (db, me): Promise<ReceiveAnswer> => {
     assertCan(me.role, { action: "receiveVehicles" });
@@ -854,6 +863,15 @@ export async function receiveReception(
           ),
         );
     if (cause) return { ok: false, codes: [`agreed.${cause}`] };
+    // Through the link, the code goes to the customer's email: theirs, or the one typed here, saved to them as an edit with its history line.
+    if (link) {
+      const owner = d.vehicle.customer.id;
+      if (!(await contactsOf(db, [owner], false)).get(owner)?.email) {
+        const email = typed.success ? typed.data : null;
+        if (!email) return { ok: false, codes: ["email"] };
+        await db.customer.updateMany({ where: { id: owner }, data: { email } });
+      }
+    }
     // The text kept is the one the customer read, or will read on their link's page.
     const { count } = await db.reception.updateMany({
       where: { id, revision: d.revision, status: "draft" },
@@ -879,7 +897,7 @@ export async function receiveReception(
   });
 }
 
-type Answer = { ok: true } | { ok: false; codes: string[] };
+type Answer = { ok: true } | { ok: false; codes: string[]; last?: string };
 
 // R12: the owner and the admin correct any day, reception on the day it was received, in Costa Rica.
 export const mayCorrect = (role: Role, receivedAt: Date, now: Date) =>
@@ -1010,7 +1028,12 @@ export async function setEstimate(
     if (r.status === "voided")
       return { ok: false, codes: ["recepcion.anulada"] };
     const estimate = estimateOf(form, now, r.receivedAt);
-    if ("codes" in estimate) return { ok: false, codes: estimate.codes };
+    if ("codes" in estimate)
+      return {
+        ok: false,
+        codes: estimate.codes,
+        last: lastEstimateDay(r.receivedAt),
+      };
     if (r.promisedAt?.getTime() === estimate.at.getTime())
       return { ok: false, codes: ["fecha.igual"] };
     // The policy reaches a received reception only for a statement that says what it does (receptions_writers_change).
@@ -1162,6 +1185,7 @@ export async function receptionById(
                 belongingsNote: true,
                 damages: true,
                 acceptedBy: true,
+                acceptedEmail: true,
                 photosNoneReason: true,
                 corrections: true,
               },
@@ -1190,9 +1214,12 @@ export async function receptionById(
         ...r.corrections.map((c) => c.actorId),
         ...r.estimates.map((e) => e.actorId),
       ]);
+      // Who brought it's phone, and the email a link's code went to (F2-J4): contacts (R12).
       const brought = seesContacts
-        ? await db.$queryRaw<{ brought_by_phone: string | null }[]>`
-            SELECT brought_by_phone FROM app.reception_contacts(ARRAY[${id}]::uuid[])`
+        ? await db.$queryRaw<
+            { brought_by_phone: string | null; accepted_email: string | null }[]
+          >`
+            SELECT brought_by_phone, accepted_email FROM app.reception_contacts(ARRAY[${id}]::uuid[])`
         : [];
       const phones =
         seesContacts && r.corrections.some((c) => c.part === "brought_by")
@@ -1277,6 +1304,8 @@ export async function receptionById(
           by: kept?.acceptedBy ?? r.acceptedBy,
           staff: (r.acceptedStaffId && names.get(r.acceptedStaffId)) ?? null,
           at: r.acceptedAt,
+          // The email the link's code went to (F2-J4), for the roles that see contacts; kept as evidence after an erasure (R16).
+          email: kept?.acceptedEmail ?? brought[0]?.accepted_email ?? null,
           // Received for the customer to accept through the link, not yet (F2-J3).
           pending: r.acceptedVia === "link" && r.acceptedAt === null,
           version: r.termsVersion ?? "",

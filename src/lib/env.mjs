@@ -190,6 +190,10 @@ export const appSchema = z.object({
   ENABLE_DEV_ROUTES: opt(flag),
   PILOT_FAKE: opt(flag),
   PILOT_FAKE_LOG: opt(z.string()),
+  // Off Vercel, every email of a link's code goes here, never to a real address (F2-J4).
+  MAILPIT_URL: opt(
+    httpUrl.refine(isLocalUrl, "must be the local stack's Mailpit"),
+  ),
   NEXT_DIST_DIR: opt(z.string()),
   NEXT_PUBLIC_SENTRY_DSN: opt(
     z

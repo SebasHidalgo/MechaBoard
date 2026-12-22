@@ -253,7 +253,7 @@ test("the customer search keeps what was typed before the scripts arrived, and s
   await search.fill("nunez");
   release();
   await page.waitForFunction(() =>
-    Object.keys(document.getElementById("q") ?? {}).some((k) =>
+    Object.keys(document.querySelector('input[name="q"]') ?? {}).some((k) =>
       k.startsWith("__reactProps"),
     ),
   );
@@ -305,8 +305,8 @@ test("a filled text area keeps what was typed before the scripts arrived and whi
   );
   await signIn(page, t.owner.email);
   for (const [path, box] of [
-    [`/app/recibir?recepcion=${draft}&paso=3`, "#reported"],
-    [`/app/clientes/${id}/editar`, "#notes"],
+    [`/app/recibir?recepcion=${draft}&paso=3`, 'textarea[name="reported"]'],
+    [`/app/clientes/${id}/editar`, 'textarea[name="notes"]'],
   ] as const) {
     let release = () => {};
     const held = new Promise<void>((r) => (release = r));
@@ -457,7 +457,7 @@ test("a mobile offers WhatsApp and «Llamar»; a landline is «Teléfono fijo»,
       .locator("label")
       .filter({ has: mark(page) })
       .boundingBox();
-    const input = await page.locator("#phone").boundingBox();
+    const input = await field(page, "Teléfono").boundingBox();
     expect(card!.height, `${width}`).toBeCloseTo(input!.height, 0);
     expect(card!.y, `${width}`).toBeGreaterThan(input!.y + input!.height);
   }

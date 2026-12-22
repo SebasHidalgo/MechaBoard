@@ -6,6 +6,7 @@ import {
   useActionState,
   useEffect,
   useEffectEvent,
+  useId,
   useRef,
   useState,
   type FormEvent,
@@ -148,6 +149,9 @@ export function CustomerForm({
   forOwner?: NewOwnerOf;
 }) {
   const kept = useKept();
+  const uid = useId();
+  const id = (name: string) => `${uid}-${name}`;
+  const form = useRef<HTMLFormElement>(null);
   const [state, submit, pending] = useActionState(
     staleSafe(customerId ? updateCustomerAction : createCustomerAction),
     kept.answer,
@@ -236,7 +240,7 @@ export function CustomerForm({
   const onIdType = (next: string) => {
     const type = (next || null) as IdType | null;
     setIdType(type);
-    const el = document.getElementById("idNumber");
+    const el = form.current?.elements.namedItem("idNumber");
     if (
       el instanceof HTMLInputElement &&
       el.value &&
@@ -265,7 +269,7 @@ export function CustomerForm({
   const field = (name: Field, hint = false) => ({
     "aria-invalid": errors[name] ? true : undefined,
     "aria-describedby":
-      [errors[name] && `${name}-error`, hint && `${name}-hint`]
+      [errors[name] && id(`${name}-error`), hint && id(`${name}-hint`)]
         .filter(Boolean)
         .join(" ") || undefined,
   });
@@ -274,7 +278,7 @@ export function CustomerForm({
     return (
       errors[name] && (
         <div className="grid justify-items-start gap-2">
-          <FieldError id={`${name}-error`}>{errors[name]}</FieldError>
+          <FieldError id={id(`${name}-error`)}>{errors[name]}</FieldError>
           {who &&
             (inPlace ? (
               <Button
@@ -308,6 +312,7 @@ export function CustomerForm({
 
   return (
     <form
+      ref={form}
       action={submit}
       onInput={changed}
       onPaste={onPaste}
@@ -358,12 +363,12 @@ export function CustomerForm({
         </fieldset>
 
         <div className="grid gap-1.5">
-          <label htmlFor="name" className="text-app-label font-bold">
+          <label htmlFor={id("name")} className="text-app-label font-bold">
             <span className={personOnly}>Nombre completo</span>
             <span className={companyWord}>Razón social</span>
           </label>
           <Input
-            id="name"
+            id={id("name")}
             name="name"
             autoComplete="off"
             defaultValue={v.name}
@@ -377,13 +382,13 @@ export function CustomerForm({
         <div className="grid gap-x-4 gap-y-6 sm:grid-cols-2">
           <div className="grid content-start gap-1.5">
             <div className="flex items-end gap-x-3">
-              <label htmlFor="phone" className="text-app-label font-bold">
+              <label htmlFor={id("phone")} className="text-app-label font-bold">
                 Teléfono
               </label>
               <LandlineTag landline={landline} />
             </div>
             <MaskedInput
-              id="phone"
+              id={id("phone")}
               name="phone"
               format={PHONE}
               autoComplete="off"
@@ -399,7 +404,7 @@ export function CustomerForm({
               onProblem={(p) => setProblem("phone", p)}
               {...field("phone", true)}
             />
-            <p id="phone-hint" className="text-app-label text-ink-muted">
+            <p id={id("phone-hint")} className="text-app-label text-ink-muted">
               {phoneHint(phone)}
             </p>
             {err("phone")}
@@ -411,12 +416,12 @@ export function CustomerForm({
         </div>
 
         <div className="grid gap-1.5">
-          <label htmlFor="email" className="text-app-label font-bold">
+          <label htmlFor={id("email")} className="text-app-label font-bold">
             Correo{" "}
             <span className="font-normal text-ink-muted">(opcional)</span>
           </label>
           <Input
-            id="email"
+            id={id("email")}
             name="email"
             type="email"
             inputMode="email"
@@ -469,17 +474,17 @@ export function CustomerForm({
             >
               <div className="grid content-start gap-1.5">
                 <label
-                  id="idType-label"
-                  htmlFor="idType"
+                  id={id("idType-label")}
+                  htmlFor={id("idType")}
                   className="text-app-label font-bold"
                 >
                   Tipo
                 </label>
                 <Select
                   key={v.idType}
-                  id="idType"
+                  id={id("idType")}
                   name="idType"
-                  labelId="idType-label"
+                  labelId={id("idType-label")}
                   placeholder="Elija el tipo"
                   options={PERSON_TYPES.map((t) => ({
                     value: t,
@@ -489,16 +494,19 @@ export function CustomerForm({
                   onValue={onIdType}
                   clearable
                   invalid={!!errors.idType}
-                  describedBy={errors.idType ? "idType-error" : undefined}
+                  describedBy={errors.idType ? id("idType-error") : undefined}
                 />
                 {err("idType")}
               </div>
               <div className="grid content-start gap-1.5">
-                <label htmlFor="idNumber" className="text-app-label font-bold">
+                <label
+                  htmlFor={id("idNumber")}
+                  className="text-app-label font-bold"
+                >
                   Número
                 </label>
                 <MaskedInput
-                  id="idNumber"
+                  id={id("idNumber")}
                   name="idNumber"
                   format={{ kind: "id", type: idType }}
                   autoComplete="off"
@@ -520,7 +528,10 @@ export function CustomerForm({
                   onProblem={(p) => setProblem("idNumber", p)}
                   {...field("idNumber", true)}
                 />
-                <p id="idNumber-hint" className="text-app-label text-ink-muted">
+                <p
+                  id={id("idNumber-hint")}
+                  className="text-app-label text-ink-muted"
+                >
                   {PERSON_TYPES.map((t) => (
                     <span key={t} className={hintFor[t]}>
                       {ID_HINT[t]}
@@ -531,11 +542,11 @@ export function CustomerForm({
               </div>
             </div>
             <div className={cn("gap-1.5", companyOnly)}>
-              <label htmlFor="companyId" className="sr-only">
+              <label htmlFor={id("companyId")} className="sr-only">
                 Cédula jurídica
               </label>
               <MaskedInput
-                id="companyId"
+                id={id("companyId")}
                 name="companyId"
                 format={COMPANY_ID}
                 autoComplete="off"
@@ -549,7 +560,10 @@ export function CustomerForm({
                 onProblem={(p) => setProblem("companyId", p)}
                 {...field("companyId", true)}
               />
-              <p id="companyId-hint" className="text-app-label text-ink-muted">
+              <p
+                id={id("companyId-hint")}
+                className="text-app-label text-ink-muted"
+              >
                 {ID_HINT.cedula_juridica}
               </p>
               {err("companyId")}
@@ -569,11 +583,14 @@ export function CustomerForm({
           </legend>
           <div className="grid gap-x-4 gap-y-5 sm:grid-cols-2">
             <div className="grid content-start gap-1.5">
-              <label htmlFor="contactName" className="text-app-label font-bold">
+              <label
+                htmlFor={id("contactName")}
+                className="text-app-label font-bold"
+              >
                 Nombre
               </label>
               <Input
-                id="contactName"
+                id={id("contactName")}
                 name="contactName"
                 autoComplete="off"
                 defaultValue={v.contactName}
@@ -584,13 +601,13 @@ export function CustomerForm({
             </div>
             <div className="grid content-start gap-1.5">
               <label
-                htmlFor="contactPhone"
+                htmlFor={id("contactPhone")}
                 className="text-app-label font-bold"
               >
                 Su teléfono
               </label>
               <MaskedInput
-                id="contactPhone"
+                id={id("contactPhone")}
                 name="contactPhone"
                 format={PHONE}
                 autoComplete="off"
@@ -606,18 +623,18 @@ export function CustomerForm({
         </fieldset>
 
         <div className="grid gap-1.5">
-          <label htmlFor="notes" className="text-app-label font-bold">
+          <label htmlFor={id("notes")} className="text-app-label font-bold">
             Notas <span className="font-normal text-ink-muted">(opcional)</span>
           </label>
           <Textarea
-            id="notes"
+            id={id("notes")}
             name="notes"
             defaultValue={v.notes}
             maxLength={LIMITS.notes}
             rows={3}
             {...field("notes", true)}
           />
-          <p id="notes-hint" className="text-app-label text-ink-muted">
+          <p id={id("notes-hint")} className="text-app-label text-ink-muted">
             Solo las ve el personal del taller, nunca el cliente. Hasta 500
             letras.
           </p>

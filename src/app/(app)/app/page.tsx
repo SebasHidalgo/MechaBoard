@@ -68,7 +68,7 @@ export default async function Page() {
 
       <section
         aria-label="Pizarra"
-        className="overflow-hidden rounded-panel border-2 border-border-strong bg-surface-raised"
+        className="flex flex-col overflow-hidden rounded-panel border-2 border-border-strong bg-surface-raised"
       >
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b-2 border-border-strong bg-surface-paper px-4 py-3 sm:px-5">
           <p className="font-display text-app-title font-extrabold">Pizarra</p>
@@ -76,10 +76,10 @@ export default async function Page() {
             {shop.name} · hoy
           </p>
         </div>
-        {/* Every column with its count: one list on phones, two across from 768 px and three from 1024 px, so a long state keeps room for its count (F2-F5). */}
+        {/* Every column, without a count until F3's work orders fill them (F2-J4): under the reason on phones, two across from 768 px, three from 1024 px. */}
         <ol
-          aria-label="Columnas de la pizarra, sin carros"
-          className="grid gap-0.5 border-b-2 border-border-subtle bg-border-subtle md:grid-cols-2 lg:grid-cols-3"
+          aria-label="Columnas de la pizarra"
+          className="order-last grid gap-0.5 border-t-2 border-border-subtle bg-border-subtle md:order-none md:grid-cols-2 md:border-t-0 md:border-b-2 lg:grid-cols-3"
         >
           {STATES.map((state) => (
             <li
@@ -87,9 +87,6 @@ export default async function Page() {
               className="flex min-h-tap-lg items-center justify-between gap-3 bg-surface-raised px-4 py-2.5 sm:px-5"
             >
               <OrderStateChip state={state} size="sm" />
-              <span className="font-display numeric text-app-title font-extrabold text-ink-muted">
-                0
-              </span>
             </li>
           ))}
         </ol>
@@ -101,13 +98,14 @@ export default async function Page() {
             <Car weight="bold" className="size-7 text-ink-muted" />
           </span>
           <p className="font-display text-app-title font-extrabold text-balance">
-            Todavía no hay carros en la pizarra
+            La pizarra se llena con las órdenes de trabajo
+          </p>
+          <p className="max-w-[48ch] text-ink-muted">
+            Las órdenes llegan pronto. Por ahora, un vehículo recibido no
+            aparece aquí: su recepción queda en la página del vehículo.
           </p>
           {receives && (
             <>
-              <p className="max-w-[44ch] text-ink-muted">
-                Para recibir uno, empiece por su placa.
-              </p>
               <Link
                 href="/app/recibir"
                 className={buttonVariants({

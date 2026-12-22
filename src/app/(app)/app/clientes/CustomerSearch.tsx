@@ -2,7 +2,7 @@
 
 import { CircleNotch, MagnifyingGlass } from "@phosphor-icons/react/dist/ssr";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/field";
 import { FieldError } from "@/components/ui/field-error";
@@ -62,6 +62,7 @@ export function CustomerSearch({
   const [problem, setProblem] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const box = useRef<HTMLInputElement>(null);
+  const id = useId();
   const go = (q: string, byId = false) => {
     setSent(q);
     start(() =>
@@ -83,7 +84,7 @@ export function CustomerSearch({
   const input = (
     <input
       ref={box}
-      id={param}
+      id={id}
       name={param}
       type="search"
       value={value}
@@ -101,9 +102,7 @@ export function CustomerSearch({
       enterKeyHint="search"
       spellCheck={false}
       aria-invalid={problem ? true : undefined}
-      aria-describedby={
-        problem ? `${param}-error ${param}-hint` : `${param}-hint`
-      }
+      aria-describedby={problem ? `${id}-error ${id}-hint` : `${id}-hint`}
       {...(face && { autoFocus: !query, autoCapitalize: "characters" })}
       className={
         face
@@ -125,7 +124,7 @@ export function CustomerSearch({
       }}
       className="grid gap-2"
     >
-      <label htmlFor={param} className="text-app-label font-bold">
+      <label htmlFor={id} className="text-app-label font-bold">
         {label}
       </label>
       {face ? (
@@ -169,10 +168,10 @@ export function CustomerSearch({
           </Button>
         </div>
       )}
-      {problem && <FieldError id={`${param}-error`}>{problem}</FieldError>}
+      {problem && <FieldError id={`${id}-error`}>{problem}</FieldError>}
       {/* Sent by «Buscar» or Enter, before the scripts too: an identification is matched. */}
       {asked !== undefined && <input type="hidden" name="buscar" value="1" />}
-      <p id={`${param}-hint`} className="text-app-label text-ink-muted">
+      <p id={`${id}-hint`} className="text-app-label text-ink-muted">
         {asked !== undefined && idWaits(value, asked ? query : null)
           ? ID_SEARCH_HINT
           : hint}

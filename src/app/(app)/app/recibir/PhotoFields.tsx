@@ -7,7 +7,13 @@ import {
   Trash,
 } from "@phosphor-icons/react/dist/ssr";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { legendClass } from "@/components/ui/field";
 import { FieldError } from "@/components/ui/field-error";
 import { Notice } from "@/components/ui/notice";
@@ -109,6 +115,8 @@ export function PhotoFields({
   const [caption, setCaption] = useState("");
   const [captionMissing, setCaptionMissing] = useState(false);
   const captionField = useRef<HTMLInputElement>(null);
+  const uid = useId();
+  const id = (name: string) => `${uid}-${name}`;
   const input = useRef<HTMLInputElement>(null);
   const target = useRef<Target | null>(null);
   const saved = photos.filter((p) => !removing.includes(p.id));
@@ -295,7 +303,7 @@ export function PhotoFields({
       <button
         type="button"
         aria-disabled={held}
-        aria-describedby={held && "fotos-nota"}
+        aria-describedby={held ? id("nota") : undefined}
         aria-label={`Tomar la foto: ${name}`}
         className={strong}
         onClick={() => !held && open(to)}
@@ -374,21 +382,21 @@ export function PhotoFields({
       />
       {/* Shown while it is marked, before the scripts too. */}
       <div className="hidden gap-1.5 group-has-checked/none:grid">
-        <label htmlFor={REASON} className="text-app-label font-bold">
+        <label htmlFor={id(REASON)} className="text-app-label font-bold">
           Por qué no se pudieron tomar
         </label>
         <Textarea
-          id={REASON}
+          id={id(REASON)}
           name={REASON}
           rows={3}
           defaultValue={reason}
           maxLength={PHOTOS_REASON_MAX}
           placeholder="Ej.: Llegó de noche y sin luz en el taller."
           aria-invalid={errors[REASON] ? true : undefined}
-          aria-describedby={errors[REASON] ? `${REASON}-error` : undefined}
+          aria-describedby={errors[REASON] ? id(`${REASON}-error`) : undefined}
         />
         {errors[REASON] && (
-          <FieldError id={`${REASON}-error`}>{errors[REASON]}</FieldError>
+          <FieldError id={id(`${REASON}-error`)}>{errors[REASON]}</FieldError>
         )}
       </div>
     </div>
@@ -482,7 +490,7 @@ export function PhotoFields({
             </span>
           </legend>
           {noneOn && (
-            <p id="fotos-nota" className="text-app-label text-ink-muted">
+            <p id={id("nota")} className="text-app-label text-ink-muted">
               {heldNote}
             </p>
           )}
@@ -625,7 +633,7 @@ export function PhotoFields({
             <div className="grid gap-2 sm:flex sm:items-start">
               <PhotoCaption
                 ref={captionField}
-                id="foto-leyenda"
+                id={id("leyenda")}
                 value={caption}
                 onValue={(v) => {
                   setCaption(v);
@@ -638,7 +646,7 @@ export function PhotoFields({
               <button
                 type="button"
                 aria-disabled={noneOn || undefined}
-                aria-describedby={noneOn ? "fotos-nota" : undefined}
+                aria-describedby={noneOn ? id("nota") : undefined}
                 className={cn(
                   quiet,
                   "min-h-tap-lg flex-none px-5 sm:mt-beside-field sm:w-auto",

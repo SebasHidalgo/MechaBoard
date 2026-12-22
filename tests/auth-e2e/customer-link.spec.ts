@@ -2,13 +2,21 @@ import { randomInt, randomUUID } from "node:crypto";
 import type { Browser, BrowserContext, Page, Route } from "@playwright/test";
 import pg from "pg";
 import { signIn } from "../support/auth";
+import {
+  codeField,
+  codeMails,
+  codeMinuteOver,
+  linkCode,
+  unlock,
+} from "../support/link-code";
 import { momentShown } from "../../src/lib/corrections";
 import { arranged, type Person } from "../support/damages";
 import { receiveAsOwner } from "../support/received";
+import { shots } from "../support/shots";
 import { expect, test } from "../support/test";
 import { toast } from "../support/toasts";
 
-// The customer's link (docs/f2.md, R10, F2-J): made and sent from the reception's page, opened signed out, revoked, replaced; what it shows and never shows.
+// The customer's link (docs/f2.md, R10, F2-J, F2-J4): made and sent from the reception's page, opened signed out after a code by email, revoked, replaced; what it shows and never shows.
 const NO_SCRIPTS = "**/_next/static/chunks/**/*.js";
 const STORAGE = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1`;
 const KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!;
@@ -18,7 +26,6 @@ const { team, written, draft } = arranged(db);
 const GUIDED = ["front", "back", "left", "right", "dashboard"];
 const SECRETS = {
   idNumber: "109870654",
-  email: "dora.privada@correo.cr",
   notes: "Nota interna: cliente difícil.",
   broughtPhone: "+50687654321",
 };
@@ -87,6 +94,8 @@ async function received(
   { landline = false, photos = true } = {},
 ) {
   const t = await team(label);
+  // Their own address in the stack's Mailpit, where the link's codes go (F2-J4).
+  const email = `dora.${label.toLowerCase().replace(/[^a-z]/g, "")}.${Date.now()}${randomInt(1000)}@example.com`;
   const d = await draft(t);
   const customer = (
     await db.query("SELECT customer_id FROM vehicles WHERE id = $1", [
@@ -96,7 +105,7 @@ async function received(
   await written(
     t.owner,
     `UPDATE customers SET email = $2, id_type = 'cedula_fisica', id_number = $3, notes = $4${landline ? `, phone = '+5062${randomInt(100_000, 999_999)}1'` : ""} WHERE id = $1 RETURNING id`,
-    [customer, SECRETS.email, SECRETS.idNumber, SECRETS.notes],
+    [customer, email, SECRETS.idNumber, SECRETS.notes],
   );
   await written(
     t.reception,
@@ -143,7 +152,7 @@ async function received(
   const phone = (
     await db.query("SELECT phone FROM customers WHERE id = $1", [customer])
   ).rows[0].phone as string;
-  return { t, id: d.id, customer, phone };
+  return { t, id: d.id, customer, phone, email };
 }
 // A date received before F2-J3, which only the database's owner can write now: its line at the reception's time, as the migration wrote it.
 async function datedBefore(id: string) {
@@ -264,19 +273,19 @@ async function resend(page: Page, id: string, { whatsapp = true } = {}) {
   return link;
 }
 
-test("reception makes the link and sends it by WhatsApp or copies it; the customer opens it signed out and sees the receipt, never anyone's contacts", async ({
+test("reception makes the link and sends it by WhatsApp or copies it; the customer opens it signed out, sees only the shop and why until their code, then the receipt, never anyone's contacts", async ({
   browser,
 }) => {
-  const { t, id, phone } = await received(browser, "Enlace");
+  const { t, id, phone, email } = await received(browser, "Enlace");
   const dated = await datedBefore(id);
   const page = await as(browser, t.reception);
   const link = await makeLink(page, id);
-  const plate = (
+  const { plate, number } = (
     await db.query(
-      "SELECT v.plate FROM receptions r JOIN vehicles v ON v.id = r.vehicle_id WHERE r.id = $1",
+      "SELECT v.plate, r.number FROM receptions r JOIN vehicles v ON v.id = r.vehicle_id WHERE r.id = $1",
       [id],
     )
-  ).rows[0].plate as string;
+  ).rows[0] as { plate: string; number: number };
   const wa = page.getByRole("link", { name: "Enviar por WhatsApp" });
   const href = new URL((await wa.getAttribute("href"))!);
   expect(href.origin + href.pathname).toMatch(/^https:\/\/wa\.me\/5068\d{7}$/);
@@ -291,18 +300,16 @@ test("reception makes the link and sends it by WhatsApp or copies it; the custom
   await expect(
     linkSection(page).getByRole("list", { name: "Enlaces creados" }),
   ).toContainText(
-    /Lo creó Lucía Enlace el .+Activo: vence el \d{2}\/\d{2}\/\d{4}\./,
+    /Lo creó Lucía Enlace el .+Activo: vence el \d{1,2} de \p{L}+ de \d{4}\./u,
   );
 
   const customer = await guest(browser);
+  const before = await codeMails(email);
   const answer = await customer.goto(path(link));
   expect(answer?.status()).toBe(200);
   expect(answer?.headers()["x-robots-tag"]).toBe("noindex, nofollow");
   expect(answer?.headers()["referrer-policy"]).toBe("same-origin");
   expect(answer?.headers()["cache-control"]).toBe("private, no-store");
-  await expect(
-    customer.getByRole("heading", { level: 1, name: "Recibimos su vehículo" }),
-  ).toBeVisible();
   await expect(customer.locator('meta[name="robots"]')).toHaveAttribute(
     "content",
     /noindex/,
@@ -311,6 +318,50 @@ test("reception makes the link and sends it by WhatsApp or copies it; the custom
     "content",
     "Recepción en Taller Ñ Enlace",
   );
+  // Before the code (F2-J4): the shop, why, and the address masked; nothing of the reception, in the HTML or the page's data.
+  await expect(
+    customer.getByRole("heading", { level: 1, name: "Confirme que es usted" }),
+  ).toBeVisible();
+  const gate = customer.locator("main");
+  await expect(gate).toContainText(
+    "Para proteger su información, antes de mostrarle esta recepción le enviamos un código a su correo.",
+  );
+  await expect(gate).toContainText("Se lo enviamos a d•••@example.com.");
+  await expect(customer.locator("body")).toContainText("Tel. 2222-3333");
+  const data = await customer.request.get(path(link), {
+    headers: { RSC: "1" },
+  });
+  const gated = (await customer.content()) + (await data.text());
+  for (const secret of [
+    email,
+    plate,
+    `R-${String(number).padStart(4, "0")}`,
+    "Ruido al frenar",
+    "Capó",
+    "Gata",
+    "Ana Ñ Acepta",
+    "Dora",
+    "Fecha estimada",
+    "Este enlace vence",
+  ])
+    expect(gated, secret).not.toContain(secret);
+  // Opening it sent nothing, as WhatsApp's preview opening it must not; «Enviarme el código» sends one.
+  expect(await codeMails(email)).toBe(before);
+  await shots(customer, "enlace-puerta");
+  await customer.getByRole("button", { name: "Enviarme el código" }).click();
+  await expect(codeField(customer)).toBeVisible();
+  await expect(customer.getByText("Vence en 10 minutos")).toBeVisible();
+  const code = await linkCode(email, before);
+  expect(await codeMails(email)).toBe(before + 1);
+  await shots(customer, "enlace-puerta-codigo");
+  // Back from the mail app, a live code opens the page at its field; pasted with its spaces, it is read.
+  await customer.goto(path(link));
+  await expect(codeField(customer)).toBeVisible();
+  await codeField(customer).fill(` ${code.slice(0, 3)} ${code.slice(3)} `);
+  await customer.getByRole("button", { name: "Confirmar" }).click();
+  await expect(
+    customer.getByRole("heading", { level: 1, name: "Recibimos su vehículo" }),
+  ).toBeVisible();
   const body = customer.locator("body");
   await expect(body).toContainText("Taller Ñ Enlace");
   await expect(body).toContainText("Tel. 2222-3333");
@@ -331,13 +382,19 @@ test("reception makes the link and sends it by WhatsApp or copies it; the custom
     "href",
     "tel:+50622223333",
   );
-  await expect(body).toContainText(/Este enlace vence el \d{2}\/\d{2}\/\d{4}/);
+  // Each fact once, its day as the app writes one (F2-J4): the shop's phone heads the page.
+  await expect(body).toContainText(
+    /Este enlace vence el \d{1,2} de \p{L}+ de \d{4}\./u,
+  );
+  await expect(
+    customer.getByRole("region", { name: "¿Alguna duda?" }),
+  ).not.toContainText("2222-3333");
   // What reaches the browser, the scripts' payload too: never shown, never sent.
   const sent = (await customer.content()) + (await body.innerText());
   for (const secret of [
     SECRETS.idNumber,
     "1-0987-0654",
-    SECRETS.email,
+    email,
     SECRETS.notes,
     "8765-4321",
     `${phone.slice(4, 8)}-${phone.slice(8)}`,
@@ -366,10 +423,10 @@ test("reception makes the link and sends it by WhatsApp or copies it; the custom
 test("without scripts the receipt shows whole: the drawing, the thumbnails, and each photo opens by its own address", async ({
   browser,
 }) => {
-  const { t, id } = await received(browser, "Guion");
+  const { t, id, email } = await received(browser, "Guion");
   const link = await makeLink(await as(browser, t.owner), id);
   const customer = await guest(browser, { scripts: false });
-  await customer.goto(path(link));
+  await unlock(customer, path(link), email);
   await expect(
     customer.getByRole("heading", { name: "Daños que ya tenía" }),
   ).toBeVisible();
@@ -396,7 +453,7 @@ test("without scripts the receipt shows whole: the drawing, the thumbnails, and 
 test("revoked, replaced or wrong: the same page, nothing learned; a voided reception's link says «Anulada»; an erasure ends it at once", async ({
   browser,
 }) => {
-  const { t, id, customer } = await received(browser, "Revocar", {
+  const { t, id, customer, email } = await received(browser, "Revocar", {
     photos: false,
   });
   const owner = await as(browser, t.owner);
@@ -433,13 +490,19 @@ test("revoked, replaced or wrong: the same page, nothing learned; a voided recep
   // A voided reception's link opens, said voided, its estimated date gone.
   await datedBefore(id);
   const third = await makeLink(owner, id);
-  await visitor.goto(path(third));
+  await unlock(visitor, path(third), email);
   const estimate = visitor.getByText("Fecha estimada", { exact: true });
   await expect(estimate).toBeVisible();
   const when = visitor.getByText(/^mañana, /i);
   await expect(when).toBeVisible();
   await voided(owner, id);
+  // Voiding ended the session (F2-J4): a new code opens it again, said voided.
   await visitor.goto(path(third));
+  await expect(
+    visitor.getByRole("heading", { level: 1, name: "Confirme que es usted" }),
+  ).toBeVisible();
+  await codeMinuteOver(db, path(third));
+  await unlock(visitor, path(third), email);
   await expect(visitor.getByText("Anulada", { exact: true })).toBeVisible();
   await expect(visitor.getByText("Esta recepción está anulada")).toBeVisible();
   await expect(estimate).toHaveCount(0);
@@ -485,7 +548,7 @@ test("a landline's customer gets «Copiar enlace» only; a mechanic never sees t
 test("a page that still offers WhatsApp after the phone became a landline: the server refuses the send and makes no link; drawn again, «Reenviar enlace» copies the new one and the old one stops", async ({
   browser,
 }) => {
-  const { t, id, customer } = await received(browser, "Reenvio", {
+  const { t, id, customer, email } = await received(browser, "Reenvio", {
     photos: false,
   });
   const page = await as(browser, t.reception);
@@ -533,10 +596,7 @@ test("a page that still offers WhatsApp after the phone became a landline: the s
   await expect.poll(() => tab.isClosed()).toBe(true);
   await expect(dialog).toHaveCount(0);
   const visitor = await guest(browser);
-  await visitor.goto(path(first));
-  await expect(
-    visitor.getByRole("heading", { name: "Recibimos su vehículo" }),
-  ).toBeVisible();
+  await unlock(visitor, path(first), email);
   const second = await resend(page, id, { whatsapp: false });
   await expect(
     page.getByRole("link", { name: "Enviar por WhatsApp" }),
@@ -545,10 +605,7 @@ test("a page that still offers WhatsApp after the phone became a landline: the s
   await expect(
     visitor.getByRole("heading", { name: "Este enlace no está disponible" }),
   ).toBeVisible();
-  await visitor.goto(path(second));
-  await expect(
-    visitor.getByRole("heading", { name: "Recibimos su vehículo" }),
-  ).toBeVisible();
+  await unlock(visitor, path(second), email);
   await expect(
     linkSection(page).getByRole("list", { name: "Enlaces creados" }),
   ).toContainText(
@@ -560,7 +617,9 @@ const landlineNumber = () => `2${randomInt(1_000_000, 9_999_999)}`;
 /** «Editar cliente» with a landline typed, as Guillermo did (F2-J2): the WhatsApp mark as it shows, then saved. */
 async function editToLandline(page: Page, customer: string, mark = false) {
   await page.goto(`/app/clientes/${customer}/editar`);
-  await page.locator("#phone").fill(landlineNumber());
+  await page
+    .getByRole("textbox", { name: "Teléfono", exact: true })
+    .fill(landlineNumber());
   const box = page.getByRole("checkbox", { name: "Este fijo tiene WhatsApp" });
   await expect(box).toBeVisible();
   const shown = await box.isChecked();
@@ -609,6 +668,12 @@ test("a mobile edited to a landline offers no WhatsApp anywhere, the mark starti
       d.vehicle,
     ])
   ).rows[0].customer_id as string;
+  // A link needs the customer's email, where its code goes (F2-J4).
+  await written(
+    t.reception,
+    "UPDATE customers SET email = $2 WHERE id = $1 RETURNING id",
+    [customer, `movil.${Date.now()}${randomInt(1000)}@example.com`],
+  );
   const page = await as(browser, t.reception);
   const shown = await editToLandline(page, customer);
   // Received after the edit, as Guillermo did: the reception keeps no phone of its own.
@@ -647,10 +712,10 @@ test("past 30 wrong links an hour from one connection, every link answers «Dema
   await expect(
     visitor.getByRole("heading", { level: 1, name: "Demasiados intentos" }),
   ).toBeVisible();
-  // Another connection opens it.
+  // Another connection opens it: its code is asked first.
   const other = await guest(browser);
   await other.goto(path(link));
   await expect(
-    other.getByRole("heading", { level: 1, name: "Recibimos su vehículo" }),
+    other.getByRole("heading", { level: 1, name: "Confirme que es usted" }),
   ).toBeVisible();
 });

@@ -1,5 +1,74 @@
-import { HourglassHigh, LinkBreak } from "@phosphor-icons/react/dist/ssr";
+import {
+  HourglassHigh,
+  LinkBreak,
+  ShieldCheck,
+} from "@phosphor-icons/react/dist/ssr";
 import { brand } from "@/lib/brand";
+import { phoneShown } from "@/lib/customer-display";
+import { cn } from "@/lib/utils";
+
+/** The shop, atop every page of the link, before the code too (F2-J4). */
+export function ShopHeader({
+  name,
+  phone,
+  narrow = false,
+  children,
+}: {
+  name: string;
+  phone: string;
+  // As wide as the page under it: the code's card is narrower than the receipt.
+  narrow?: boolean;
+  children?: React.ReactNode;
+}) {
+  return (
+    <header className="surface-inverse">
+      <div
+        className={cn(
+          "mx-auto flex flex-wrap items-end justify-between gap-x-4 gap-y-3 px-5 pt-6 pb-7 sm:px-8 sm:pt-9",
+          narrow ? "max-w-xl" : "max-w-2xl",
+        )}
+      >
+        <div className="grid min-w-0 gap-1">
+          <p className="font-display text-app-figure leading-none font-black wrap-break-word">
+            {name}
+          </p>
+          <p className="numeric text-ink-inverse-muted">
+            Tel. {phoneShown(phone)}
+          </p>
+        </div>
+        {children}
+      </div>
+    </header>
+  );
+}
+
+/** Who keeps the customer's data, and with what. */
+export function ShopFooter({
+  shopName,
+  children,
+}: {
+  shopName: string;
+  children?: React.ReactNode;
+}) {
+  return (
+    <footer className="grid gap-3 px-1 text-app-label text-ink-muted">
+      <p className="flex items-start gap-2">
+        <ShieldCheck
+          aria-hidden="true"
+          weight="bold"
+          className="mt-0.5 size-5 shrink-0"
+        />
+        <span>
+          Sus datos los guarda {shopName} para atender su vehículo, con{" "}
+          {brand.name}. Para verlos, corregirlos o borrarlos, escríbale al
+          taller.
+        </span>
+      </p>
+      {children}
+      <p className="text-app-meta">Enviado con {brand.name}.</p>
+    </footer>
+  );
+}
 
 /** One part of the customer's receipt, under its title. */
 export function Block({

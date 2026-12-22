@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useSyncExternalStore } from "react";
+import { useId, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import type { HistorySize } from "@/shared/history";
 import { Select } from "@/components/ui/select";
@@ -20,6 +20,7 @@ export function PageSize({
   action: string;
 }) {
   const router = useRouter();
+  const id = useId();
   const scripted = useSyncExternalStore(
     unchanging,
     () => true,
@@ -31,17 +32,17 @@ export function PageSize({
   return (
     <form method="get" action={action} className="flex items-center gap-3">
       <label
-        id="mostrar-label"
-        htmlFor="mostrar"
+        id={`${id}-label`}
+        htmlFor={id}
         className="text-app-label font-semibold"
       >
         Registros por página
       </label>
       <div className="w-28">
         <Select
-          id="mostrar"
+          id={id}
           name="mostrar"
-          labelId="mostrar-label"
+          labelId={`${id}-label`}
           options={sizes.map((n) => ({
             value: String(n),
             label: n === "todos" ? "Todos" : String(n),

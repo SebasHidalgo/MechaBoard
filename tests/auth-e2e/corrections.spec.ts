@@ -1,7 +1,7 @@
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import pg from "pg";
 import { crDay, estimateShown } from "../../src/lib/acceptance";
-import { dayShown, yearOn } from "../../src/lib/calendar";
+import { dayLong, yearOn } from "../../src/lib/calendar";
 import { signIn } from "../support/auth";
 import { withoutLive } from "../support/live";
 import { arranged } from "../support/damages";
@@ -424,7 +424,7 @@ test("an erased customer's reception keeps what was reported and who accepted fo
   await expect(owner.getByText("Respaldo de esta recepción")).toBeVisible();
   await expect(
     owner.getByText(
-      `Los datos del cliente se borraron. Lo que reportó, las notas, quién aceptó y las fotos se guardan como respaldo hasta el ${dayShown(crDay(until))}, y solo los ven el Dueño y Administración.`,
+      `Los datos del cliente se borraron. Lo que reportó, las notas, quién aceptó y las fotos se guardan como respaldo hasta el ${dayLong(crDay(until))}, y solo los ven el Dueño y Administración.`,
     ),
   ).toBeVisible();
   await expect(owner.getByText("Chilla al frenar.")).toBeVisible();

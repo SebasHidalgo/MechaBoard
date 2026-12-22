@@ -389,7 +389,18 @@ const shopB = {
   idCheck: randomUUID(),
   reception: randomUUID(),
   photo: randomUUID(),
+  // B's link, for its code and its session (F2-J4).
+  link: "",
 };
+// A link's code and session rows: only their hashes, written by the guest's functions in the app.
+const codeRow = (shop: string, link: string) => ({
+  sql: "INSERT INTO link_codes (shop_id, link_id, code_hash, email_hash, expires_at) VALUES ($1, $2, $3, $3, now() + interval '10 minutes')",
+  params: [shop, link, "a".repeat(64)],
+});
+const sessionRow = (shop: string, link: string) => ({
+  sql: "INSERT INTO link_sessions (shop_id, link_id, token_hash, email_hash, expires_at) VALUES ($1, $2, $3, $3, now() + interval '30 minutes')",
+  params: [shop, link, randomUUID().replace(/-/g, "").padEnd(64, "0")],
+});
 beforeAll(async () => {
   shopB.since = (await owner.query("SELECT now()::text AS t")).rows[0].t;
   await owner.query(
@@ -459,6 +470,11 @@ beforeAll(async () => {
         "ALTER TABLE reception_links ENABLE TRIGGER reception_links_guard",
       );
       await c.query("COMMIT");
+      shopB.link = (
+        await c.query("SELECT id FROM reception_links WHERE shop_id = $1", [B])
+      ).rows[0].id;
+      for (const row of [codeRow(B, shopB.link), sessionRow(B, shopB.link)])
+        await c.query(row.sql, row.params);
     } catch (e) {
       await c.query("ROLLBACK");
       throw e;
@@ -518,6 +534,8 @@ type ShopTable = {
     | "receptionEvidence"
     | "receptionPhoto"
     | "receptionLink"
+    | "linkCode"
+    | "linkSession"
     | "shopCounter";
   // A row for shop B that app_user must not be able to write.
   insertForB: () => { sql: string; params: unknown[] };
@@ -638,6 +656,14 @@ const SHOP_TABLES: Record<string, ShopTable> = {
     writable: "revoked_at",
     model: "receptionLink",
     insertForB: () => linkRow(B, shopB.reception),
+  },
+  link_codes: {
+    model: "linkCode",
+    insertForB: () => codeRow(B, shopB.link),
+  },
+  link_sessions: {
+    model: "linkSession",
+    insertForB: () => sessionRow(B, shopB.link),
   },
   shop_counters: {
     model: "shopCounter",
@@ -819,6 +845,8 @@ const CROSS_SHOP: Record<string, () => { sql: string; params: unknown[] }> = {
     photoRow(A, randomUUID(), shopB.reception),
   "reception_links.reception_id → receptions": () =>
     linkRow(A, shopB.reception),
+  "link_codes.link_id → reception_links": () => codeRow(A, shopB.link),
+  "link_sessions.link_id → reception_links": () => sessionRow(A, shopB.link),
 };
 
 describe("every pointer between shops' tables", () => {

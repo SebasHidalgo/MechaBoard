@@ -8,8 +8,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { HowItWorks } from "@/components/ui/how-it-works";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
-import { crDay, receptionNumber } from "@/lib/acceptance";
-import { addDays, addMonths } from "@/lib/calendar";
+import { crDay, lastEstimateDay, receptionNumber } from "@/lib/acceptance";
 import { plateShown } from "@/lib/customer-display";
 import { receptionHref } from "@/lib/reception";
 import { crTime } from "@/lib/time-of-day";
@@ -97,7 +96,7 @@ export default async function Page({
   const pickers = {
     today,
     // Within a year of the receipt, as the server and the database hold it.
-    max: addDays(addMonths(crDay(r.receivedAt), 12), -1),
+    max: lastEstimateDay(r.receivedAt),
     date: r.promisedAt ? crDay(r.promisedAt) : "",
     time: r.promisedAt ? crTime(r.promisedAt) : "",
   };

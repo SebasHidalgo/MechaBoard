@@ -47,6 +47,7 @@ const LOCAL_ONLY = [
   "PILOT_FAKE",
   "PILOT_FAKE_LOG",
   "NEXT_DIST_DIR",
+  "MAILPIT_URL",
 ];
 const CODE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
 const SKIP = new Set(["src/generated", "src/lib/env.mjs"]);

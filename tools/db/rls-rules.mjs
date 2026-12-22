@@ -112,7 +112,7 @@ export const CONTACT_COLUMNS = {
     "notes",
     "search_phone",
   ],
-  receptions: ["brought_by_phone"],
+  receptions: ["brought_by_phone", "accepted_email"],
 };
 
 // The functions app_onboarding owns, and runs as when app_self calls them; it owns nothing else.
@@ -193,11 +193,19 @@ export const DEFINER_FUNCTIONS = {
   app_guest: [
     "app.allow_signup(link_hash text, address text)",
     "app.code_requests_since(ip text, address text, since timestamp with time zone)",
-    // A customer's link (F2-J): only the receipt's fields, a try counted and limited.
+    // A customer's link (F2-J): only the receipt's fields, a try counted and limited; after a code, within a session (F2-J4).
+    "app.link_code_check(link_hash text, ip text, code_hash text, session_hash text)",
+    "app.link_code_failed(link_hash text, code uuid)",
+    "app.link_code_new(link_hash text, ip text, code_hash text)",
+    "app.link_gate(link_hash text, ip text, session_hash text)",
+    "app.link_session_end(link_hash text, session_hash text)",
     "app.link_tries_since(ip text, since timestamp with time zone)",
     "app.reception_accept(link_hash text, ip text, name text, seen text)",
+    "app.reception_accept(link_hash text, ip text, session_hash text, name text, seen text)",
     "app.reception_receipt(link_hash text, ip text, file_key text)",
+    "app.reception_receipt(link_hash text, ip text, file_key text, session_hash text)",
     "app.reception_receipt_photo(link_hash text, ip text, photo uuid, file_key text)",
+    "app.reception_receipt_photo(link_hash text, ip text, photo uuid, file_key text, session_hash text)",
     "app.shop_invitation_offer(link_hash text)",
     "app.sign_in_allowed(address text)",
     "app.team_link_allows(link_hash text, address text)",

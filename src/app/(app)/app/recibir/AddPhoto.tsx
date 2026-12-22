@@ -2,7 +2,7 @@
 
 import { ArrowClockwise, Plus } from "@phosphor-icons/react/dist/ssr";
 import { useRouter } from "next/navigation";
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useId, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "@/components/ui/toast";
 import { EXTRA_PHOTOS_MAX, PHOTO_MESSAGES } from "@/lib/photos";
 import { useHydrated } from "@/lib/use-hydrated";
@@ -36,6 +36,7 @@ export function AddPhoto({
   const [caption, setCaption] = useState("");
   const [captionMissing, setCaptionMissing] = useState(false);
   const captionField = useRef<HTMLInputElement>(null);
+  const captionId = useId();
   const all = useSyncExternalStore(subscribe, snapshot, serverSnapshot);
   const mine = all.filter(
     (i) => i.receptionId === receptionId && i.slot === "extra" && !i.done,
@@ -103,7 +104,7 @@ export function AddPhoto({
         <div className="grid gap-2 sm:flex sm:items-start">
           <PhotoCaption
             ref={captionField}
-            id="foto-agregada"
+            id={captionId}
             value={caption}
             onValue={(v) => {
               setCaption(v);

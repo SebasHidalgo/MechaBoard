@@ -7,7 +7,7 @@ import { LOCK_TIMEOUT, STATEMENT_TIMEOUT } from "./limits";
 
 // Someone signed out, as app_guest: no person, only what a shop invitation's link offers.
 
-type Tx = Pick<PrismaClient, "$queryRaw">;
+type Tx = Pick<PrismaClient, "$queryRaw" | "$executeRaw">;
 
 /** @internal */
 export async function withGuest<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
@@ -142,56 +142,130 @@ export const linkTriesSince = async (ipHash: string, since: Date) =>
     )
   )[0].n;
 
-// A live link's receipt, or none; counted and limited by the database, which keeps the key's hash for Storage (app.reception_receipt).
-export const receiptForGuest = async (
+// Past the IP's tries the database refuses every link (MB046): "limit", whichever the call.
+const limited = <T>(p: Promise<T>): Promise<T | "limit"> =>
+  p.catch((e: unknown) => {
+    if (e instanceof LinkLimitError) return "limit" as const;
+    throw e;
+  });
+
+// The page before a link's code (F2-J4, app.link_gate): the shop, the address masked, the code's and the session's state; nothing of the reception.
+type GateRow = {
+  shop_name: string;
+  shop_phone: string;
+  shop_whatsapp: boolean;
+  // Null when the customer has no address: no code can go.
+  email_masked: string | null;
+  // The latest code's end, while it still works.
+  code_until: Date | null;
+  // When another code may go: none yet, or a moment already past, sends now.
+  next_code_at: Date | null;
+  session: boolean;
+};
+export const gateForGuest = (
+  linkHash: string,
+  ipHash: string,
+  sessionHash: string,
+) =>
+  limited(
+    withGuest(
+      (tx) => tx.$queryRaw<GateRow[]>`
+        SELECT * FROM app.link_gate(${linkHash}, ${ipHash}, ${sessionHash})`,
+    ).then((rows) => rows[0] ?? null),
+  );
+
+// «Enviarme el código» (app.link_code_new): the code's row and where it goes, or why none went.
+type NewCodeRow =
+  | { answer: "enviado"; code: string; email: string; shop_name: string }
+  | {
+      answer: "espera" | "sin-correo";
+      code: null;
+      email: null;
+      shop_name: string;
+    };
+export const newCodeForGuest = (
+  linkHash: string,
+  ipHash: string,
+  codeHash: string,
+) =>
+  limited(
+    withGuest(
+      (tx) => tx.$queryRaw<NewCodeRow[]>`
+        SELECT * FROM app.link_code_new(${linkHash}, ${ipHash}, ${codeHash})`,
+    ).then((rows) => rows[0] ?? null),
+  );
+
+// The provider refused it (app.link_code_failed): it never works, and still counts; a void function, run and never read.
+export const codeFailedForGuest = (linkHash: string, code: string) =>
+  withGuest(
+    (tx) => tx.$executeRaw`
+      SELECT app.link_code_failed(${linkHash}, ${code}::uuid)`,
+  );
+
+// «Confirmar» (app.link_code_check): "ok" starts the session whose hash is given.
+type CodeAnswer = "ok" | "mal" | "agotado" | "vencido";
+export const checkCodeForGuest = (
+  linkHash: string,
+  ipHash: string,
+  codeHash: string,
+  sessionHash: string,
+) =>
+  limited(
+    withGuest(
+      (tx) => tx.$queryRaw<{ answer: CodeAnswer | null }[]>`
+        SELECT app.link_code_check(${linkHash}, ${ipHash}, ${codeHash}, ${sessionHash}) AS answer`,
+    ).then((rows) => rows[0]?.answer ?? null),
+  );
+
+// «Salir» (app.link_session_end).
+export const endSessionForGuest = (linkHash: string, sessionHash: string) =>
+  withGuest(
+    (tx) => tx.$executeRaw`
+      SELECT app.link_session_end(${linkHash}, ${sessionHash})`,
+  );
+
+// A live link's receipt within the browser's session, or none; counted and limited by the database, which keeps the key's hash for Storage (app.reception_receipt).
+export const receiptForGuest = (
   linkHash: string,
   ipHash: string,
   keyHash: string,
-): Promise<ReceiptRow | "limit" | null> =>
-  withGuest(
-    (tx) => tx.$queryRaw<ReceiptRow[]>`
-      SELECT * FROM app.reception_receipt(${linkHash}, ${ipHash}, ${keyHash})`,
-  ).then(
-    (rows) => rows[0] ?? null,
-    (e: unknown) => {
-      if (e instanceof LinkLimitError) return "limit";
-      throw e;
-    },
+  sessionHash: string,
+) =>
+  limited(
+    withGuest(
+      (tx) => tx.$queryRaw<ReceiptRow[]>`
+        SELECT * FROM app.reception_receipt(${linkHash}, ${ipHash}, ${keyHash}, ${sessionHash})`,
+    ).then((rows) => rows[0] ?? null),
   );
 
-// The customer's «Acepto» through a live link (app.reception_accept): its answer, or none for a link that is not live.
-export type AcceptAnswer = "aceptada" | "ya" | "anulada" | "nombre" | "cambio";
-export const acceptForGuest = async (
+// The customer's «Acepto» within their session (app.reception_accept): its answer, "sesion" once the session ended, none for a link that is not live.
+export type AcceptAnswer =
+  "aceptada" | "ya" | "anulada" | "nombre" | "cambio" | "sesion";
+export const acceptForGuest = (
   linkHash: string,
   ipHash: string,
+  sessionHash: string,
   name: string,
   seen: string,
-): Promise<AcceptAnswer | "limit" | null> =>
-  withGuest(
-    (tx) => tx.$queryRaw<{ answer: AcceptAnswer | null }[]>`
-      SELECT app.reception_accept(${linkHash}, ${ipHash}, ${name}, ${seen}) AS answer`,
-  ).then(
-    (rows) => rows[0]?.answer ?? null,
-    (e: unknown) => {
-      if (e instanceof LinkLimitError) return "limit";
-      throw e;
-    },
+) =>
+  limited(
+    withGuest(
+      (tx) => tx.$queryRaw<{ answer: AcceptAnswer | null }[]>`
+        SELECT app.reception_accept(${linkHash}, ${ipHash}, ${sessionHash}, ${name}, ${seen}) AS answer`,
+    ).then((rows) => rows[0]?.answer ?? null),
   );
 
-// A full photo's file through a live link, or none (app.reception_receipt_photo).
-export const receiptPhotoForGuest = async (
+// A full photo's file within the browser's session, or none (app.reception_receipt_photo).
+export const receiptPhotoForGuest = (
   linkHash: string,
   ipHash: string,
   photoId: string,
   keyHash: string,
-): Promise<string | "limit" | null> =>
-  withGuest(
-    (tx) => tx.$queryRaw<{ file: string | null }[]>`
-      SELECT app.reception_receipt_photo(${linkHash}, ${ipHash}, ${photoId}::uuid, ${keyHash}) AS file`,
-  ).then(
-    (rows) => rows[0]?.file ?? null,
-    (e: unknown) => {
-      if (e instanceof LinkLimitError) return "limit";
-      throw e;
-    },
+  sessionHash: string,
+) =>
+  limited(
+    withGuest(
+      (tx) => tx.$queryRaw<{ file: string | null }[]>`
+        SELECT app.reception_receipt_photo(${linkHash}, ${ipHash}, ${photoId}::uuid, ${keyHash}, ${sessionHash}) AS file`,
+    ).then((rows) => rows[0]?.file ?? null),
   );

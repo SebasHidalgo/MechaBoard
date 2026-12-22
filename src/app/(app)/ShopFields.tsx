@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -49,6 +49,8 @@ export function ShopFields({
   mark?: { defaultChecked: boolean; onChange: (on: boolean) => void };
 }) {
   const live = useHydrated();
+  const uid = useId();
+  const id = (name: string) => `${uid}-${name}`;
   const [phone, setPhone] = useState(defaults.phone);
   const landline = !!mark && readsLandline(phone);
   const [province, setProvince] = useState(defaults.province);
@@ -75,9 +77,9 @@ export function ShopFields({
     <>
       {!live && <DefaultSubmit />}
       <div className="grid gap-1.5">
-        <Label htmlFor="name">Nombre del taller</Label>
+        <Label htmlFor={id("name")}>Nombre del taller</Label>
         <Input
-          id="name"
+          id={id("name")}
           name="name"
           autoComplete="organization"
           defaultValue={defaults.name}
@@ -89,9 +91,9 @@ export function ShopFields({
           maxLength={120}
           required
           aria-invalid={nameError ? true : undefined}
-          aria-describedby={nameError ? "name-error" : undefined}
+          aria-describedby={nameError ? id("name-error") : undefined}
         />
-        <ShopFieldError id="name-error" text={nameError ?? undefined} />
+        <ShopFieldError id={id("name-error")} text={nameError ?? undefined} />
       </div>
 
       <fieldset className="@container grid gap-1.5">
@@ -99,15 +101,15 @@ export function ShopFields({
         {/* Side by side only where «Primero elija la provincia» fits whole. */}
         <div className="grid gap-5 @xl:grid-cols-2 @xl:gap-3">
           <div className="grid gap-1.5">
-            <Label id="province-label" htmlFor="province">
+            <Label id={id("province-label")} htmlFor={id("province")}>
               Provincia
             </Label>
             <div className="flex flex-wrap items-start gap-2">
               <div className="min-w-40 flex-1">
                 <Select
-                  id="province"
+                  id={id("province")}
                   name="province"
-                  labelId="province-label"
+                  labelId={id("province-label")}
                   placeholder="Elija la provincia"
                   options={PROVINCES.map((p) => ({
                     value: p.code,
@@ -118,7 +120,7 @@ export function ShopFields({
                   onValue={(v, adopted) => (adopted ? adopt(v) : choose(v))}
                   required
                   invalid={!!error("canton")}
-                  describedBy={error("canton") ? "canton-error" : undefined}
+                  describedBy={error("canton") ? id("canton-error") : undefined}
                 />
               </div>
               {!live && (
@@ -136,15 +138,15 @@ export function ShopFields({
             </div>
           </div>
           <div className="grid gap-1.5">
-            <Label id="canton-label" htmlFor="canton">
+            <Label id={id("canton-label")} htmlFor={id("canton")}>
               Cantón
             </Label>
             <Select
               // A new province starts the canton over.
               key={picks}
-              id="canton"
+              id={id("canton")}
               name="canton"
-              labelId="canton-label"
+              labelId={id("canton-label")}
               placeholder={
                 province
                   ? "Elija el cantón"
@@ -164,20 +166,20 @@ export function ShopFields({
               search
               required
               invalid={!!error("canton")}
-              describedBy={error("canton") ? "canton-error" : undefined}
+              describedBy={error("canton") ? id("canton-error") : undefined}
             />
           </div>
         </div>
-        <ShopFieldError id="canton-error" text={error("canton")} />
+        <ShopFieldError id={id("canton-error")} text={error("canton")} />
       </fieldset>
 
       <div className="grid gap-1.5">
         <div className="flex items-end gap-x-3">
-          <Label htmlFor="phone">Teléfono del taller</Label>
+          <Label htmlFor={id("phone")}>Teléfono del taller</Label>
           <LandlineTag landline={landline} />
         </div>
         <MaskedInput
-          id="phone"
+          id={id("phone")}
           name="phone"
           format={PHONE}
           placeholder="Ej.: 2222-3333"
@@ -193,13 +195,15 @@ export function ShopFields({
           required
           aria-invalid={phoneError ? true : undefined}
           aria-describedby={
-            phoneError ? "phone-error phone-hint" : "phone-hint"
+            phoneError
+              ? `${id("phone-error")} ${id("phone-hint")}`
+              : id("phone-hint")
           }
         />
-        <p id="phone-hint" className="text-app-label text-ink-muted">
+        <p id={id("phone-hint")} className="text-app-label text-ink-muted">
           8 dígitos, fijo o celular.
         </p>
-        <ShopFieldError id="phone-error" text={phoneError ?? undefined} />
+        <ShopFieldError id={id("phone-error")} text={phoneError ?? undefined} />
         {mark && (
           <LandlineWhatsapp
             landline={landline}

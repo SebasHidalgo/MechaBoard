@@ -102,6 +102,12 @@ export function dayLabel(day: string) {
   return `${weekdayOf(day).long} ${d} de ${MONTHS[m - 1]} de ${y}`;
 }
 
+/** «17 de diciembre de 2026»: a day as the app writes it, as momentShown's; dayShown is how one is typed. */
+export function dayLong(day: string) {
+  const [y, m, d] = parts(day);
+  return `${d} de ${MONTHS[m - 1]} de ${y}`;
+}
+
 /** «jueves 17 de diciembre». */
 export function dayWords(day: string) {
   const [, m, d] = parts(day);

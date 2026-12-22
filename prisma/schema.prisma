@@ -175,6 +175,8 @@ model Shop {
   receptionPhotos      ReceptionPhoto[]
   receptionLinks       ReceptionLink[]
   receptionEstimates   ReceptionEstimate[]
+  linkCodes            LinkCode[]
+  linkSessions         LinkSession[]
 
   @@index([canton])
   @@map("shops")
@@ -410,38 +412,38 @@ enum VehicleColor {
 
 // A shop's customer. app_user never reads its contact columns: app.customer_contacts() does, by role.
 model Customer {
-  id           String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  shopId       String          @map("shop_id") @db.Uuid
-  kind         CustomerKind    @default(person)
+  id               String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  shopId           String          @map("shop_id") @db.Uuid
+  kind             CustomerKind    @default(person)
   // Null only once erased (customers_erased).
-  name         String?
+  name             String?
   // E.164, as the database normalizes it.
-  phone        String?
+  phone            String?
   // The database's, from the phone (SUTEL's plan): Prisma never sends it.
-  phoneLine    PhoneLine?      @map("phone_line")
+  phoneLine        PhoneLine?      @map("phone_line")
   // WhatsApp offered, the database's: always but for a landline, which follows its mark (customers_whatsapp_line).
-  hasWhatsapp  Boolean         @default(dbgenerated("false")) @map("has_whatsapp")
+  hasWhatsapp      Boolean         @default(dbgenerated("false")) @map("has_whatsapp")
   // «Este fijo tiene WhatsApp», the person's mark: a landline's only (customers_landline_whatsapp, F2-J2).
-  landlineWhatsapp Boolean     @default(false) @map("landline_whatsapp")
-  email        String?
-  idType       IdType?         @map("id_type")
-  idNumber     String?         @map("id_number")
-  contactName  String?         @map("contact_name")
-  contactPhone String?         @map("contact_phone")
-  notes        String?
+  landlineWhatsapp Boolean         @default(false) @map("landline_whatsapp")
+  email            String?
+  idType           IdType?         @map("id_type")
+  idNumber         String?         @map("id_number")
+  contactName      String?         @map("contact_name")
+  contactPhone     String?         @map("contact_phone")
+  notes            String?
   // Both the database's: Prisma sends neither.
-  createdAt    DateTime        @default(dbgenerated("now()")) @map("created_at") @db.Timestamptz(6)
-  updatedAt    DateTime        @default(dbgenerated("now()")) @map("updated_at") @db.Timestamptz(6)
-  erasedAt     DateTime?       @map("erased_at") @db.Timestamptz(6)
+  createdAt        DateTime        @default(dbgenerated("now()")) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime        @default(dbgenerated("now()")) @map("updated_at") @db.Timestamptz(6)
+  erasedAt         DateTime?       @map("erased_at") @db.Timestamptz(6)
   // The search's copies (R11), the database's: the name without accents, the phone's digits (a contact).
-  searchName   String?         @map("search_name")
-  searchPhone  String?         @map("search_phone")
-  shop         Shop            @relation(fields: [shopId], references: [id], onDelete: Cascade)
-  vehicles     Vehicle[]
-  owned        VehicleOwner[]
-  events       CustomerEvent[] @relation("EventCustomer")
-  namedIn      CustomerEvent[] @relation("EventOtherCustomer")
-  receptions   Reception[]
+  searchName       String?         @map("search_name")
+  searchPhone      String?         @map("search_phone")
+  shop             Shop            @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  vehicles         Vehicle[]
+  owned            VehicleOwner[]
+  events           CustomerEvent[] @relation("EventCustomer")
+  namedIn          CustomerEvent[] @relation("EventOtherCustomer")
+  receptions       Reception[]
 
   @@unique([shopId, id])
   @@unique([shopId, phone])
@@ -693,6 +695,8 @@ model Reception {
   // The member who accepted at the counter on the customer's behalf; no foreign key, as created_by.
   acceptedStaffId    String?               @map("accepted_staff_id") @db.Uuid
   acceptedAt         DateTime?             @map("accepted_at") @db.Timestamptz(6)
+  // The address the code went to, for an acceptance through the link (F2-J4): read only through app.reception_contacts, as a contact.
+  acceptedEmail      String?               @map("accepted_email")
   termsVersion       String?               @map("terms_version")
   termsText          String?               @map("terms_text")
   // Voiding (F2-H2, R12): when, by which member and why; set by the database, the reason by the member.
@@ -783,6 +787,7 @@ model ReceptionEvidence {
   belongingsNote   String?   @map("belongings_note")
   damages          Json?
   acceptedBy       String?   @map("accepted_by")
+  acceptedEmail    String?   @map("accepted_email")
   photosNoneReason String?   @map("photos_none_reason")
   // Its corrections with their words, as reception_corrections held them before the erasure (F2-I2).
   corrections      Json      @default("[]")
@@ -822,6 +827,8 @@ model ReceptionLink {
   shop         Shop          @relation(fields: [shopId], references: [id], onDelete: Cascade)
   reception    Reception     @relation(fields: [shopId, receptionId], references: [shopId, id], onDelete: Cascade, onUpdate: NoAction)
   linkFileKeys LinkFileKey[]
+  codes        LinkCode[]
+  sessions     LinkSession[]
 
   @@id([shopId, id])
   @@unique([shopId, receptionId], map: "reception_links_live_key", where: raw("revoked_at IS NULL"))
@@ -839,6 +846,47 @@ model LinkFileKey {
   @@index([linkHash])
   @@index([expiresAt])
   @@map("link_file_keys")
+}
+
+// A code sent for a customer's link (F2-J4): only its hash and the address's, 10 minutes, once, the latest alone; written only by the guest's functions.
+model LinkCode {
+  shopId    String        @map("shop_id") @db.Uuid
+  id        String        @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  linkId    String        @map("link_id") @db.Uuid
+  codeHash  String        @map("code_hash")
+  emailHash String        @map("email_hash")
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  expiresAt DateTime      @map("expires_at") @db.Timestamptz(6)
+  tries     Int           @default(0) @db.SmallInt
+  usedAt    DateTime?     @map("used_at") @db.Timestamptz(6)
+  // The mail provider refused it: never live, still counted in the link's limits.
+  failed    Boolean       @default(false)
+  shop      Shop          @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  link      ReceptionLink @relation(fields: [shopId, linkId], references: [shopId, id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([shopId, id])
+  @@index([shopId, linkId, createdAt])
+  @@index([createdAt])
+  @@map("link_codes")
+}
+
+// One browser's session on a customer's link after its code (F2-J4): its cookie's hash, 30 minutes fixed.
+model LinkSession {
+  shopId    String        @map("shop_id") @db.Uuid
+  id        String        @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  linkId    String        @map("link_id") @db.Uuid
+  tokenHash String        @unique @map("token_hash")
+  emailHash String        @map("email_hash")
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  expiresAt DateTime      @map("expires_at") @db.Timestamptz(6)
+  endedAt   DateTime?     @map("ended_at") @db.Timestamptz(6)
+  shop      Shop          @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  link      ReceptionLink @relation(fields: [shopId, linkId], references: [shopId, id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([shopId, id])
+  @@index([shopId, linkId])
+  @@index([expiresAt])
+  @@map("link_sessions")
 }
 
 // A customer's link tried and not found: an IP's hash only, kept an hour (the daily job deletes older ones).

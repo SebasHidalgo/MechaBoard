@@ -145,7 +145,10 @@ for (const pace of ["fast", "slow"] as const) {
     const c = await customer(o, `Beto Ñ Cliente ${pace}`);
     await signIn(page, o.email);
     await page.goto(`/app/clientes/${c}/editar`);
-    const name = page.locator("#name");
+    const name = page.getByRole("textbox", {
+      name: "Nombre completo",
+      exact: true,
+    });
     await name.fill(`Beto Ñ Guardado ${pace}`);
     await expect(name).toHaveValue(`Beto Ñ Guardado ${pace}`);
     const save = page.getByRole("button", {

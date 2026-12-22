@@ -1,11 +1,10 @@
 import { randomBytes, randomInt, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import {
-  deleteOldLinkTries,
-  RECEIPT_TRIES_PER_IP,
-} from "@/server/modules/receptions/links";
+import { deleteOldLinkTries } from "@/server/modules/receptions/links";
+import { RECEIPT_TRIES_PER_IP } from "@/server/modules/receptions/link-token";
 import type { Role } from "@/shared/permissions";
 import { as, hash, owner } from "./support/contexts";
+import { sessionOn } from "./support/link-session";
 import { teamShop } from "./support/team";
 
 // The customer's link (docs/f2.md, R10, F2-J): made and revoked by who receives, opened signed out with the receipt's fields only, tried at a limited pace.
@@ -92,17 +91,20 @@ const voidIt = async (id: string) => {
   if (typeof r === "string") throw new Error(r);
 };
 const ip = () => randomBytes(16).toString("hex");
-// Opened as the server does: the link's hash, the IP's, and the hash of a key of its own for Storage.
+// Opened as the server does: the link's hash, the IP's, the hash of a key of its own for Storage, and the session's (F2-J4).
 const opened = (
   token: string,
+  session: string,
   from = ip(),
   key = randomBytes(32).toString("base64url"),
 ) =>
-  as("app_guest", {}, "SELECT * FROM app.reception_receipt($1, $2, $3)", [
+  as("app_guest", {}, "SELECT * FROM app.reception_receipt($1, $2, $3, $4)", [
     hash(token),
     from,
     hash(key),
+    hash(session),
   ]);
+const stray = () => randomBytes(32).toString("base64url");
 const tries = (from: string) =>
   owner
     .query("SELECT count(*)::int AS n FROM link_tries WHERE ip_hash = $1", [
@@ -191,13 +193,14 @@ describe("a customer's link", () => {
   it("is one a reception: a new one revokes the one before, by whom and when", async () => {
     const r = await received();
     const first = await made(shop, r.id, "reception");
+    const session = await sessionOn(first.token);
     await made(shop, r.id, "admin");
     const rows = await linksOf(r.id);
     expect(rows).toHaveLength(2);
     expect(rows[0].revoked_by).toBe(shop.ctx.admin.profileId);
     expect(rows[0].revoked_at).not.toBeNull();
     expect(rows[1].revoked_at).toBeNull();
-    expect(await opened(first.token)).toEqual([]);
+    expect(await opened(first.token, session)).toEqual([]);
   });
 
   it("is refused for a draft, a voided reception (MB047) and an erased customer's (MB029)", async () => {
@@ -219,6 +222,7 @@ describe("a customer's link", () => {
   it("is revoked once, with who and when, nothing else changed; no member deletes one or reads its hash", async () => {
     const r = await received();
     const { token } = await made(shop, r.id);
+    const session = await sessionOn(token);
     const revoke = (role: Role, set = "revoked_at = now()") =>
       as(
         "app_user",
@@ -231,7 +235,7 @@ describe("a customer's link", () => {
     const [row] = (await revoke("owner")) as { revoked_by: string }[];
     expect(row.revoked_by).toBe(shop.ctx.owner.profileId);
     expect(await revoke("admin")).toBe("MB047");
-    expect(await opened(token)).toEqual([]);
+    expect(await opened(token, session)).toEqual([]);
     expect(
       await as(
         "app_user",
@@ -253,7 +257,7 @@ describe("a customer's link", () => {
   it("opens signed out with the receipt's fields alone: never the identification, an email, notes, nor a phone but the shop's", async () => {
     const r = await received();
     const { token } = await made(shop, r.id);
-    const rows = await opened(token);
+    const rows = await opened(token, await sessionOn(token));
     if (typeof rows === "string") throw new Error(rows);
     expect(rows).toHaveLength(1);
     const [row] = rows;
@@ -320,9 +324,10 @@ describe("a customer's link", () => {
   });
 
   it("answers nothing for a wrong, expired or erased customer's link; a voided one still opens, said voided, without its estimated date", async () => {
-    expect(await opened(randomBytes(32).toString("base64url"))).toEqual([]);
     const late = await received();
     const { token: lateToken } = await made(shop, late.id);
+    const lateSession = await sessionOn(lateToken);
+    expect(await opened(stray(), lateSession)).toEqual([]);
     await owner.query(
       "ALTER TABLE reception_links DISABLE TRIGGER reception_links_guard",
     );
@@ -336,7 +341,7 @@ describe("a customer's link", () => {
         "ALTER TABLE reception_links ENABLE TRIGGER reception_links_guard",
       );
     }
-    expect(await opened(lateToken)).toEqual([]);
+    expect(await opened(lateToken, lateSession)).toEqual([]);
     const voided = await received();
     const { token: voidedToken } = await made(shop, voided.id);
     const moved = await as(
@@ -346,11 +351,14 @@ describe("a customer's link", () => {
       [voided.id],
     );
     if (typeof moved === "string") throw new Error(moved);
-    expect(await opened(voidedToken)).toMatchObject([
+    expect(
+      await opened(voidedToken, await sessionOn(voidedToken)),
+    ).toMatchObject([
       { promised_at: expect.any(Date), estimate_set_at: expect.any(Date) },
     ]);
     await voidIt(voided.id);
-    const rows = await opened(voidedToken);
+    // A session begun after the voiding, as a new code starts one.
+    const rows = await opened(voidedToken, await sessionOn(voidedToken));
     if (typeof rows === "string") throw new Error(rows);
     const [shown] = rows;
     expect(shown).toMatchObject({
@@ -364,13 +372,14 @@ describe("a customer's link", () => {
   it("ends at once when its customer is erased: revoked by who erased (F2-J)", async () => {
     const r = await received();
     const { token } = await made(shop, r.id);
+    const session = await sessionOn(token);
     await as(
       "app_user",
       ctx(shop, "owner"),
       "UPDATE customers SET erased_at = now() WHERE id = $1",
       [r.customer],
     );
-    expect(await opened(token)).toEqual([]);
+    expect(await opened(token, session)).toEqual([]);
     expect(await linksOf(r.id)).toMatchObject([
       { revoked_at: expect.any(Date), revoked_by: shop.ctx.owner.profileId },
     ]);
@@ -386,7 +395,7 @@ describe("a customer's link", () => {
       [r.id],
     );
     if (typeof fixed === "string") throw new Error(fixed);
-    expect(await opened(token)).toMatchObject([
+    expect(await opened(token, await sessionOn(token))).toMatchObject([
       {
         reported: "Ruido al frenar y vibración.",
         corrected: { reported: expect.any(String) },
@@ -399,20 +408,17 @@ describe("trying links", () => {
   it("counts each try that misses; past 30 an hour from one IP every link is refused, found or not (MB046); one found counts nothing", async () => {
     const r = await received();
     const { token } = await made(shop, r.id);
+    const session = await sessionOn(token);
     const from = ip();
-    expect(await opened(token, from)).toHaveLength(1);
+    expect(await opened(token, session, from)).toHaveLength(1);
     expect(await tries(from)).toBe(0);
     for (let i = 0; i < 30; i++)
-      expect(await opened(randomBytes(32).toString("base64url"), from)).toEqual(
-        [],
-      );
+      expect(await opened(stray(), session, from)).toEqual([]);
     expect(await tries(from)).toBe(30);
-    expect(await opened(token, from)).toBe("MB046");
-    expect(await opened(randomBytes(32).toString("base64url"), from)).toBe(
-      "MB046",
-    );
+    expect(await opened(token, session, from)).toBe("MB046");
+    expect(await opened(stray(), session, from)).toBe("MB046");
     // Another IP is not held back.
-    expect(await opened(token)).toHaveLength(1);
+    expect(await opened(token, session)).toHaveLength(1);
   });
 
   it("the server's limit is the database's", async () => {
@@ -427,28 +433,27 @@ describe("trying links", () => {
     const r = await received();
     const { token } = await made(shop, r.id);
     const { id, path } = await photoOf(r.id);
+    const session = await sessionOn(token);
     const from = ip();
     const file = (t: string, photo: string) =>
       as(
         "app_guest",
         {},
-        "SELECT app.reception_receipt_photo($1, $2, $3, $4) AS f",
-        [hash(t), from, photo, hash(randomUUID())],
+        "SELECT app.reception_receipt_photo($1, $2, $3, $4, $5) AS f",
+        [hash(t), from, photo, hash(randomUUID()), hash(session)],
       );
     expect(await file(token, id)).toEqual([{ f: path }]);
     expect(await file(token, randomUUID())).toEqual([{ f: null }]);
-    expect(await file(randomBytes(32).toString("base64url"), id)).toEqual([
-      { f: null },
-    ]);
+    expect(await file(stray(), id)).toEqual([{ f: null }]);
     expect(await tries(from)).toBe(2);
-    expect(await opened(token)).toMatchObject([
+    expect(await opened(token, session)).toMatchObject([
       { photos: [{ id, slot: "extra" }] },
     ]);
   });
 
   it("are read and deleted past the hour by their daily job alone", async () => {
     const from = ip();
-    await opened(randomBytes(32).toString("base64url"), from);
+    await opened(stray(), stray(), from);
     await owner.query(
       "UPDATE link_tries SET created_at = now() - interval '61 minutes' WHERE ip_hash = $1",
       [from],
@@ -482,7 +487,9 @@ describe("Storage, for someone signed out", () => {
     const key = randomBytes(32).toString("base64url");
     // Not yet minted: no file, as with no key or a wrong one.
     expect(await guestReads(key, all)).toEqual([]);
-    expect(await opened(token, ip(), key)).toHaveLength(1);
+    expect(await opened(token, await sessionOn(token), ip(), key)).toHaveLength(
+      1,
+    );
     expect(await guestReads(key, all)).toEqual([mine.path, mine.thumb].sort());
     expect(await guestReads(null, all)).toEqual([]);
     expect(
@@ -524,7 +531,7 @@ describe("Storage, for someone signed out", () => {
       const { token } = await made(shop, r.id);
       const p = await photoOf(r.id);
       const key = randomBytes(32).toString("base64url");
-      await opened(token, ip(), key);
+      await opened(token, await sessionOn(token), ip(), key);
       expect(await guestReads(key, [p.path]), how).toEqual([p.path]);
       await end(r.id);
       expect(await guestReads(key, [p.path]), how).toEqual([]);
@@ -543,13 +550,13 @@ describe("Storage, for someone signed out", () => {
 describe("the daily job", () => {
   it("deletes the tries past their hour and the keys past their two minutes, nothing younger", async () => {
     const from = ip();
-    for (let i = 0; i < 2; i++)
-      await opened(randomBytes(32).toString("base64url"), from);
+    for (let i = 0; i < 2; i++) await opened(stray(), stray(), from);
     const r = await received();
     const { token } = await made(shop, r.id);
+    const session = await sessionOn(token);
     const [old, young] = [randomUUID(), randomUUID()];
-    await opened(token, ip(), old);
-    await opened(token, ip(), young);
+    await opened(token, session, ip(), old);
+    await opened(token, session, ip(), young);
     await owner.query(
       "UPDATE link_tries SET created_at = now() - interval '61 minutes' WHERE id = (SELECT id FROM link_tries WHERE ip_hash = $1 LIMIT 1)",
       [from],

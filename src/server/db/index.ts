@@ -12,7 +12,12 @@ export { withOperator, type OperatorContext } from "./operator";
 export {
   acceptForGuest,
   type AcceptAnswer,
+  checkCodeForGuest,
+  codeFailedForGuest,
+  endSessionForGuest,
+  gateForGuest,
   linkTriesSince,
+  newCodeForGuest,
   receiptForGuest,
   receiptPhotoForGuest,
   type ReceiptRow,

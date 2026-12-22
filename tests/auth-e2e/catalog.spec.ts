@@ -322,7 +322,7 @@ test("a vehicle saved off its type keeps its make and model, marked, and is fixe
   // BMW's SUVs are in once the X5 is offered: under Pickup it had none.
   await model(page).click();
   await expect(option(page, "X5")).toBeVisible();
-  await expect(page.locator("#make-misfit, #model-misfit")).toHaveCount(0);
+  await expect(page.getByText(/en el catálogo\. Se guarda así/)).toHaveCount(0);
   await expect(make(page)).toHaveValue("BMW");
   await expect(model(page)).toHaveValue("X5");
   await save(page, "Guardar cambios");
@@ -490,8 +490,8 @@ test("without scripts: type, make and model are native selects, «Ver marcas» a
   await signIn(page, s.email);
   await page.route(NO_SCRIPTS, (r) => r.abort());
   const type = page.getByLabel("Tipo de vehículo");
-  const makes = page.locator("select#make");
-  const models = page.locator("select#model");
+  const makes = make(page);
+  const models = model(page);
   const plate = page.getByRole("textbox", { name: "Placa", exact: true });
   const year = page.getByLabel(/^Año/);
   const reloaded = (button: string) =>
@@ -576,12 +576,18 @@ test("without scripts: type, make and model are native selects, «Ver marcas» a
   await expect(makes.locator('option[value="Toyota"]')).toHaveCount(1);
   await expect(makes).toHaveValue("BMW");
   await expect(models).toHaveValue("X5");
-  await expect(page.locator("#make-misfit")).toHaveText(
-    "BMW no tiene vehículos tipo «Pickup» en el catálogo. Se guarda así; puede elegir otra marca o cambiar el tipo.",
-  );
-  await expect(page.locator("#model-misfit")).toHaveText(
-    "El X5 no es tipo «Pickup» en el catálogo. Se guarda así; puede elegir otro modelo o cambiar el tipo.",
-  );
+  await expect(
+    page.getByText(
+      "BMW no tiene vehículos tipo «Pickup» en el catálogo. Se guarda así; puede elegir otra marca o cambiar el tipo.",
+      { exact: true },
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByText(
+      "El X5 no es tipo «Pickup» en el catálogo. Se guarda así; puede elegir otro modelo o cambiar el tipo.",
+      { exact: true },
+    ),
+  ).toBeVisible();
   await year.fill("2020");
   await save(page, "Guardar cambios");
   await expect(page).toHaveURL(`/app/vehiculos/${off}?aviso=vehiculo-guardado`);

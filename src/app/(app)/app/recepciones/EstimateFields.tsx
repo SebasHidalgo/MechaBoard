@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { DatePicker } from "@/components/ui/date-picker";
 import { groupLegendClass } from "@/components/ui/field";
 import { FieldError } from "@/components/ui/field-error";
@@ -32,26 +32,28 @@ export function EstimateFields({
   setProblem: (name: string, problem: string | null) => void;
   disabled: boolean;
 }) {
+  const uid = useId();
+  const id = (name: string) => `${uid}-${name}`;
   // The day chosen: today's times already past can't be chosen.
   const [day, setDay] = useState(sent?.date ?? initial?.date ?? "");
   const said = (name: string) =>
     errors[name] && (
-      <FieldError id={`${name}-error`}>{errors[name]}</FieldError>
+      <FieldError id={id(`${name}-error`)}>{errors[name]}</FieldError>
     );
   const invalid = (name: string) => ({
     "aria-invalid": errors[name] ? true : undefined,
-    "aria-describedby": errors[name] ? `${name}-error` : undefined,
+    "aria-describedby": errors[name] ? id(`${name}-error`) : undefined,
   });
   return (
     <fieldset disabled={disabled} className="grid gap-3">
       <legend className={groupLegendClass}>{legend}</legend>
       <div className="grid gap-4 sm:max-w-xl sm:grid-cols-2">
         <div className="grid content-start gap-1.5">
-          <label htmlFor="date" className="text-app-label font-bold">
+          <label htmlFor={id("date")} className="text-app-label font-bold">
             Fecha
           </label>
           <DatePicker
-            id="date"
+            id={id("date")}
             name="date"
             today={today}
             min={today}
@@ -59,17 +61,17 @@ export function EstimateFields({
             defaultValue={sent ? sent.date : initial?.date}
             defaultText={sent?.dateText}
             onValue={setDay}
-            onProblem={(p) => setProblem("date", estimateProblem.date(p))}
+            onProblem={(p) => setProblem("date", estimateProblem.date(p, max))}
             {...invalid("date")}
           />
           {said("date")}
         </div>
         <div className="grid content-start gap-1.5">
-          <label htmlFor="time" className="text-app-label font-bold">
+          <label htmlFor={id("time")} className="text-app-label font-bold">
             Hora
           </label>
           <TimePicker
-            id="time"
+            id={id("time")}
             name="time"
             today={day === today}
             defaultValue={sent ? sent.time : initial?.time}

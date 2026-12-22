@@ -3,11 +3,11 @@ import {
   Hourglass,
   Phone,
   Prohibit,
-  ShieldCheck,
+  SignOut,
   WhatsappLogo,
 } from "@phosphor-icons/react/dist/ssr";
 import type { Metadata } from "next";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { connection } from "next/server";
 import { PlateBadge } from "@/components/domain/plate-badge";
 import { VehicleDrawing } from "@/components/domain/vehicle-drawing/VehicleDrawing";
@@ -24,15 +24,9 @@ import {
   receptionNumber,
 } from "@/lib/acceptance";
 import { belongingShown, storedBelongings } from "@/lib/belongings";
-import { brand } from "@/lib/brand";
-import { dayShown } from "@/lib/calendar";
+import { dayLong } from "@/lib/calendar";
 import { ended, momentShown } from "@/lib/corrections";
-import {
-  phoneShown,
-  plateShown,
-  vehicleLine,
-  whatsappLink,
-} from "@/lib/customer-display";
+import { plateShown, vehicleLine, whatsappLink } from "@/lib/customer-display";
 import {
   type Drawing,
   DRAWINGS,
@@ -46,16 +40,26 @@ import { FUEL_LEVELS, kmShown } from "@/lib/reception";
 import { cn } from "@/lib/utils";
 import { newFormToken } from "@/server/actions/once";
 import { clientIp } from "@/server/ip";
+import {
+  gateOf,
+  SESSION_COOKIE,
+} from "@/server/modules/receptions/link-access";
 import { type Receipt, receiptOf } from "@/server/modules/receptions/links";
-import { AcceptButton } from "./AcceptButton";
-import { AcceptForm } from "./AcceptForm";
-import { Block, Limited, Unavailable } from "./parts";
+import { acceptReceiptAction, leaveLinkAction } from "./actions";
+import { CODE_ANSWERS, Gate } from "./Gate";
+import { PageForm } from "./PageForm";
+import { Block, Limited, ShopFooter, ShopHeader, Unavailable } from "./parts";
+import { SubmitButton } from "./SubmitButton";
 
-// What the customer opens from their link (docs/f2.md, R10, F2-J): signed out, drawn whole on the server so it reads without scripts; F2-J3: «Acepto» while it waits for them, a plain form too.
+// What the customer opens from their link (docs/f2.md, R10, F2-J): signed out, drawn whole on the server so it reads without scripts; F2-J3: «Acepto» while it waits for them, a plain form too; F2-J4: only within a session after a code by email.
 export const instant = false;
 
-const opened = async (params: PageProps<"/r/[token]">["params"]) =>
-  receiptOf((await params).token, clientIp(await headers()));
+// The link, the request's IP and this browser's session cookie, for the link's path alone.
+const visit = async (params: PageProps<"/r/[token]">["params"]) => ({
+  token: (await params).token,
+  ip: clientIp(await headers()),
+  session: (await cookies()).get(SESSION_COOKIE)?.value,
+});
 
 const metadata: Metadata = {
   title: "Comprobante",
@@ -64,14 +68,15 @@ const metadata: Metadata = {
   // Never to another site; a no-referrer page posts its «Acepto» with Origin: null, which Next refuses.
   referrer: "same-origin",
 };
-// The preview a chat draws says the shop alone (R10): no plate, no name.
+// The preview a chat draws says the shop alone (R10): no plate, no name; it never sends a code.
 export async function generateMetadata(
   props: PageProps<"/r/[token]">,
 ): Promise<Metadata> {
   await connection();
-  const r = await opened(props.params);
+  const v = await visit(props.params);
+  const g = await gateOf(v.token, v.ip, v.session);
   const title =
-    r && r !== "limit" ? `Recepción en ${r.shop_name}` : "Comprobante";
+    g && g !== "limit" ? `Recepción en ${g.shopName}` : "Comprobante";
   return { ...metadata, openGraph: { title, type: "website" } };
 }
 
@@ -84,13 +89,26 @@ export default async function Page({
   searchParams,
 }: PageProps<"/r/[token]">) {
   await connection();
-  const r = await opened(params);
-  if (r === "limit") return <Limited />;
+  const v = await visit(params);
+  const g = await gateOf(v.token, v.ip, v.session);
+  if (g === "limit") return <Limited />;
   // In the page, not notFound(): after the prerendered shell that would leave the page blank without scripts.
-  if (!r) return <Unavailable />;
-  const code = (await searchParams).acepto;
-  const said = ANSWERS.find((a) => a === code) ?? null;
-  return <ReceiptPage r={r} token={(await params).token} said={said} />;
+  if (!g) return <Unavailable />;
+  const q = await searchParams;
+  // Nothing of the reception is read before the session: the gate's own facts alone (F2-J4).
+  const r = g.session ? await receiptOf(v.token, v.ip, v.session) : null;
+  if (r === "limit") return <Limited />;
+  if (!r)
+    return (
+      <Gate
+        g={g}
+        token={v.token}
+        said={CODE_ANSWERS.find((a) => a === q.codigo) ?? null}
+        ended={q.acepto === "sesion"}
+      />
+    );
+  const said = ANSWERS.find((a) => a === q.acepto) ?? null;
+  return <ReceiptPage r={r} token={v.token} said={said} />;
 }
 
 function ReceiptPage({
@@ -134,16 +152,19 @@ function ReceiptPage({
   );
   return (
     <div className="surface-app min-h-svh bg-surface">
-      <header className="surface-inverse">
-        <div className="mx-auto grid max-w-2xl gap-1 px-5 pt-6 pb-7 sm:px-8 sm:pt-9">
-          <p className="font-display text-app-figure leading-none font-black wrap-break-word">
-            {r.shop_name}
-          </p>
-          <p className="numeric text-ink-inverse-muted">
-            Tel. {phoneShown(r.shop_phone)}
-          </p>
-        </div>
-      </header>
+      <ShopHeader name={r.shop_name} phone={r.shop_phone}>
+        {/* «Salir»: the session ends now, here and in the database (F2-J4). */}
+        <PageForm action={leaveLinkAction} failed={failed}>
+          <input type="hidden" name="token" value={token} />
+          <button
+            type="submit"
+            className="inline-flex min-h-tap items-center gap-2 rounded-pill border-2 border-ink-inverse-muted px-4 font-bold text-ink-inverse hover:bg-surface-inverse-hover focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus"
+          >
+            <SignOut aria-hidden="true" weight="bold" className="size-5" />
+            Salir
+          </button>
+        </PageForm>
+      </ShopHeader>
       <main className="mx-auto grid max-w-2xl gap-8 px-4 pt-6 pb-14 sm:px-8 sm:pt-8">
         {said === "aceptada" && r.accepted_via === "link" && r.accepted_at && (
           <Notice tone="success" title="Listo: usted aceptó esta recepción">
@@ -453,7 +474,12 @@ function ReceiptPage({
             </figure>
             {/* A failure: here before the scripts, in the form with them. */}
             {said === "error" && failed}
-            <AcceptForm formToken={newFormToken()} failed={failed}>
+            <PageForm
+              action={acceptReceiptAction}
+              formToken={newFormToken()}
+              failed={failed}
+              className="grid gap-4"
+            >
               <input type="hidden" name="token" value={token} />
               {/* What this page showed: changed meanwhile, the database asks to review it again. */}
               <input type="hidden" name="seen" value={r.seen} />
@@ -478,8 +504,8 @@ function ReceiptPage({
                   <FieldError id="nombre-error">{nameProblem}</FieldError>
                 )}
               </div>
-              <AcceptButton />
-            </AcceptForm>
+              <SubmitButton>Acepto</SubmitButton>
+            </PageForm>
             <p className="text-app-label text-ink-muted">
               ¿Algo no está bien? No acepte:{" "}
               <a
@@ -519,13 +545,8 @@ function ReceiptPage({
           <h2 id="dudas" className="font-display text-app-title font-extrabold">
             ¿Alguna duda?
           </h2>
-          <p className="text-ink-muted">
-            Escríbale o llame a {r.shop_name} al{" "}
-            <span className="numeric font-bold whitespace-nowrap text-ink">
-              {phoneShown(r.shop_phone)}
-            </span>
-            .
-          </p>
+          {/* The shop's name and phone head the page: said once (F2-J4). */}
+          <p className="text-ink-muted">Escríbale o llame al taller.</p>
           <div className="grid gap-2 sm:flex">
             {r.shop_whatsapp && (
               <Button asChild size="lg">
@@ -548,25 +569,12 @@ function ReceiptPage({
           </div>
         </section>
 
-        <footer className="grid gap-3 px-1 text-app-label text-ink-muted">
-          <p className="flex items-start gap-2">
-            <ShieldCheck
-              aria-hidden="true"
-              weight="bold"
-              className="mt-0.5 size-5 shrink-0"
-            />
-            <span>
-              Sus datos los guarda {r.shop_name} para atender su vehículo, con{" "}
-              {brand.name}. Para verlos, corregirlos o borrarlos, escríbale al
-              taller.
-            </span>
-          </p>
+        <ShopFooter shopName={r.shop_name}>
           <p className="rounded-control border-2 border-warning bg-warning-soft px-3 py-2 numeric text-ink">
-            Este enlace vence el {dayShown(crDay(r.expires_at))}. Si lo necesita
+            Este enlace vence el {dayLong(crDay(r.expires_at))}. Si lo necesita
             después, pídale otro al taller.
           </p>
-          <p className="text-app-meta">Enviado con {brand.name}.</p>
-        </footer>
+        </ShopFooter>
       </main>
     </div>
   );

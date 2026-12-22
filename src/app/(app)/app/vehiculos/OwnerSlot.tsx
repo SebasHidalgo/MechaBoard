@@ -6,7 +6,7 @@ import {
   MagnifyingGlass,
   UserPlus,
 } from "@phosphor-icons/react/dist/ssr";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { PlateBadge } from "@/components/domain/plate-badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/field";
@@ -91,6 +91,8 @@ export function OwnerSlot({
   onChosen?: () => void;
 }) {
   const flow = useOwnerFlow();
+  const uid = useId();
+  const id = (name: string) => `${uid}-${name}`;
   const Heading = flow.level === 3 ? "h3" : "h2";
   const live = useHydrated();
   const [value, setValue] = useState(flow.query);
@@ -132,24 +134,24 @@ export function OwnerSlot({
   const again: Record<string, string> = flow.query ? { q: flow.query } : {};
   const describedBy =
     [
-      said && `${field}-error`,
-      tooLong && "dueno-q-error",
-      flow.failed && "dueno-q-failed",
-      limited && "dueno-q-limited",
-      "dueno-q-hint",
+      said && id(`${field}-error`),
+      tooLong && id("q-error"),
+      flow.failed && id("q-failed"),
+      limited && id("q-limited"),
+      id("q-hint"),
     ]
       .filter(Boolean)
       .join(" ") || undefined;
 
   return (
-    <section aria-labelledby="dueno-titulo" className="grid gap-3">
+    <section aria-labelledby={id("titulo")} className="grid gap-3">
       <Heading
-        id="dueno-titulo"
+        id={id("titulo")}
         className="font-display text-app-heading font-extrabold"
       >
         {flow.title}
       </Heading>
-      {said && <FieldError id={`${field}-error`}>{said}</FieldError>}
+      {said && <FieldError id={id(`${field}-error`)}>{said}</FieldError>}
       <input
         type="hidden"
         form={form}
@@ -161,10 +163,10 @@ export function OwnerSlot({
           ref={card}
           tabIndex={-1}
           role="group"
-          aria-labelledby="dueno-titulo dueno-elegido"
+          aria-labelledby={`${id("titulo")} ${id("elegido")}`}
           className="flex items-center gap-3 rounded-control border-2 border-border-strong bg-surface-paper px-4 py-3 outline-none focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus"
         >
-          <span id="dueno-elegido" className="contents">
+          <span id={id("elegido")} className="contents">
             <Who owner={flow.chosen} />
           </span>
           {live ? (
@@ -202,7 +204,7 @@ export function OwnerSlot({
             {Object.entries(flow.keep).map(([k, v]) => (
               <input key={k} type="hidden" name={k} value={v} />
             ))}
-            <label htmlFor="dueno-q" className="text-app-label font-bold">
+            <label htmlFor={id("q")} className="text-app-label font-bold">
               {flow.label}
             </label>
             <div className="flex gap-2">
@@ -222,7 +224,7 @@ export function OwnerSlot({
                 )}
                 <input
                   ref={box}
-                  id="dueno-q"
+                  id={id("q")}
                   name="q"
                   type="search"
                   value={value}
@@ -253,18 +255,18 @@ export function OwnerSlot({
                 Buscar
               </Button>
             </div>
-            {tooLong && <FieldError id="dueno-q-error">{tooLong}</FieldError>}
+            {tooLong && <FieldError id={id("q-error")}>{tooLong}</FieldError>}
             {flow.failed && (
-              <FieldError id="dueno-q-failed">
+              <FieldError id={id("q-failed")}>
                 No se pudo buscar. Revise la conexión e intente de nuevo.
               </FieldError>
             )}
             {limited && (
-              <FieldError id="dueno-q-limited">{ID_SEARCH_LIMITED}</FieldError>
+              <FieldError id={id("q-limited")}>{ID_SEARCH_LIMITED}</FieldError>
             )}
             {/* Sent by «Buscar» or Enter, before the scripts too: an identification is matched. */}
             <input type="hidden" name="buscar" value="1" />
-            <p id="dueno-q-hint" className="text-app-label text-ink-muted">
+            <p id={id("q-hint")} className="text-app-label text-ink-muted">
               {idWaits(value, flow.asked ? flow.query : null)
                 ? ID_SEARCH_HINT
                 : "Por nombre, teléfono o cédula; lo encuentra aunque falten tildes o guiones."}

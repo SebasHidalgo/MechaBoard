@@ -108,6 +108,8 @@ export default defineConfig({
         stack.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
       DATABASE_URL: stack.DATABASE_URL,
       DIRECT_URL: stack.DIRECT_URL,
+      // The link's codes land in the stack's Mailpit, where the specs read them.
+      MAILPIT_URL: stack.MAILPIT_URL,
       SUPABASE_SECRET_KEY: stack.SUPABASE_SECRET_KEY,
       // PostHog as in production, for the signed-in page views; its relay sends nothing out.
       NEXT_PUBLIC_ANALYTICS_TEST: "1",

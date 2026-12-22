@@ -5,6 +5,7 @@ import { Dialog } from "radix-ui";
 import {
   useCallback,
   useEffect,
+  useId,
   useRef,
   useState,
   useSyncExternalStore,
@@ -97,6 +98,8 @@ export function DamageFields({
   errors: FieldErrors;
 }) {
   const live = useHydrated();
+  const uid = useId();
+  const id = (name: string) => `${uid}-${name}`;
   const wide = useSyncExternalStore(
     widened,
     () => matchMedia(WIDE).matches,
@@ -188,7 +191,7 @@ export function DamageFields({
           className="grid gap-6 sm:grid-cols-[minmax(0,20.5rem)_minmax(0,1fr)] sm:items-start"
         >
           <div className="grid gap-2">
-            <p id="dibujo-nota" className="text-app-label text-ink-muted">
+            <p id={id("nota")} className="text-app-label text-ink-muted">
               {none
                 ? "Desmarque «Sin daños visibles» para marcar daños."
                 : "Toque la parte del vehículo donde ve un daño."}
@@ -224,7 +227,7 @@ export function DamageFields({
                       style={zoneAt(drawing, z)}
                       // Off, not disabled: the keyboard still reaches each part and hears why.
                       aria-disabled={none || undefined}
-                      aria-describedby={none ? "dibujo-nota" : undefined}
+                      aria-describedby={none ? id("nota") : undefined}
                       // A tap leaves no ring: only the keyboard's focus is drawn.
                       onFocus={(e) =>
                         e.currentTarget.matches(":focus-visible") &&
@@ -270,8 +273,8 @@ export function DamageFields({
                     </Dialog.Portal>
                   </Dialog.Root>
                 )}
-            <section aria-labelledby="marcados" className="grid gap-2">
-              <h3 id="marcados" className="text-app-label font-bold">
+            <section aria-labelledby={id("marcados")} className="grid gap-2">
+              <h3 id={id("marcados")} className="text-app-label font-bold">
                 Marcados{marks.length > 0 && ` (${marks.length})`}
               </h3>
               {marks.length ? (
@@ -351,7 +354,7 @@ export function DamageFields({
                   <Select
                     // A refused save resets the form: a select goes back to the value it was mounted with.
                     key={fields[kindField(z)] ?? ""}
-                    id={kindField(z)}
+                    id={id(kindField(z))}
                     name={kindField(z)}
                     aria-label={`${name}: daño`}
                     placeholder="Sin daño"
@@ -360,17 +363,17 @@ export function DamageFields({
                     options={KINDS}
                     defaultValue={fields[kindField(z)] ?? ""}
                     invalid={!!kindError}
-                    describedBy={kindError && `${kindField(z)}-error`}
+                    describedBy={kindError && id(`${kindField(z)}-error`)}
                   />
                   {kindError && (
-                    <FieldError id={`${kindField(z)}-error`}>
+                    <FieldError id={id(`${kindField(z)}-error`)}>
                       {kindError}
                     </FieldError>
                   )}
                 </div>
                 <div className="grid gap-1.5">
                   <Input
-                    id={noteField(z)}
+                    id={id(noteField(z))}
                     name={noteField(z)}
                     aria-label={`${name}: nota`}
                     placeholder="Nota (opcional)"
@@ -378,10 +381,10 @@ export function DamageFields({
                     maxLength={DAMAGE_NOTE_MAX}
                     defaultValue={fields[noteField(z)] ?? ""}
                     aria-invalid={noteError ? true : undefined}
-                    aria-describedby={noteError && `${noteField(z)}-error`}
+                    aria-describedby={noteError && id(`${noteField(z)}-error`)}
                   />
                   {noteError && (
-                    <FieldError id={`${noteField(z)}-error`}>
+                    <FieldError id={id(`${noteField(z)}-error`)}>
                       {noteError}
                     </FieldError>
                   )}
@@ -431,6 +434,7 @@ function Editor({
   onDone: () => void;
 }) {
   const Title = sheet ? Dialog.Title : "h3";
+  const note = useId();
   const kinds = useRef<HTMLDivElement>(null);
   // Beside the drawing, the keyboard goes straight to the kinds: the other zones' buttons stand between.
   useEffect(() => {
@@ -470,13 +474,13 @@ function Editor({
       </OptionTiles>
       {/* Drawn before a kind too, so choosing one moves nothing: the sheet keeps its height. */}
       <div className="grid gap-1.5">
-        <label htmlFor="damage-note" className="text-app-label font-bold">
+        <label htmlFor={note} className="text-app-label font-bold">
           Nota <span className="font-normal text-ink-muted">(opcional)</span>
         </label>
         <Input
           // A new mark starts its note empty.
           key={mark ? "mark" : "none"}
-          id="damage-note"
+          id={note}
           name={NOTE}
           form={NO_FORM}
           disabled={!mark}
@@ -494,9 +498,9 @@ function Editor({
             onDone();
           }}
           aria-invalid={problem ? true : undefined}
-          aria-describedby={problem && "damage-note-error"}
+          aria-describedby={problem && `${note}-error`}
         />
-        {problem && <FieldError id="damage-note-error">{problem}</FieldError>}
+        {problem && <FieldError id={`${note}-error`}>{problem}</FieldError>}
       </div>
       <div className="flex flex-wrap justify-end gap-2 border-t-2 border-border-subtle pt-4">
         {mark && (

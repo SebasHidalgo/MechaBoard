@@ -67,8 +67,8 @@ async function signInWithCode(
     await shot(page, "2-codigo");
     // The sixth digit sends it: a wrong code is refused calmly, and the right one still works.
     await page.getByLabel("Código").fill("000000");
-    await expect(page.locator("#code-error")).toHaveText(
-      "Ese código no es correcto. Revíselo o pida otro.",
+    await expect(page.getByLabel("Código")).toHaveAccessibleDescription(
+      /Ese código no es correcto\. Revíselo o pida otro\./,
     );
   }
   await page.getByLabel("Código").fill(await latestCode(email, seen));
@@ -425,7 +425,7 @@ test("a later answer that is only the field's problem takes the step's earlier t
   const used = toast(page, "alert", "Ese código ya se usó.", "warning");
   await expect(used).toBeVisible();
   // A wrong code, sent by its sixth digit once the field runs: answered at the field, the warning gone.
-  await expect(page.locator("#code + div span")).toHaveCount(6);
+  await expect(page.locator('input[name="code"] + div span')).toHaveCount(6);
   await page.getByLabel("Código").fill("000000");
   await expect(page.getByText("Ese código no es correcto")).toBeVisible();
   await expect(used).toHaveCount(0);

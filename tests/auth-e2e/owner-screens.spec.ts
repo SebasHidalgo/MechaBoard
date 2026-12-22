@@ -33,6 +33,15 @@ test("an owner's board, menu, profile, settings, team and history", async ({
     page.getByRole("heading", { level: 1, name: "La pizarra" }),
   ).toBeVisible();
   await expect(main.getByText("Pizarra", { exact: true })).toBeVisible();
+  // Its columns are work orders' (F3): it says so, never a bare 0 beside each (F2-J4).
+  await expect(
+    main.getByText("La pizarra se llena con las órdenes de trabajo"),
+  ).toBeVisible();
+  await expect(
+    main
+      .getByRole("list", { name: "Columnas de la pizarra" })
+      .getByText("0", { exact: true }),
+  ).toHaveCount(0);
   await expect(main.getByText("Hoy en el taller")).toHaveCount(0);
   await expect(main.getByText(/Mientras llega|Invite a su equipo/)).toHaveCount(
     0,

@@ -4,6 +4,7 @@ import pg from "pg";
 import { TERMS_VERSION, termsText } from "../../src/lib/acceptance";
 import { plateShown } from "../../src/lib/customer-display";
 import { signIn } from "../support/auth";
+import { codeMinuteOver, unlock } from "../support/link-code";
 import { arranged, chipOf, type Person, stepUrl } from "../support/damages";
 import { typeEstimate } from "../support/pickers";
 import { ANSWERED, TO_CUSTOMER } from "../support/received";
@@ -11,7 +12,7 @@ import { shots } from "../support/shots";
 import { expect, test } from "../support/test";
 import { toast } from "../support/toasts";
 
-// Accepting through the link (docs/f2.md, R14, F2-J3): received «por enlace», pending; the customer's «Acepto», once; voided, expired, erased; live, Inicio's list, no scripts.
+// Accepting through the link (docs/f2.md, R14, F2-J3, F2-J4): received «por enlace», pending; the customer's code, then «Acepto», once; voided, expired, erased; live, Inicio's list, no scripts.
 const NO_SCRIPTS = "**/_next/static/chunks/**/*.js";
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 test.afterAll(() => db.end());
@@ -60,9 +61,18 @@ async function atReceiving(t: Team) {
   ).rows[0].plate as string;
   return { ...d, plate: plateShown(plate, false) };
 }
-/** Received by reception, the customer not there: pending their «Acepto». */
+/** A customer's address of its own in the stack's Mailpit: the link's codes go there (F2-J4). */
+const mailbox = (tag: string) =>
+  `dora.${tag}.${Date.now()}${randomInt(1000)}@example.com`;
+/** Received by reception, the customer not there: pending their «Acepto»; their email set, which the link's code needs. */
 async function receivedPending(t: Team) {
   const d = await atReceiving(t);
+  const email = mailbox("pendiente");
+  await written(
+    t.owner,
+    "UPDATE customers SET email = $2 WHERE id = (SELECT customer_id FROM vehicles WHERE id = $1) RETURNING id",
+    [d.vehicle, email],
+  );
   await written(
     t.reception,
     `UPDATE receptions SET ${TO_CUSTOMER}, status = 'received', accepted_via = 'link', terms_version = $2, terms_text = $3 WHERE id = $1 RETURNING id`,
@@ -72,7 +82,7 @@ async function receivedPending(t: Team) {
       termsText(TERMS_VERSION, { name: `Taller Ñ`, phone: "2222-3333" }),
     ],
   );
-  return d;
+  return { ...d, email };
 }
 const row = (id: string) =>
   db
@@ -83,12 +93,12 @@ const row = (id: string) =>
     .then((r) => r.rows[0]);
 
 const receptionPage = (id: string) => `/app/recepciones/${id}`;
-const linkSection = (page: Page) =>
-  page.locator("section").filter({
-    has: page.getByRole("heading", { name: "Enlace del cliente" }),
-  });
+// The page's state, beside its title: the acceptance card says it too while the link waits (F2-J4).
 const pendingBadge = (page: Page) =>
-  page.getByText("Pendiente de aceptación", { exact: true });
+  page
+    .getByRole("heading", { level: 1 })
+    .getByText("Pendiente de aceptación", { exact: true });
+const delivery = (page: Page) => page.getByRole("region", { name: "Entrega" });
 const awaiting = (page: Page) =>
   page.getByRole("region", { name: "Esperan aceptación" });
 /** «Crear enlace» on the reception's page, or «Reenviar enlace» once one has ended, its WhatsApp tab on a stand-in: the link shown once. */
@@ -102,9 +112,7 @@ async function makeLink(page: Page, id: string, again = false) {
       }),
     );
     const tab = page.context().waitForEvent("page");
-    await linkSection(page)
-      .getByRole("button", { name: "Reenviar enlace" })
-      .click();
+    await page.getByRole("button", { name: "Reenviar enlace" }).click();
     await expect(
       toast(
         page,
@@ -114,9 +122,7 @@ async function makeLink(page: Page, id: string, again = false) {
     ).toBeVisible();
     await (await tab).close();
   } else {
-    await linkSection(page)
-      .getByRole("button", { name: "Crear enlace" })
-      .click();
+    await page.getByRole("button", { name: "Crear enlace" }).click();
     await expect(toast(page, "status", "Enlace creado.")).toBeVisible();
   }
   const field = page.getByRole("textbox", { name: "Enlace del cliente" });
@@ -130,7 +136,7 @@ async function accept(page: Page, name: string) {
   await page.getByRole("button", { name: "Acepto" }).click();
 }
 
-test("the customer not there: step 8 receives it «por enlace», pending, the link offered first; they accept once through it; the shop hears it live and Inicio lets it go", async ({
+test("the customer not there: step 8 receives it «por enlace» with their email, pending, the link inside the acceptance; they confirm their code and accept once; the shop hears it live and Inicio lets it go", async ({
   browser,
 }) => {
   const t = await team("porenlace");
@@ -149,6 +155,15 @@ test("the customer not there: step 8 receives it «por enlace», pending, the li
   await expect(
     lucia.getByText(/^Al tocar «Recibir», la recepción queda con su número/),
   ).toBeVisible();
+  // No email on the customer: step 8 asks for it, where the link's code goes (F2-J4).
+  const email = mailbox("porenlace");
+  const asked = lucia.getByRole("textbox", { name: "Correo del cliente" });
+  await lucia.getByRole("button", { name: "Recibir" }).click();
+  await expect(asked).toHaveAccessibleDescription(
+    /^Escriba el correo del cliente: ahí le llega el código para abrir el enlace\./,
+  );
+  expect((await row(id)).status).toBe("draft");
+  await asked.fill(email);
   await shots(lucia, "recibir-por-enlace");
   await lucia.getByRole("button", { name: "Recibir" }).click();
   await expect(lucia).toHaveURL(new RegExp(`${receptionPage(id)}$`));
@@ -162,9 +177,7 @@ test("the customer not there: step 8 receives it «por enlace», pending, the li
   ).toBeVisible();
   await expect(pendingBadge(lucia)).toBeVisible();
   await expect(lucia.getByText("El cliente aún no acepta")).toBeVisible();
-  await expect(
-    lucia.getByText("Pendiente: el cliente acepta en su enlace."),
-  ).toBeVisible();
+  await expect(delivery(lucia)).toContainText("Pendiente de aceptación");
   expect(await row(id)).toMatchObject({
     status: "received",
     accepted_via: "link",
@@ -173,16 +186,13 @@ test("the customer not there: step 8 receives it «por enlace», pending, the li
     terms_version: TERMS_VERSION,
   });
   await shots(lucia, "recepcion-pendiente");
-  // The link first, above «Entrega», to send at once.
-  const create = linkSection(lucia).getByRole("button", {
-    name: "Crear enlace",
-  });
-  await expect(create).toBeVisible();
-  const [linkAt, deliveryAt] = await Promise.all([
-    create.boundingBox(),
-    lucia.getByRole("heading", { name: "Entrega" }).boundingBox(),
-  ]);
-  expect(linkAt!.y).toBeLessThan(deliveryAt!.y);
+  // The link lives in the acceptance it waits on, inside «Entrega» (F2-J4); no section of its own meanwhile.
+  await expect(
+    delivery(lucia).getByRole("button", { name: "Crear enlace" }),
+  ).toBeVisible();
+  await expect(
+    lucia.getByRole("heading", { name: "Enlace del cliente" }),
+  ).toHaveCount(0);
   // Inicio, open all along, lists it; a mechanic's never does.
   await expect(awaiting(owner)).toContainText(plate);
   await expect(awaiting(owner)).toContainText("Dora Ñ Daños");
@@ -195,7 +205,7 @@ test("the customer not there: step 8 receives it «por enlace», pending, the li
 
   const path = await makeLink(lucia, id);
   const customer = await guest(browser);
-  await customer.first.goto(path);
+  await unlock(customer.first, path, email);
   await expect(pendingBadge(customer.first)).toBeVisible();
   await expect(
     customer.first.getByText("Se la informamos después del diagnóstico."),
@@ -204,7 +214,7 @@ test("the customer not there: step 8 receives it «por enlace», pending, the li
     customer.first.getByText(`Texto que acepta, versión ${TERMS_VERSION}`),
   ).toBeVisible();
   await shots(customer.first, "enlace-aceptar");
-  // A second tab, open before the first accepts.
+  // A second tab of the same browser, its session too, open before the first accepts.
   const later = await customer.another();
   await later.goto(path);
   await accept(customer.first, "  Dora Ñ Daños Mora  ");
@@ -233,8 +243,23 @@ test("the customer not there: step 8 receives it «por enlace», pending, the li
   // The shop, without a reload: its page and its history, and Inicio's list.
   await expect(pendingBadge(lucia)).toHaveCount(0);
   await expect(
-    lucia.getByText(/^Dora Ñ Daños Mora aceptó por enlace, el /),
+    lucia.getByText(
+      `Dora Ñ Daños Mora aceptó por enlace, con un código enviado a ${email}, el `,
+    ),
   ).toBeVisible();
+  // Accepted, the link goes back below «Entrega», where it sat before F2-J3.
+  const linkHeading = lucia.getByRole("heading", {
+    name: "Enlace del cliente",
+  });
+  await expect(linkHeading).toBeVisible();
+  const [deliveryAt, linkAt] = await Promise.all([
+    lucia.getByRole("heading", { name: "Entrega" }).boundingBox(),
+    linkHeading.boundingBox(),
+  ]);
+  expect(deliveryAt!.y).toBeLessThan(linkAt!.y);
+  await expect(
+    delivery(lucia).getByRole("button", { name: /enlace/i }),
+  ).toHaveCount(0);
   const history = lucia.getByRole("region", { name: "Historial" });
   await expect(history).toContainText("Aceptó por enlace");
   await expect(history).toContainText("Dora Ñ Daños Mora, el ");
@@ -242,14 +267,87 @@ test("the customer not there: step 8 receives it «por enlace», pending, the li
   await shots(lucia, "recepcion-aceptada-enlace");
 });
 
+test("a customer without an email: their link's page says the shop needs it and shows its phone; the reception asks for it inside the acceptance, and saved, the code goes there (F2-J4)", async ({
+  browser,
+}) => {
+  const t = await team("sincorreo");
+  const d = await receivedPending(t);
+  const lucia = await as(browser, t.reception);
+  // A link made before F2-J4 for a customer without an email: here, the email taken away after it.
+  const path = await makeLink(lucia, d.id);
+  await written(
+    t.owner,
+    "UPDATE customers SET email = NULL WHERE id = (SELECT customer_id FROM vehicles WHERE id = $1) RETURNING id",
+    [d.vehicle],
+  );
+  const customer = await guest(browser);
+  await customer.first.goto(path);
+  await expect(
+    customer.first.getByRole("heading", { name: "Confirme que es usted" }),
+  ).toBeVisible();
+  await expect(
+    customer.first.getByText("El taller necesita su correo"),
+  ).toBeVisible();
+  await expect(
+    customer.first.getByRole("link", { name: "Llamar al 2222-3333" }),
+  ).toBeVisible();
+  await expect(
+    customer.first.getByRole("button", { name: "Enviarme el código" }),
+  ).toHaveCount(0);
+  await shots(customer.first, "enlace-sin-correo");
+
+  // The reception's acceptance asks for it, where the link's actions wait; a typo is said at the field.
+  await lucia.goto(receptionPage(d.id));
+  await expect(
+    delivery(lucia).getByText(
+      /^Hace falta el correo del cliente: ahí le llega el código/,
+    ),
+  ).toBeVisible();
+  await expect(
+    delivery(lucia).getByRole("button", { name: "Reenviar enlace" }),
+  ).toHaveCount(0);
+  const field = delivery(lucia).getByRole("textbox", {
+    name: "Correo del cliente",
+  });
+  await field.fill("dora.sin.correo");
+  await lucia.getByRole("button", { name: "Guardar correo" }).click();
+  await expect(field).toHaveAccessibleDescription(
+    /^Escriba un correo válido, como nombre@correo\.com\./,
+  );
+  await shots(lucia, "recepcion-sin-correo");
+  const email = mailbox("sincorreo");
+  await field.fill(email);
+  await lucia.getByRole("button", { name: "Guardar correo" }).click();
+  await expect(
+    toast(
+      lucia,
+      "status",
+      "Correo guardado. Ya puede crear el enlace.",
+      "success",
+    ),
+  ).toBeVisible();
+  await expect(
+    delivery(lucia).getByRole("button", { name: "Reenviar enlace" }),
+  ).toBeVisible();
+  const saved = await db.query(
+    "SELECT c.email FROM customers c JOIN vehicles v ON v.customer_id = c.id WHERE v.id = $1",
+    [d.vehicle],
+  );
+  expect(saved.rows[0].email).toBe(email);
+
+  // The same link now sends its code there.
+  await unlock(customer.first, path, email);
+  await expect(pendingBadge(customer.first)).toBeVisible();
+});
+
 test("without scripts the customer accepts with the form: a blank name is said at its field, then accepted", async ({
   browser,
 }) => {
   const t = await team("singuion");
-  const { id } = await receivedPending(t);
+  const { id, email } = await receivedPending(t);
   const path = await makeLink(await as(browser, t.admin), id);
   const { first: page } = await guest(browser, { scripts: false });
-  await page.goto(path);
+  await unlock(page, path, email);
   // Spaces pass the browser's check; the server and the database refuse them.
   await accept(page, "   ");
   await expect(nameField(page)).toHaveAccessibleDescription(
@@ -268,13 +366,14 @@ test("an «Acepto» that fails says so, with and without scripts, and the next o
   browser,
 }) => {
   const t = await team("fallo");
-  const { id } = await receivedPending(t);
+  const { id, email } = await receivedPending(t);
   const path = await makeLink(await as(browser, t.admin), id);
   const failed = (page: Page) =>
     page.getByText("No se pudo enviar su aceptación");
   for (const scripts of [false, true]) {
     const { first: page } = await guest(browser, { scripts });
-    await page.goto(path);
+    await codeMinuteOver(db, path);
+    await unlock(page, path, email);
     // What the page showed, sent too long: the server refuses the form itself.
     await page
       .locator('input[name="seen"]')
@@ -284,7 +383,8 @@ test("an «Acepto» that fails says so, with and without scripts, and the next o
     expect((await row(id)).accepted_at).toBeNull();
   }
   const { first: page } = await guest(browser);
-  await page.goto(path);
+  await codeMinuteOver(db, path);
+  await unlock(page, path, email);
   await accept(page, "Dora Ñ Falla");
   await expect(
     page.getByText("Listo: usted aceptó esta recepción"),
@@ -321,15 +421,15 @@ test("the scripts arriving move nothing on a received reception's page: «Agrega
   expect(await top()).toBe(before);
 });
 
-test("corrected while it waits: the customer's page shows it, and an «Acepto» on the page as it was asks to review it again; voided, it can no longer be accepted", async ({
+test("corrected while it waits: the customer's page shows it, and an «Acepto» on the page as it was asks to review it again; voided, the session ends, and with a new code it can no longer be accepted", async ({
   browser,
 }) => {
   const t = await team("cambio");
-  const { id } = await receivedPending(t);
+  const { id, email } = await receivedPending(t);
   const owner = await as(browser, t.owner);
   const path = await makeLink(owner, id);
   const { first: page } = await guest(browser);
-  await page.goto(path);
+  await unlock(page, path, email);
 
   // A correction while their page is open: the «Acepto» on what it showed asks again, and what changed is there.
   await owner.goto(`${receptionPage(id)}/corregir?paso=3`);
@@ -362,7 +462,12 @@ test("corrected while it waits: the customer's page shows it, and an «Acepto» 
   await expect(pendingBadge(owner)).toHaveCount(0);
   await expect(owner.getByText("El cliente aún no acepta")).toHaveCount(0);
   await expect(owner.getByText("El cliente no la aceptó.")).toBeVisible();
+  // Voiding ended their session at once (F2-J4): the «Acepto» asks for a new code, and accepts nothing.
   await accept(page, "Dora Ñ Cambio");
+  await expect(page.getByText("Su sesión terminó")).toBeVisible();
+  expect((await row(id)).accepted_at).toBeNull();
+  await codeMinuteOver(db, path);
+  await unlock(page, path, email);
   await expect(page.getByText("Esta recepción está anulada")).toBeVisible();
   await expect(page.getByRole("button", { name: "Acepto" })).toHaveCount(0);
   expect(await row(id)).toMatchObject({ status: "voided", accepted_at: null });
@@ -372,7 +477,7 @@ test("an expired link is replaced through «Reenviar enlace», and the new one a
   browser,
 }) => {
   const t = await team("vencido");
-  const { id, plate } = await receivedPending(t);
+  const { id, plate, email } = await receivedPending(t);
   const lucia = await as(browser, t.reception);
   const old = await makeLink(lucia, id);
   // Expired, as only the database's owner can set it.
@@ -408,7 +513,7 @@ test("an expired link is replaced through «Reenviar enlace», and the new one a
   // «Reenviar enlace», in one tap: the new link, and the customer accepts with it.
   const fresh = await makeLink(lucia, id, true);
   expect(fresh).not.toBe(old);
-  await page.goto(fresh);
+  await unlock(page, fresh, email);
   await accept(page, "Dora Ñ Vencido");
   await expect(
     page.getByText("Listo: usted aceptó esta recepción"),
@@ -445,11 +550,11 @@ test("the estimated date on the link: after the diagnosis until it is set, then 
   browser,
 }) => {
   const t = await team("estimada");
-  const { id } = await receivedPending(t);
+  const { id, email } = await receivedPending(t);
   const owner = await as(browser, t.owner);
   const path = await makeLink(owner, id);
   const { first: page } = await guest(browser);
-  await page.goto(path);
+  await unlock(page, path, email);
   const block = page.getByRole("region", { name: /^Recibimos su vehículo/ });
   await expect(block).toContainText("Fecha estimada");
   await expect(block).toContainText(

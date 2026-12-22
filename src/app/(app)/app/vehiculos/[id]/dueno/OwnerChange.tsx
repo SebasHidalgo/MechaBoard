@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useId } from "react";
 import { Button } from "@/components/ui/button";
 import { AnswerToast, ToastGone } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
@@ -10,8 +10,6 @@ import type { ActionResult } from "@/shared/result";
 import { changeOwnerAction } from "../../actions";
 import { useOwnerFlow } from "../../OwnerFlow";
 import { OwnerSlot } from "../../OwnerSlot";
-
-const FORM = "dueno-form";
 
 // «Cambiar dueño» (F2-E, F2-F2; docs/f2.md, R7): the owner search's choice, then the change.
 export function OwnerChange({
@@ -29,6 +27,8 @@ export function OwnerChange({
   answer: ActionResult<never> | null;
 }) {
   const flow = useOwnerFlow();
+  // The form's own id: OwnerSlot's field, outside it, names it.
+  const form = useId();
   const [state, submit, pending] = useActionState(
     staleSafe(changeOwnerAction),
     answer,
@@ -38,13 +38,13 @@ export function OwnerChange({
   return (
     <div className="grid gap-6">
       <OwnerSlot
-        form={FORM}
+        form={form}
         field="ownerId"
         problem={errors.ownerId}
         onChosen={() => clear("ownerId")}
       />
       <form
-        id={FORM}
+        id={form}
         action={submit}
         className="border-t-2 border-border-subtle pt-6"
       >

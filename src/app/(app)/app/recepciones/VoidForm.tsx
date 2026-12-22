@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useRef, useState } from "react";
+import { useActionState, useId, useRef, useState } from "react";
 import { useKept } from "@/components/kept-form";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -39,6 +39,7 @@ export function VoidForm({
   );
   const { errors, onChange, onPaste, setProblem } = useFieldErrors(state);
   const form = useRef<HTMLFormElement>(null);
+  const reason = useId();
   const [asking, setAsking] = useState(false);
   const live = useHydrated();
   const sent = state?.ok === false ? state.values : undefined;
@@ -54,8 +55,8 @@ export function VoidForm({
         onSubmit={(e) => {
           if (!live) return;
           e.preventDefault();
-          const reason = new FormData(e.currentTarget).get("reason");
-          if (!String(reason ?? "").trim()) {
+          const typed = new FormData(e.currentTarget).get("reason");
+          if (!String(typed ?? "").trim()) {
             setProblem("reason", NO_REASON);
             e.currentTarget.querySelector("textarea")?.focus();
             return;
@@ -73,11 +74,11 @@ export function VoidForm({
         <input type="hidden" name="receptionId" value={receptionId} />
         <input type="hidden" name="formToken" value={formToken} />
         <div className="grid gap-1.5">
-          <label htmlFor="reason" className="text-app-label font-bold">
+          <label htmlFor={reason} className="text-app-label font-bold">
             Por qué la anula
           </label>
           <Textarea
-            id="reason"
+            id={reason}
             name="reason"
             rows={4}
             className="min-h-32"
@@ -87,13 +88,15 @@ export function VoidForm({
             placeholder="Ej.: Se recibió dos veces el mismo vehículo."
             aria-invalid={errors.reason ? true : undefined}
             aria-describedby={
-              errors.reason ? "reason-error reason-hint" : "reason-hint"
+              errors.reason
+                ? `${reason}-error ${reason}-hint`
+                : `${reason}-hint`
             }
           />
           {errors.reason && (
-            <FieldError id="reason-error">{errors.reason}</FieldError>
+            <FieldError id={`${reason}-error`}>{errors.reason}</FieldError>
           )}
-          <p id="reason-hint" className="text-app-label text-ink-muted">
+          <p id={`${reason}-hint`} className="text-app-label text-ink-muted">
             Queda en la recepción, con quién la anuló y cuándo.
           </p>
         </div>

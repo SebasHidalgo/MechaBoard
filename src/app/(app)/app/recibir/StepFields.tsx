@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useRef, useState } from "react";
 import { legendClass } from "@/components/ui/field";
 import { FieldError } from "@/components/ui/field-error";
 import { Input } from "@/components/ui/input";
@@ -116,22 +116,25 @@ export function StepFields({
   photos?: PhotoStep;
 }) {
   const live = useHydrated();
+  const uid = useId();
+  const id = (name: string) => `${uid}-${name}`;
+  const words = useRef<HTMLTextAreaElement>(null);
   const [reported, setReported] = useState(v.reported);
   const field = (name: Field, hint = false) => ({
     "aria-invalid": errors[name] ? true : undefined,
     "aria-describedby":
-      [errors[name] && `${name}-error`, hint && `${name}-hint`]
+      [errors[name] && id(`${name}-error`), hint && id(`${name}-hint`)]
         .filter(Boolean)
         .join(" ") || undefined,
   });
   const err = (name: Field) =>
     errors[name] && (
-      <FieldError id={`${name}-error`}>{errors[name]}</FieldError>
+      <FieldError id={id(`${name}-error`)}>{errors[name]}</FieldError>
     );
   // A shortcut writes its sentence into the text, as a person would type it, so the draft and the leave prompt see it.
   const shortcut = (label: string) => {
-    const el = document.getElementById("reported");
-    if (!(el instanceof HTMLTextAreaElement)) return;
+    const el = words.current;
+    if (!el) return;
     Object.getOwnPropertyDescriptor(
       HTMLTextAreaElement.prototype,
       "value",
@@ -144,7 +147,7 @@ export function StepFields({
       {step === 2 && (
         <div className="group/brought grid gap-4 border-t-2 border-border-subtle pt-5">
           <label
-            htmlFor={BROUGHT}
+            htmlFor={id(BROUGHT)}
             className="flex min-h-tap-lg w-full cursor-pointer items-center justify-between gap-4 rounded-control border-2 border-border-strong bg-surface-raised px-4 active:bg-surface-sunken has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus"
           >
             <span className="grid gap-0.5 py-2">
@@ -154,7 +157,7 @@ export function StepFields({
               </span>
             </span>
             <input
-              id={BROUGHT}
+              id={id(BROUGHT)}
               type="checkbox"
               role="switch"
               name={BROUGHT}
@@ -175,13 +178,13 @@ export function StepFields({
           <div className="hidden gap-x-4 gap-y-6 group-has-checked/brought:grid sm:grid-cols-2">
             <div className="grid content-start gap-1.5">
               <label
-                htmlFor="broughtByName"
+                htmlFor={id("broughtByName")}
                 className="text-app-label font-bold"
               >
                 Nombre de quien lo trae
               </label>
               <Input
-                id="broughtByName"
+                id={id("broughtByName")}
                 name="broughtByName"
                 autoComplete="off"
                 autoCapitalize="words"
@@ -193,13 +196,13 @@ export function StepFields({
             </div>
             <div className="grid content-start gap-1.5">
               <label
-                htmlFor="broughtByPhone"
+                htmlFor={id("broughtByPhone")}
                 className="text-app-label font-bold"
               >
                 Su teléfono
               </label>
               <MaskedInput
-                id="broughtByPhone"
+                id={id("broughtByPhone")}
                 name="broughtByPhone"
                 format={PHONE}
                 autoComplete="off"
@@ -211,7 +214,7 @@ export function StepFields({
               />
               {err("broughtByPhone")}
               <p
-                id="broughtByPhone-hint"
+                id={id("broughtByPhone-hint")}
                 className="text-app-label text-ink-muted"
               >
                 Opcional; si lo escribe, va con el nombre.
@@ -245,11 +248,15 @@ export function StepFields({
             </fieldset>
           )}
           <div className="grid gap-1.5">
-            <label htmlFor="reported" className="text-app-label font-bold">
+            <label
+              htmlFor={id("reported")}
+              className="text-app-label font-bold"
+            >
               Lo que dice el cliente
             </label>
             <Textarea
-              id="reported"
+              ref={words}
+              id={id("reported")}
               name="reported"
               rows={5}
               className="min-h-36"
@@ -261,7 +268,10 @@ export function StepFields({
             />
             {err("reported")}
             {lastReported && (
-              <p id="reported-hint" className="text-app-label text-ink-muted">
+              <p
+                id={id("reported-hint")}
+                className="text-app-label text-ink-muted"
+              >
                 La última vez ({lastReported.at}): «{lastReported.text}»
               </p>
             )}
