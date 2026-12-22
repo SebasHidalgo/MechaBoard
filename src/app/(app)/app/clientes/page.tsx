@@ -26,6 +26,7 @@ import {
   type CustomerRow,
 } from "@/server/modules/customers/list";
 import { can } from "@/shared/permissions";
+import { Region, RegionTitle } from "@/components/ui/region";
 import { CustomerSearch } from "./CustomerSearch";
 import { NoAccess } from "./NoAccess";
 
@@ -92,14 +93,11 @@ export default async function Page({
       <div className="max-w-3xl">
         <CustomerSearch query={query} asked={asked} />
       </div>
-      <section aria-labelledby="lista" className="grid gap-4">
+      <Region className="grid gap-4">
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-          <h2
-            id="lista"
-            className="font-display text-app-title font-extrabold break-words"
-          >
+          <RegionTitle className="font-display text-app-title font-extrabold break-words">
             {query ? `Resultados para «${query}»` : "Todos los clientes"}
-          </h2>
+          </RegionTitle>
           <p
             aria-live="polite"
             className="numeric text-app-label text-ink-muted"
@@ -146,7 +144,7 @@ export default async function Page({
             }
           />
         )}
-      </section>
+      </Region>
     </div>
   );
 }

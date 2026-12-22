@@ -177,6 +177,7 @@ describe("which actions carry a one-time token", () => {
       revokeAction: null,
       changeRoleAction: null,
       checkRepeatAction: null,
+      checkEmailAction: null,
       searchOwnersAction: null,
       ownerAction: null,
       removeMemberAction: null,

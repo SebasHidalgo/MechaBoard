@@ -27,6 +27,7 @@ import { LIMITS } from "@/lib/customers";
 import { staleSafe } from "@/lib/stale-action";
 import { useFieldErrors } from "@/lib/use-field-errors";
 import { useHydrated } from "@/lib/use-hydrated";
+import { useEmailTwin } from "../clientes/email-twin";
 import { ActionBar } from "./ActionBar";
 import { receiveReceptionAction } from "./actions";
 import { sentTyped } from "./carried";
@@ -94,15 +95,16 @@ export function AcceptanceForm({
     }
   }, [reviewed]);
   const refused = refusalToast(state, SHOWN);
+  const emailTwin = useEmailTwin(shopId);
 
   const said = (name: string) =>
     errors[name] && (
       <FieldError id={id(`${name}-error`)}>{errors[name]}</FieldError>
     );
-  const invalid = (name: string, hint?: string) => ({
+  const invalid = (name: string, ...hints: (string | false)[]) => ({
     "aria-invalid": errors[name] ? true : undefined,
     "aria-describedby":
-      [errors[name] && id(`${name}-error`), hint && id(hint)]
+      [errors[name] && id(`${name}-error`), ...hints.map((h) => h && id(h))]
         .filter(Boolean)
         .join(" ") || undefined,
   });
@@ -219,9 +221,15 @@ export function AcceptanceForm({
               maxLength={LIMITS.email}
               placeholder="Ej.: nombre@correo.com"
               className="sm:max-w-md"
-              {...invalid("email", "email-hint")}
+              onChange={(e) => emailTwin.typed(e.currentTarget.value)}
+              {...invalid(
+                "email",
+                emailTwin.shown && "email-twin",
+                "email-hint",
+              )}
             />
             {said("email")}
+            {emailTwin.said(id("email-twin"))}
           </div>
         )}
         <div className={`${AT_COUNTER} grid gap-1.5`}>
@@ -286,8 +294,11 @@ export function AcceptanceForm({
             {...invalid("acceptedBy")}
           />
           {said("acceptedBy")}
-          {live && names.length > 1 && (
-            <fieldset className="mt-1 grid gap-2">
+          {names.length > 1 && (
+            <fieldset
+              disabled={!live}
+              className="mt-1 grid gap-2 noscript:hidden"
+            >
               <legend className={legendClass}>O toque quién es</legend>
               <div className="flex flex-wrap gap-2">
                 {names.map((n) => (

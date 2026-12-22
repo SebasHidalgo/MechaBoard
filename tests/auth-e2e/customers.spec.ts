@@ -4,6 +4,7 @@ import { createAccount, named, signIn } from "../support/auth";
 import { shopWithOwner } from "../support/shops";
 import { expect, test } from "../support/test";
 import { choose } from "../support/select";
+import { shots } from "../support/shots";
 import { toast } from "../support/toasts";
 import {
   fisica,
@@ -61,6 +62,7 @@ async function customer(
   c: {
     name: string;
     phone: string;
+    email?: string;
     idNumber?: string;
     idType?: "cedula_fisica" | "passport";
     notes?: string;
@@ -73,8 +75,8 @@ async function customer(
       t.owner.id,
     ]);
     const { rows } = await client.query<{ id: string }>(
-      `INSERT INTO customers (shop_id, kind, name, phone, landline_whatsapp, id_type, id_number, notes)
-       VALUES ($1, 'person', $2, $3, true, $4::id_type, $5, $6) RETURNING id`,
+      `INSERT INTO customers (shop_id, kind, name, phone, landline_whatsapp, id_type, id_number, notes, email)
+       VALUES ($1, 'person', $2, $3, true, $4::id_type, $5, $6, $7) RETURNING id`,
       [
         t.shopId,
         c.name,
@@ -82,6 +84,7 @@ async function customer(
         c.idNumber ? (c.idType ?? "cedula_fisica") : null,
         c.idNumber ?? null,
         c.notes ?? null,
+        c.email ?? null,
       ],
     );
     await client.query("COMMIT");
@@ -313,6 +316,61 @@ test("a repeated phone is refused at its field, and «Usar ese cliente» opens t
     [t.shopId],
   );
   expect(rows[0].n).toBe(1);
+});
+
+test("an email another customer has is said as it is typed, with a link to them, in the new form and in the edit, and saved all the same", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const t = await team("correo");
+  const shared = `pareja.${stamp()}@example.com`;
+  const id = await customer(t, {
+    name: "Begoña Núñez Quirós",
+    phone: mobile(),
+    email: shared,
+  });
+  const email = field(page, /^Correo/);
+  await signIn(page, t.reception.email);
+  await page.goto("/app/clientes/nuevo");
+  await field(page, "Nombre completo").fill("Otra Persona Ñ");
+  await field(page, "Teléfono").fill(shown(mobile()));
+  await email.pressSequentially(` ${shared.toUpperCase()}`);
+  await expect(email).toHaveAccessibleDescription(
+    "Este correo también lo tiene Begoña Núñez Quirós.",
+  );
+  const who = page.getByRole("link", { name: "Begoña Núñez Quirós" });
+  await expect(who).toHaveAttribute("href", `/app/clientes/${id}`);
+  await shots(page, "correo-repetido");
+  // It only says so: the link leaves a form with changes, and asks as any other.
+  await who.click();
+  await page
+    .getByRole("dialog", { name: /^Tiene cambios sin guardar/ })
+    .getByRole("button", { name: "Seguir editando" })
+    .click();
+  // Another address takes the notice away; the shared one is saved.
+  await email.fill(`sola.${stamp()}@example.com`);
+  await expect(who).toBeHidden();
+  await email.fill(shared.toUpperCase());
+  await expect(who).toBeVisible();
+  await page.getByRole("button", { name: "Guardar cliente" }).click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Otra Persona Ñ" }),
+  ).toBeVisible();
+  const { rows } = await db.query(
+    "SELECT count(*)::int AS n FROM customers WHERE shop_id = $1 AND email = $2",
+    [t.shopId, shared],
+  );
+  expect(rows[0].n).toBe(2);
+
+  // The edit: never the customer themselves, the rest counted.
+  await customer(t, { name: "Tercera Ñ", phone: mobile(), email: shared });
+  await page.goto(`/app/clientes/${id}/editar`);
+  await expect(email).toHaveValue(shared);
+  await email.fill("");
+  await email.fill(shared);
+  await expect(email).toHaveAccessibleDescription(
+    "Este correo también lo tienen Otra Persona Ñ y 1 cliente más.",
+  );
 });
 
 test("a saved note edited once the scripts run, then a save the server refuses: the note keeps the edit, never the saved one", async ({

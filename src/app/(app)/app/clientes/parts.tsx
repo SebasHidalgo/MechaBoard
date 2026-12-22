@@ -7,23 +7,22 @@ import {
   whatsappLink,
 } from "@/lib/customer-display";
 import { cn } from "@/lib/utils";
+import { RegionTitle } from "@/components/ui/region";
 
 // What the customer's and the vehicle's pages share: a section's heading, a data row, a phone with its actions, a voided reception's tag.
 
 export function Heading({
-  id,
   count,
   children,
 }: {
-  id: string;
   count?: number;
   children: React.ReactNode;
 }) {
   return (
     <div className="flex items-baseline justify-between gap-4">
-      <h2 id={id} className="font-display text-app-title font-extrabold">
+      <RegionTitle className="font-display text-app-title font-extrabold">
         {children}
-      </h2>
+      </RegionTitle>
       {count !== undefined && (
         <p className="numeric text-app-label text-ink-muted">{count}</p>
       )}
