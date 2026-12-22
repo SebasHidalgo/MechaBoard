@@ -11,6 +11,7 @@ import {
 } from "vitest";
 import { fold, lastYear } from "@/lib/vehicle-form";
 import type { Role } from "@/shared/permissions";
+import { eraseCustomer } from "./support/erase";
 import { teamShop } from "./support/team";
 import { mobile, plateOf, serial } from "../support/unique";
 
@@ -51,7 +52,7 @@ const {
   makesAction,
   modelsAction,
 } = await import("@/app/(app)/app/vehiculos/actions");
-const { createCustomer, customerTrail, eraseCustomer } =
+const { createCustomer, customerTrail } =
   await import("@/server/modules/customers/customers");
 const { vehicleById, vehicleTrail } =
   await import("@/server/modules/customers/vehicles");

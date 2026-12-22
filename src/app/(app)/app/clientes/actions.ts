@@ -1,8 +1,13 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { z } from "zod";
-import { customerFieldErrors } from "@/lib/customer-form";
+import {
+  customerFieldErrors,
+  NO_NAME,
+  NOT_THE_NAME,
+} from "@/lib/customer-form";
 import { ID_TYPES } from "@/lib/customers";
 import type { FlashCode } from "@/lib/flash";
 import { LIMITS } from "@/lib/customers";
@@ -13,11 +18,19 @@ import {
   receptionVehicleHref,
 } from "@/lib/reception";
 import { Refusal, shopAction } from "@/server/actions/build";
+import { logUnexpected } from "@/server/log";
 import {
   customerById,
   emailTwin,
+  eraseCustomer,
   liveRepeat,
 } from "@/server/modules/customers/customers";
+import {
+  CustomerErasedError,
+  NotFoundError,
+  OtherNameError,
+} from "@/server/modules/customers/errors";
+import { drainPhotoDeletions } from "@/server/modules/receptions/photos";
 import { saveCustomerForm } from "@/server/modules/customers/form";
 import { assertCan } from "@/shared/permissions";
 import { customerList } from "@/server/modules/customers/list";
@@ -121,6 +134,44 @@ export const updateCustomerAction = shopAction<typeof sent, Owner | undefined>(
         { reason: "cliente.no-esta" },
       );
     return save(form, ctx, id, "cliente-guardado");
+  },
+);
+
+function nameRefused(typed: string) {
+  const name = typed.trim() ? NOT_THE_NAME : NO_NAME;
+  return new Refusal(name, { fieldErrors: { name }, reason: "nombre" });
+}
+
+// «Borrar cliente», from its own page with the name typed (R16, F2-K); the files its erasure queued go right after.
+export const eraseCustomerAction = shopAction(
+  {
+    schema: sent,
+    once: "customerErase",
+    page: (form) => {
+      const id = String(form.get("customerId") ?? "");
+      return UUID.test(id) ? `/app/clientes/${id}/borrar` : null;
+    },
+  },
+  async (form, { ctx }) => {
+    const id = form.customerId ?? "";
+    const typed = form.name ?? "";
+    let done: FlashCode = "cliente-borrado";
+    try {
+      await eraseCustomer(ctx, id, typed);
+    } catch (e) {
+      if (e instanceof NotFoundError)
+        redirect("/app/clientes?aviso=cliente-no-esta");
+      if (e instanceof OtherNameError) throw nameRefused(typed);
+      if (!(e instanceof CustomerErasedError)) throw e;
+      done = "cliente-ya-borrado";
+    }
+    if (done === "cliente-borrado")
+      after(() =>
+        drainPhotoDeletions({ erasedIn: ctx.shopId }).catch((e: unknown) =>
+          logUnexpected("photo.drop_failed", e),
+        ),
+      );
+    redirect(`/app/clientes/${id}?aviso=${done}`);
   },
 );
 

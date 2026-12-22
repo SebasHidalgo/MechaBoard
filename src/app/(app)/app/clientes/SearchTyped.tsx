@@ -14,10 +14,22 @@ import {
 
 // What a page's search box says now, searched or not yet, for the links that take it along (docs/forms.md, "Searches").
 const Typed = createContext<RefObject<string> | null>(null);
+const Searched = createContext("");
 
-export function SearchTyped({ children }: { children: ReactNode }) {
-  const typed = useRef("");
-  return <Typed value={typed}>{children}</Typed>;
+/** `searched`: the search the page's answer is for, which its links already carry. */
+export function SearchTyped({
+  searched,
+  children,
+}: {
+  searched: string;
+  children: ReactNode;
+}) {
+  const typedRef = useRef("");
+  return (
+    <Typed value={typedRef}>
+      <Searched value={searched.trim()}>{children}</Searched>
+    </Typed>
+  );
 }
 
 export function useSaysTyped(value: string) {
@@ -37,6 +49,7 @@ export function TypedLink({
   param: string;
 }) {
   const typedRef = useContext(Typed);
+  const searched = useContext(Searched);
   const router = useRouter();
   return (
     <Link
@@ -44,7 +57,8 @@ export function TypedLink({
       href={href}
       onNavigate={(e) => {
         const now = typedRef?.current;
-        if (!now) return;
+        // Caught up: the page's own address says it, a plate as the shop writes it.
+        if (!now || now === searched) return;
         const to = new URL(href, location.href);
         to.searchParams.set(param, now);
         e.preventDefault();

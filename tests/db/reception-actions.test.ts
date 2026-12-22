@@ -13,6 +13,7 @@ import type { VehicleType } from "@/lib/customers";
 import { missingOf, MOVE_PROBLEM, STEP_PROBLEM } from "@/lib/reception";
 import { type FormStep, STEP_FIELDS } from "@/lib/step-values";
 import type { Role } from "@/shared/permissions";
+import { eraseCustomer } from "./support/erase";
 import { teamShop } from "./support/team";
 import { receiveAsOwner } from "../support/received";
 import { mobile, plateOf } from "../support/unique";
@@ -57,8 +58,7 @@ const {
   discardDraftAction,
   restartReceptionAction,
 } = await import("@/app/(app)/app/recibir/actions");
-const { createCustomer, eraseCustomer } =
-  await import("@/server/modules/customers/customers");
+const { createCustomer } = await import("@/server/modules/customers/customers");
 const { createVehicle, changeVehicleOwner } =
   await import("@/server/modules/customers/vehicles");
 const {

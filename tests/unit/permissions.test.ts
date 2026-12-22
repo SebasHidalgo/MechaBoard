@@ -129,6 +129,7 @@ describe("the actions", () => {
     expect(by({ action: "viewFullIdNumber" })).toEqual(["owner", "admin"]);
     expect(by({ action: "readCustomerTrail" })).toEqual(["owner", "admin"]);
     expect(by({ action: "eraseCustomer" })).toEqual(["owner"]);
+    expect(by({ action: "exportCustomer" })).toEqual(["owner"]);
     // Clientes, the section (F2-D): a mechanic reaches a vehicle through its reception.
     expect(by({ action: "browseCustomers" })).toEqual([
       "owner",

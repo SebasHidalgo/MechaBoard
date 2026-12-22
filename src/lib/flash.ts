@@ -25,6 +25,15 @@ const FLASH = {
   },
   "cliente-agregado": { variant: "success", text: "Cliente agregado." },
   "cliente-guardado": { variant: "success", text: "Cambios guardados." },
+  // Erased from its page (F2-K); a second tab finds it erased already.
+  "cliente-borrado": {
+    variant: "success",
+    text: "Se borraron los datos del cliente.",
+  },
+  "cliente-ya-borrado": {
+    variant: "info",
+    text: "Los datos de ese cliente ya estaban borrados.",
+  },
   "cliente-no-esta": {
     variant: "warning",
     text: "Ese cliente ya no está en el taller.",

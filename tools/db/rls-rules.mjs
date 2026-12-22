@@ -157,6 +157,8 @@ export const DEFINER_FUNCTIONS = {
     "app.customer_contacts(ids uuid[])",
     // Only whether a customer has an email (MB050), to who makes links, in their own shop.
     "app.customer_has_email(shop uuid, customer uuid)",
+    // Refuses anyone but an owner, in the caller's own shop (MB030).
+    "app.customer_export(customer uuid)",
     "app.has_owner(shop uuid)",
     "app.hold_shop(shop uuid)",
     "app.is_member()",

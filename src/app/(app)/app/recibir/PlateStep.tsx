@@ -66,7 +66,7 @@ export async function PlateStep({
           />
         )
       )}
-      <SearchTyped>
+      <SearchTyped searched={typed}>
         <CustomerSearch
           face
           query={typed}

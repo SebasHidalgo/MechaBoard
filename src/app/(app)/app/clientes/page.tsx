@@ -91,7 +91,7 @@ export default async function Page({
           </Link>
         }
       />
-      <SearchTyped>
+      <SearchTyped searched={query}>
         <div className="max-w-3xl">
           <CustomerSearch query={query} asked={asked} />
         </div>

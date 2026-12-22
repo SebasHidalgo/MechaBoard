@@ -5,7 +5,6 @@ import {
   createCustomer,
   customerById,
   customerTrail,
-  eraseCustomer,
   updateCustomer,
 } from "@/server/modules/customers/customers";
 import {
@@ -15,6 +14,7 @@ import {
   vehicleById,
 } from "@/server/modules/customers/vehicles";
 import { ForbiddenError, type Role } from "@/shared/permissions";
+import { eraseCustomer } from "./support/erase";
 import { as } from "./support/contexts";
 import { teamShop } from "./support/team";
 import { fisica, juridica, mobile, plateOf } from "../support/unique";

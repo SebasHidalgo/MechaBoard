@@ -80,12 +80,14 @@ export function ShopContact({
   );
 }
 
-/** Who keeps the customer's data, and with what. */
+/** Who keeps the customer's data, and with what; the whole notice behind it (R14, F2-K). */
 export function ShopFooter({
   shopName,
+  token,
   children,
 }: {
   shopName: string;
+  token: string;
   children?: React.ReactNode;
 }) {
   return (
@@ -101,6 +103,14 @@ export function ShopFooter({
           {brand.name}. Para verlos, corregirlos o borrarlos, escríbale al
           taller.
         </span>
+      </p>
+      <p>
+        <a
+          href={`/r/${token}/aviso`}
+          className="inline-flex min-h-tap items-center font-bold text-ink underline underline-offset-4 focus-visible:outline-3 focus-visible:outline-focus"
+        >
+          Aviso de privacidad
+        </a>
       </p>
       {children}
       <p className="text-app-meta">Enviado con {brand.name}.</p>

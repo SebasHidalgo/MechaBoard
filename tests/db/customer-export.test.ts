@@ -1,0 +1,300 @@
+import { strFromU8, unzipSync } from "fflate";
+import pg from "pg";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import type { CustomerData } from "@/lib/customer-export";
+import { type ShopContext, withShop } from "@/server/db";
+import type { Role } from "@/shared/permissions";
+import { RECEIVED, TO_CUSTOMER } from "../support/received";
+import { fisica, mobile, plateOf } from "../support/unique";
+import { eraseCustomer } from "./support/erase";
+import { teamShop } from "./support/team";
+
+// «Descargar sus datos» (docs/f2.md, R12, R16, F2-K): the owner's alone, everything the shop holds of that customer and nothing of another.
+
+const fake = vi.hoisted(() => ({
+  session: null as null | {
+    ctx: { profileId: string; shopId: string; role: Role };
+  },
+  files: new Map<string, Uint8Array>(),
+}));
+vi.mock("@/server/auth/session", async (original) => ({
+  ...(await original<typeof import("@/server/auth/session")>()),
+  shopSession: async () =>
+    fake.session ? { ok: true, session: fake.session } : { ok: false },
+}));
+vi.mock("next/server", async (original) => ({
+  ...(await original<typeof import("next/server")>()),
+  connection: async () => {},
+}));
+// Storage's links, and what each one hands over.
+vi.mock("@/server/photos/storage", async (original) => ({
+  ...(await original<typeof import("@/server/photos/storage")>()),
+  signedLinks: async (paths: string[]) =>
+    new Map(paths.map((p) => [p, `https://storage.test/${p}`])),
+}));
+
+const { GET } = await import("@/app/(app)/app/clientes/[id]/exportar/route");
+
+const owner = new pg.Pool({ connectionString: process.env.DIRECT_URL });
+type Team = Awaited<ReturnType<typeof teamShop>>;
+let shop: Team;
+let other: Team;
+let c: Awaited<ReturnType<typeof customer>>;
+
+// A customer whose every text is a word of their own.
+async function customer(s: Team, tag: string) {
+  const { rows } = await owner.query(
+    `INSERT INTO customers (shop_id, kind, name, phone, email, id_type, id_number, notes)
+     VALUES ($1, 'person', $2, $3, $4, 'cedula_fisica', $5, $6) RETURNING id`,
+    [
+      s.shopId,
+      `${tag} Nombre`,
+      `+506${mobile()}`,
+      `${tag.toLowerCase()}@example.com`,
+      fisica(),
+      `${tag} notas`,
+    ],
+  );
+  const id = rows[0].id as string;
+  const v = await owner.query(
+    "INSERT INTO vehicles (shop_id, customer_id, plate, type, make_other, model_other, engine) VALUES ($1, $2, $3, 'automobile', $4, $5, $6) RETURNING id",
+    [
+      s.shopId,
+      id,
+      plateOf("EX"),
+      `${tag} marca`,
+      `${tag} modelo`,
+      `${tag} motor`,
+    ],
+  );
+  const draft = async () =>
+    (
+      await owner.query(
+        "INSERT INTO receptions (shop_id, vehicle_id) VALUES ($1, $2) RETURNING id",
+        [s.shopId, v.rows[0].id],
+      )
+    ).rows[0].id as string;
+  const reception = await draft();
+  const paths = ["a", "b"].map(
+    () => `${s.shopId}/${reception}/${crypto.randomUUID()}/photo.jpg`,
+  );
+  await owner.query(
+    `UPDATE receptions SET ${TO_CUSTOMER}, odometer_unreadable = true, fuel_unreadable = true, damages = $2, reported = $3, belongings = $4, belongings_note = $5, brought_by_name = $6, photos_none_reason = $7 WHERE id = $1`,
+    [
+      reception,
+      JSON.stringify([{ zone: "hood", kind: "dent", note: `${tag} golpe` }]),
+      `${tag} reporta`,
+      JSON.stringify([{ item: "other", text: `${tag} silla` }]),
+      `${tag} valija`,
+      `${tag} trae`,
+      `${tag} sin cámara`,
+    ],
+  );
+  await owner.query(`UPDATE receptions SET ${RECEIVED} WHERE id = $1`, [
+    reception,
+  ]);
+  await owner.query("ALTER TABLE reception_photos DISABLE TRIGGER USER");
+  for (const [i, p] of paths.entries())
+    await owner.query(
+      "INSERT INTO reception_photos (shop_id, id, reception_id, slot, caption, path, thumb_path, bytes, width, height) VALUES ($1, gen_random_uuid(), $2, 'extra', $3, $4, $5, 1000, 1600, 1200)",
+      [
+        s.shopId,
+        reception,
+        `${tag} foto ${i + 1}`,
+        p,
+        p.replace("photo.jpg", "thumb.jpg"),
+      ],
+    );
+  await owner.query("ALTER TABLE reception_photos ENABLE TRIGGER USER");
+  await draft();
+  return { id, paths };
+}
+
+const download = async (
+  id: string,
+  role: Role | null = "owner",
+  s: Team = shop,
+) => {
+  fake.session = role && { ctx: s.ctx[role] };
+  return GET(new Request("http://x") as never, {
+    params: Promise.resolve({ id }),
+  });
+};
+// The database's own answer, as the app asks it for that person.
+const held = (ctx: ShopContext) =>
+  withShop(ctx, async (db) => {
+    const [row] = await db.$queryRaw<{ data: CustomerData | null }[]>`
+      SELECT app.customer_export(${c.id}::uuid) AS data`;
+    return row.data;
+  });
+const opened = async (r: Response) => {
+  const files = unzipSync(new Uint8Array(await r.arrayBuffer()));
+  return {
+    names: Object.keys(files),
+    text: (name: string) => strFromU8(files[name]),
+    all: Object.entries(files)
+      .filter(([n]) => !n.endsWith(".jpg"))
+      .map(([, b]) => strFromU8(b))
+      .join("\n"),
+  };
+};
+
+beforeAll(async () => {
+  shop = await teamShop("Exporta");
+  other = await teamShop("Exporta vecino");
+  c = await customer(shop, "Zeta");
+  await customer(shop, "Otra");
+  vi.stubGlobal("fetch", async (url: string) => {
+    const bytes = fake.files.get(String(url).split("storage.test/")[1]);
+    return bytes
+      ? new Response(bytes as Uint8Array<ArrayBuffer>)
+      : new Response(null, { status: 404 });
+  });
+});
+afterAll(async () => {
+  vi.unstubAllGlobals();
+  await shop.cleanUp();
+  await other.cleanUp();
+  await owner.end();
+});
+beforeEach(() => {
+  fake.files = new Map(c.paths.map((p) => [p, new Uint8Array([255, 216, 1])]));
+  vi.spyOn(console, "info").mockImplementation(() => {});
+});
+
+describe("who may download a customer's data", () => {
+  it("the owner; no other role, no one signed out, no other shop", async () => {
+    expect((await download(c.id)).status).toBe(200);
+    for (const role of ["admin", "reception", "mechanic"] as const)
+      expect((await download(c.id, role)).status, role).toBe(404);
+    expect((await download(c.id, null)).status).toBe(404);
+    expect((await download(c.id, "owner", other)).status).toBe(404);
+    expect((await download("not-an-id")).status).toBe(404);
+  });
+
+  it("the database refuses the others too, and shows another shop's owner nothing", async () => {
+    for (const role of ["admin", "reception", "mechanic"] as const)
+      await expect(held(shop.ctx[role]), role).rejects.toThrow(
+        "customer_contacts_not_allowed",
+      );
+    expect(await held(other.ctx.owner)).toBeNull();
+    expect(await held(shop.ctx.owner)).toMatchObject({
+      customer: { name: "Zeta Nombre" },
+    });
+  });
+
+  it("an erased customer has nothing left to hand over", async () => {
+    const gone = await customer(shop, "Ida");
+    await eraseCustomer(shop.ctx.owner, gone.id);
+    expect((await download(gone.id)).status).toBe(404);
+  });
+});
+
+describe("what it holds", () => {
+  it("everything of the customer, their photos too, and nothing of another", async () => {
+    const answer = await download(c.id);
+    expect(answer.headers.get("content-type")).toBe("application/zip");
+    expect(answer.headers.get("content-disposition")).toMatch(
+      /^attachment; filename="datos-del-cliente-\d{4}-\d\d-\d\d\.zip"$/,
+    );
+    expect(answer.headers.get("cache-control")).toBe("private, no-store");
+    const zip = await opened(answer);
+    for (const word of [
+      "Zeta Nombre",
+      "zeta@example.com",
+      "Zeta notas",
+      "Zeta marca",
+      "Zeta modelo",
+      "Zeta motor",
+      "Zeta golpe",
+      "Zeta reporta",
+      "Zeta silla",
+      "Zeta valija",
+      "Zeta trae",
+      "Zeta sin cámara",
+      "Ana Ñ Acepta",
+      "El cliente revisó y está de acuerdo.",
+      "En curso",
+    ])
+      expect(zip.all, word).toContain(word);
+    expect(zip.all).not.toContain("Otra");
+    expect(zip.names.filter((n) => n.endsWith(".jpg"))).toEqual([
+      expect.stringMatching(/^fotos\/R-\d{4}\/01-zeta-foto-1\.jpg$/),
+      expect.stringMatching(/^fotos\/R-\d{4}\/02-zeta-foto-2\.jpg$/),
+    ]);
+  });
+
+  it("a photo Storage does not hand over is said, and the rest still comes", async () => {
+    fake.files.delete(c.paths[1]);
+    const zip = await opened(await download(c.id));
+    expect(zip.names.filter((n) => n.endsWith(".jpg"))).toHaveLength(1);
+    expect(zip.text("LEAME.txt")).toContain("02-zeta-foto-2.jpg");
+  });
+
+  // A column added later is handed over, or named here with why not.
+  it("every column that tells of the customer is in it", async () => {
+    const LEFT_OUT: Record<string, string[]> = {
+      // Ids, and what the database derives.
+      customers: [
+        "id",
+        "shop_id",
+        "updated_at",
+        "erased_at",
+        "phone_line",
+        "landline_whatsapp",
+        "search_name",
+        "search_phone",
+      ],
+      vehicles: [
+        "id",
+        "shop_id",
+        "customer_id",
+        "updated_at",
+        "make_id",
+        "make_other",
+        "model_id",
+        "model_other",
+        "search_plate",
+        "search_car",
+      ],
+      // Ids, the save's own counts, and the staff who did it; the copies come under their own names.
+      receptions: [
+        "id",
+        "shop_id",
+        "vehicle_id",
+        "customer_id",
+        "step",
+        "revision",
+        "plate_snapshot",
+        "customer_snapshot",
+        "accepted_staff_id",
+        "voided_by",
+        "created_by",
+        "created_at",
+        "updated_at",
+        "updated_by",
+      ],
+    };
+    const { rows } = await owner.query(
+      "SELECT table_name AS t, column_name AS c FROM information_schema.columns WHERE table_schema = 'public' AND table_name = ANY($1)",
+      [Object.keys(LEFT_OUT)],
+    );
+    const data = (await held(shop.ctx.owner))!;
+    const given: Record<string, object> = {
+      customers: data.customer,
+      vehicles: data.vehicles[0],
+      receptions: data.receptions[0],
+    };
+    for (const { t, c: column } of rows)
+      if (!LEFT_OUT[t].includes(column))
+        expect(Object.keys(given[t]), `${t}.${column}`).toContain(column);
+  });
+});

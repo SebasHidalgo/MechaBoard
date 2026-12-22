@@ -35,6 +35,7 @@ export type Attempt =
   | { action: "viewFullIdNumber" }
   | { action: "readCustomerTrail" }
   | { action: "eraseCustomer" }
+  | { action: "exportCustomer" }
   // Clientes, the section (F2-D); a mechanic reaches a vehicle through its reception.
   | { action: "browseCustomers" }
   // Receiving a vehicle and its drafts (F2-F); a mechanic reads a reception once received.
@@ -83,6 +84,7 @@ export function can(actor: Role, a: Attempt): boolean {
     case "readEvidence":
       return actor === "owner" || actor === "admin";
     case "eraseCustomer":
+    case "exportCustomer":
       return actor === "owner";
     case "correctReception":
       return (

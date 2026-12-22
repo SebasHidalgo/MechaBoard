@@ -84,7 +84,7 @@ export function Gate({
             <CodeAsk g={g} token={token} said={said} remember={remember} />
           )}
         </section>
-        <ShopFooter shopName={g.shopName} />
+        <ShopFooter shopName={g.shopName} token={token} />
       </main>
     </div>
   );

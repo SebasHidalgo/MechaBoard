@@ -11,6 +11,12 @@ export const ID_TYPES = [
 ] as const;
 export type IdType = (typeof ID_TYPES)[number];
 
+const letters = new Intl.Collator("es", { sensitivity: "base" });
+const spaced = (name: string) => name.trim().replace(/\s+/g, " ");
+/** Whether a name typed to confirm is the customer's (R16): no accent, capital or extra space counts; an ñ does. */
+export const sameName = (typed: string, name: string) =>
+  spaced(typed) !== "" && letters.compare(spaced(typed), spaced(name)) === 0;
+
 // What the vehicle is (docs/f2.md, F2-E2); the plate is written apart from it, whole (F2-F4).
 export const VEHICLE_TYPES = [
   "automobile",

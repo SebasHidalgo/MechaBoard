@@ -2116,6 +2116,9 @@ BEGIN
   ELSIF NEW.erased_at IS NOT NULL THEN
     INSERT INTO public.customer_events (shop_id, actor_id, action, customer_id)
     VALUES (NEW.shop_id, app.profile_id(), 'customer.erased', NEW.id);
+    -- Equipo's Historial keeps who and when, and nothing that says which customer (R16, F2-K).
+    INSERT INTO public.membership_events (shop_id, actor_id, action)
+    VALUES (NEW.shop_id, app.profile_id(), 'customer.erased');
     -- Their links end at once (R10, F2-J), and their codes and sessions go (F2-J4).
     UPDATE public.reception_links l SET revoked_at = now()
     WHERE l.shop_id = NEW.shop_id AND l.revoked_at IS NULL
@@ -2731,7 +2734,7 @@ $$;
 CREATE OR REPLACE TRIGGER reception_photos_guard BEFORE INSERT OR DELETE ON public.reception_photos
   FOR EACH ROW EXECUTE FUNCTION app.reception_photos_guard();
 
--- A photo's row gone: its files wait in photo_deletions for Storage's API, which alone deletes an object (no statement may); who took it out deletes them at once (F2-I2), an erasure's the daily job alone (F2-J).
+-- A photo's row gone: its files wait in photo_deletions for Storage's API, which alone deletes an object (no statement may); who took it out deletes them at once (F2-I2), an erasure's only the server's key does (F2-J, F2-K).
 CREATE OR REPLACE FUNCTION app.reception_photos_gone() RETURNS trigger
   LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
   AS $$
@@ -2910,6 +2913,57 @@ BEGIN
     SELECT c.id, c.phone_before, c.phone_after
     FROM public.reception_corrections c
     WHERE c.shop_id = app.shop_id() AND c.reception_id = ANY (ids) AND c.part = 'brought_by';
+END
+$$;
+
+-- Everything the shop holds of a customer, to hand over when they ask (R16, F2-K): the owner's alone (R12), in their shop; nothing once erased.
+CREATE OR REPLACE FUNCTION app.customer_export(customer uuid) RETURNS jsonb
+  LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = ''
+  AS $$
+DECLARE
+  shop uuid := app.shop_id();
+BEGIN
+  IF app.actor_role() IS DISTINCT FROM 'owner' THEN
+    RAISE EXCEPTION 'customer_contacts_not_allowed' USING ERRCODE = 'MB030';
+  END IF;
+  RETURN (
+    SELECT jsonb_build_object(
+      'customer', jsonb_build_object('kind', c.kind, 'name', c.name, 'phone', c.phone, 'has_whatsapp', c.has_whatsapp,
+        'email', c.email, 'id_type', c.id_type, 'id_number', c.id_number, 'contact_name', c.contact_name,
+        'contact_phone', c.contact_phone, 'notes', c.notes, 'created_at', c.created_at),
+      'vehicles', coalesce((
+        SELECT jsonb_agg(jsonb_build_object('plate', v.plate, 'no_plate', v.no_plate, 'type', v.type,
+          'make', coalesce(k.name, v.make_other), 'model', coalesce(m.name, v.model_other), 'year', v.year, 'color', v.color,
+          'vin', v.vin, 'fuel', v.fuel, 'engine', v.engine, 'created_at', v.created_at) ORDER BY v.created_at, v.id)
+        FROM public.vehicles v
+        LEFT JOIN public.vehicle_makes k ON k.id = v.make_id
+        LEFT JOIN public.vehicle_models m ON m.make_id = v.make_id AND m.id = v.model_id
+        WHERE v.shop_id = shop AND v.customer_id = c.id), '[]'),
+      'receptions', coalesce((
+        SELECT jsonb_agg(jsonb_build_object('number', r.number, 'status', r.status,
+          'plate', coalesce(r.plate_snapshot, v.plate), 'no_plate', v.no_plate, 'type', v.type,
+          'customer_name', r.customer_snapshot ->> 'name', 'brought_by_name', r.brought_by_name,
+          'brought_by_phone', r.brought_by_phone, 'reported', r.reported, 'odometer_km', r.odometer_km,
+          'odometer_unreadable', r.odometer_unreadable, 'fuel', r.fuel, 'fuel_unreadable', r.fuel_unreadable,
+          'damage_drawing', r.damage_drawing, 'damages', r.damages, 'belongings', r.belongings,
+          'belongings_note', r.belongings_note, 'photos_none_reason', r.photos_none_reason)
+          || jsonb_build_object('received_at', r.received_at, 'promised_at', r.promised_at, 'accepted_via', r.accepted_via,
+          'accepted_by', r.accepted_by, 'accepted_email', r.accepted_email, 'accepted_at', r.accepted_at,
+          'terms_version', r.terms_version, 'terms_text', r.terms_text, 'voided_at', r.voided_at, 'void_reason', r.void_reason,
+          'photos', coalesce((
+            SELECT jsonb_agg(jsonb_build_object('slot', p.slot, 'zone', p.zone, 'caption', p.caption, 'path', p.path)
+                             ORDER BY p.created_at, p.id)
+            FROM public.reception_photos p WHERE p.shop_id = shop AND p.reception_id = r.id), '[]'),
+          'corrections', coalesce((
+            SELECT jsonb_agg(jsonb_build_object('part', x.part, 'before', x.before, 'after', x.after,
+                             'phone_before', x.phone_before, 'phone_after', x.phone_after, 'created_at', x.created_at)
+                             ORDER BY x.created_at, x.id)
+            FROM public.reception_corrections x WHERE x.shop_id = shop AND x.reception_id = r.id), '[]'))
+          ORDER BY r.received_at NULLS LAST, r.created_at, r.id)
+        FROM public.receptions r JOIN public.vehicles v ON v.shop_id = r.shop_id AND v.id = r.vehicle_id
+        WHERE r.shop_id = shop AND r.customer_id = c.id), '[]'))
+    FROM public.customers c
+    WHERE c.shop_id = shop AND c.id = customer AND c.erased_at IS NULL);
 END
 $$;
 
@@ -3125,6 +3179,11 @@ BEGIN
     IF accepting THEN
       IF OLD.status <> 'received' OR OLD.accepted_via IS DISTINCT FROM 'link' OR OLD.accepted_at IS NOT NULL THEN
         RAISE EXCEPTION 'reception_acceptance_done' USING ERRCODE = 'MB048';
+      END IF;
+      -- Never once its customer is erased (F2-K): its link has ended, and nothing takes its place.
+      IF EXISTS (SELECT 1 FROM public.customers c
+                 WHERE c.shop_id = OLD.shop_id AND c.id = OLD.customer_id AND c.erased_at IS NOT NULL) THEN
+        RAISE EXCEPTION 'customer_erased' USING ERRCODE = 'MB029';
       END IF;
       reason := NEW.accepted_by;
       mail := NEW.accepted_email;
@@ -4254,7 +4313,7 @@ GRANT EXECUTE ON FUNCTION app.strip_separators(text), app.plate_key(text, boolea
 GRANT EXECUTE ON FUNCTION app.next_reception_number(uuid), app.damage_drawing(public.vehicle_type), app.damage_zones(text),
   app.damages_ok(text, jsonb), app.belonging_items(), app.belongings_ok(jsonb), app.without_key(jsonb, text),
   app.cr_day(timestamptz), app.hold_reception(uuid) TO app_user;
-GRANT EXECUTE ON FUNCTION app.reception_contacts(uuid[]), app.correction_contacts(uuid[]),
+GRANT EXECUTE ON FUNCTION app.reception_contacts(uuid[]), app.correction_contacts(uuid[]), app.customer_export(uuid),
   app.photo_seen(uuid, uuid), app.photo_kept(uuid, uuid), app.customer_has_email(uuid, uuid) TO app_user;
 -- Live updates (section 19): Realtime's check runs as the JWT's role, authenticated; the Data API's roles run nothing else of ours.
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA app FROM anon, authenticated;

@@ -239,6 +239,15 @@ export function AcceptanceForm({
           <p className="numeric text-app-meta text-ink-muted">
             Texto de aceptación, versión {terms.version}
           </p>
+          {/* In another tab: what this form holds stays. */}
+          <a
+            href="/app/ajustes/aviso"
+            target="_blank"
+            rel="noopener"
+            className="inline-flex min-h-tap items-center justify-self-start font-semibold underline underline-offset-4 focus-visible:outline-3 focus-visible:outline-focus"
+          >
+            Ver el aviso de privacidad para el cliente
+          </a>
         </div>
         <div className={`${AT_COUNTER} grid gap-1.5`}>
           <label className="group/agreed flex min-h-tap-lg cursor-pointer items-center gap-3 rounded-control border-2 border-border-strong bg-surface-raised px-4 py-2 has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus has-aria-invalid:border-danger has-aria-invalid:bg-danger-soft">

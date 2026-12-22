@@ -1,13 +1,11 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { ZodError } from "zod";
-import {
-  createCustomer,
-  eraseCustomer,
-} from "@/server/modules/customers/customers";
+import { createCustomer } from "@/server/modules/customers/customers";
 import { ID_CHECKS_PER_HOUR } from "@/server/modules/customers/id-checks";
 import { searchCustomers } from "@/server/modules/customers/search";
 import { createVehicle } from "@/server/modules/customers/vehicles";
 import type { Role } from "@/shared/permissions";
+import { eraseCustomer } from "./support/erase";
 import { as, owner } from "./support/contexts";
 import { teamShop } from "./support/team";
 

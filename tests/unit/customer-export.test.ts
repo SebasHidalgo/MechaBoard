@@ -1,0 +1,231 @@
+import { strFromU8, unzipSync } from "fflate";
+import { describe, expect, it } from "vitest";
+import {
+  exportFiles,
+  photoFiles,
+  type CustomerData,
+} from "@/lib/customer-export";
+import { zipStream } from "@/server/zip";
+
+// An access request's answer (docs/f2.md, R16, F2-K): the customer's data in words, as JSON and CSV, and their photos.
+
+const at = new Date("2026-12-22T20:30:00Z");
+const shop = { name: "Taller Ñ", phone: "2222-3333" };
+const reception: CustomerData["receptions"][number] = {
+  number: 142,
+  status: "received",
+  plate: "BTR482",
+  no_plate: false,
+  type: "automobile",
+  customer_name: "Begoña Ñúñez",
+  brought_by_name: "Beto",
+  brought_by_phone: "+50688881234",
+  reported: "Suena; al frenar\nen seco",
+  odometer_km: 84500,
+  odometer_unreadable: false,
+  fuel: 2,
+  fuel_unreadable: false,
+  damage_drawing: "car",
+  damages: [{ zone: "hood", kind: "dent", note: "=1+1" }],
+  belongings: [{ item: "other", text: "Silla de bebé" }],
+  belongings_note: "En la valija",
+  photos_none_reason: null,
+  received_at: "2026-12-22T15:00:00Z",
+  promised_at: "2026-12-24T22:00:00Z",
+  accepted_via: "link",
+  accepted_by: "Begoña Ñúñez",
+  accepted_email: "begona@example.com",
+  accepted_at: "2026-12-22T16:00:00Z",
+  terms_version: "1.1",
+  terms_text: "El cliente revisó.",
+  voided_at: null,
+  void_reason: null,
+  photos: [
+    { slot: "front", zone: null, caption: null, path: "s/r/a/photo.jpg" },
+    {
+      slot: "extra",
+      zone: null,
+      caption: "Rayón / tapa",
+      path: "s/r/b/photo.jpg",
+    },
+  ],
+  corrections: [
+    {
+      part: "reported",
+      before: { reported: "Suena" },
+      after: { reported: "Suena; al frenar\nen seco" },
+      phone_before: null,
+      phone_after: null,
+      created_at: "2026-12-22T15:30:00Z",
+    },
+  ],
+};
+const data: CustomerData = {
+  customer: {
+    kind: "person",
+    name: "Begoña Ñúñez",
+    phone: "+50688124471",
+    has_whatsapp: true,
+    email: "begona@example.com",
+    id_type: "cedula_fisica",
+    id_number: "102340567",
+    contact_name: null,
+    contact_phone: null,
+    notes: "Prefiere la tarde",
+    created_at: "2026-12-01T15:00:00Z",
+  },
+  vehicles: [
+    {
+      plate: "BTR482",
+      no_plate: false,
+      type: "automobile",
+      make: "Toyota",
+      model: "Yaris",
+      year: 2019,
+      color: "red",
+      vin: "JTDBR32E720123456",
+      fuel: "gasoline",
+      engine: "1.5",
+      created_at: "2026-12-01T15:00:00Z",
+    },
+  ],
+  receptions: [reception],
+};
+
+const byName = (files: { name: string; text: string }[]) =>
+  Object.fromEntries(files.map((f) => [f.name, f.text]));
+
+describe("a customer's data, to hand over", () => {
+  it("the JSON holds each thing in words, with the photos' files", () => {
+    const files = byName(exportFiles(data, { shop, at, missing: [] }));
+    expect(Object.keys(files).sort()).toEqual([
+      "LEAME.txt",
+      "cliente.csv",
+      "correcciones.csv",
+      "datos.json",
+      "recepciones.csv",
+      "vehiculos.csv",
+    ]);
+    const json = JSON.parse(files["datos.json"]);
+    expect(json).toMatchObject({
+      taller: { nombre: "Taller Ñ", telefono: "2222-3333" },
+      cliente: {
+        nombre: "Begoña Ñúñez",
+        telefono: "8812-4471",
+        correo: "begona@example.com",
+        tipo_identificacion: "Cédula física",
+        identificacion: "1-0234-0567",
+        notas: "Prefiere la tarde",
+      },
+      vehiculos: [
+        {
+          placa: "BTR-482",
+          tipo: "Automóvil",
+          marca: "Toyota",
+          color: "Rojo",
+          vin: "JTDBR32E720123456",
+        },
+      ],
+      recepciones: [
+        {
+          numero: "R-0142",
+          estado: "Recibida",
+          placa: "BTR-482",
+          lo_trajo: "Beto",
+          telefono_de_quien_lo_trajo: "8888-1234",
+          reporto: "Suena; al frenar\nen seco",
+          pertenencias: "Silla de bebé",
+          acepto: "Begoña Ñúñez",
+          correo_de_la_aceptacion: "begona@example.com",
+          texto_aceptado: "El cliente revisó.",
+          correcciones: [{ que: "Qué reporta el cliente", antes: "Suena" }],
+          fotos: [
+            { archivo: "fotos/R-0142/01-frente.jpg", que_muestra: "Frente" },
+            {
+              archivo: "fotos/R-0142/02-rayon-tapa.jpg",
+              que_muestra: "Rayón / tapa",
+            },
+          ],
+        },
+      ],
+    });
+    expect(json.recepciones[0].danos).toContain("Capó");
+    expect(photoFiles(data).map((p) => p.path)).toEqual([
+      "s/r/a/photo.jpg",
+      "s/r/b/photo.jpg",
+    ]);
+  });
+
+  it("a photo that could not be read is said, and its file is not promised", () => {
+    const files = byName(
+      exportFiles(data, { shop, at, missing: ["s/r/b/photo.jpg"] }),
+    );
+    expect(files["LEAME.txt"]).toContain("fotos/R-0142/02-rayon-tapa.jpg");
+    expect(JSON.parse(files["datos.json"]).recepciones[0].fotos[1]).toEqual({
+      archivo: null,
+      que_muestra: "Rayón / tapa",
+    });
+  });
+
+  it("a reception in progress has no number: its folder is its plate's", () => {
+    const draft = {
+      ...reception,
+      number: null,
+      status: "draft" as const,
+      received_at: null,
+    };
+    const names = photoFiles({ ...data, receptions: [draft] }).map(
+      (p) => p.name,
+    );
+    expect(names[0]).toBe("fotos/en-curso-btr482/01-frente.jpg");
+  });
+
+  it("the CSV opens in a spreadsheet: quoted where it must be, and no cell runs as a formula", () => {
+    const cliente = (notes: string | null) =>
+      exportFiles(
+        { ...data, customer: { ...data.customer, notes } },
+        { shop, at, missing: [] },
+      ).find((f) => f.name === "cliente.csv")!.text;
+    const [head, row] = cliente('x;y, "ya"').split("\r\n");
+    expect(head).toMatch(/^\ufefftipo;nombre;/);
+    expect(row).toContain(';"x;y, ""ya""";');
+    expect(cliente("uno\ndos")).toContain(';"uno\ndos";');
+    expect(cliente(null)).not.toContain("null");
+    for (const cell of ["=1+1", "+1 212", "-3", "@x", "\t=1"])
+      expect(cliente(cell), cell).toContain(`;'${cell};`);
+    // No row, no table: the mark alone.
+    expect(
+      exportFiles({ ...data, vehicles: [] }, { shop, at, missing: [] }).find(
+        (f) => f.name === "vehiculos.csv",
+      )!.text,
+    ).toBe("\ufeff");
+  });
+});
+
+describe("the ZIP", () => {
+  it("streams each file as it comes, and opens whole", async () => {
+    async function* files() {
+      yield {
+        name: "a.txt",
+        bytes: new TextEncoder().encode("Ñandú ".repeat(99)),
+      };
+      yield { name: "fotos/b.jpg", bytes: new Uint8Array([1, 2, 3]) };
+    }
+    const zip = new Uint8Array(
+      await new Response(zipStream(files())).arrayBuffer(),
+    );
+    const open = unzipSync(zip);
+    expect(strFromU8(open["a.txt"])).toBe("Ñandú ".repeat(99));
+    expect([...open["fotos/b.jpg"]]).toEqual([1, 2, 3]);
+  });
+
+  it("a file that fails ends the download as failed, never as a whole ZIP", async () => {
+    async function* files() {
+      yield { name: "a.txt", bytes: new Uint8Array([1]) };
+      throw new Error("no more");
+    }
+    await expect(
+      new Response(zipStream(files())).arrayBuffer(),
+    ).rejects.toThrow();
+  });
+});

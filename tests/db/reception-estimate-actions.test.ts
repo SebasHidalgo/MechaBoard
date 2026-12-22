@@ -9,6 +9,7 @@ import {
   vi,
 } from "vitest";
 import type { Role } from "@/shared/permissions";
+import { eraseCustomer } from "./support/erase";
 import { teamShop } from "./support/team";
 import { mobile, plateOf } from "../support/unique";
 
@@ -42,8 +43,7 @@ vi.mock("next/cache", () => ({
 
 const { setEstimateAction, voidReceptionAction } =
   await import("@/app/(app)/app/recepciones/actions");
-const { createCustomer, eraseCustomer } =
-  await import("@/server/modules/customers/customers");
+const { createCustomer } = await import("@/server/modules/customers/customers");
 const { createVehicle } = await import("@/server/modules/customers/vehicles");
 const { listMembershipEvents } = await import("@/server/modules/shops/members");
 const {

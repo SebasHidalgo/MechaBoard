@@ -626,7 +626,7 @@ function ReceiptPage({
           </div>
         </section>
 
-        <ShopFooter shopName={r.shop_name}>
+        <ShopFooter shopName={r.shop_name} token={token}>
           <p className="rounded-control border-2 border-warning bg-warning-soft px-3 py-2 numeric text-ink">
             Este enlace vence el {dayLong(crDay(r.expires_at))}. Si lo necesita
             después, pídale otro al taller.

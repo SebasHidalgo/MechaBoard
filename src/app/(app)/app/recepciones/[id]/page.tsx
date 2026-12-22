@@ -269,6 +269,13 @@ export default async function Page({
             : `Se recibió sin el cliente: acepta en su enlace, donde revisa lo anotado y escribe su nombre. Se lo envía ${roleName("reception")}, ${roleName("admin")} o el ${roleName("owner")}.`}
         </Notice>
       )}
+      {accepted.pending && r.erased && !r.voided && (
+        // Its acceptance can never come: the page says why (F2-K).
+        <Notice title="Quedó sin aceptar">
+          Los datos del cliente se borraron antes de que la aceptara, así que ya
+          no se puede aceptar. Queda para consulta.
+        </Notice>
+      )}
       {r.keptUntil && (
         <Notice title="Respaldo de esta recepción">
           <span className="numeric">
@@ -347,7 +354,9 @@ export default async function Page({
                   <Row term="Aceptación">
                     <span className="numeric wrap-anywhere">
                       {accepted.pending
-                        ? "El cliente no la aceptó."
+                        ? r.erased && !r.voided
+                          ? "Quedó sin aceptar: los datos del cliente se borraron."
+                          : "El cliente no la aceptó."
                         : ended(acceptedLine(accepted))}
                     </span>
                   </Row>
