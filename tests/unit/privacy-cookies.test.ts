@@ -79,10 +79,10 @@ describe("/privacidad", () => {
     expect(html).toContain(name);
   });
 
-  it("is version 1.14", () => {
+  it("is version 1.15", () => {
     expect(PRIVACY).toEqual({
-      version: "1.14",
-      date: "22 de diciembre de 2026",
+      version: "1.15",
+      date: "23 de diciembre de 2026",
     });
   });
 
@@ -198,8 +198,16 @@ describe("/privacidad", () => {
       "se guardan en Supabase y pasan por Vercel, y los correos con códigos los envía Resend: los tres, en Estados Unidos",
     ],
     [
-      "that nothing goes on its own (R15)",
-      "Mientras el taller no borre a un cliente, sus datos, sus recepciones y sus fotos se conservan",
+      "how long a customer's data stays, and what comes after 5 years (R15, F2-K2)",
+      "Mientras el taller no borre a un cliente, sus datos, sus recepciones y sus fotos se conservan, hasta 5 años después de su última recepción (o de agregarlo, si no tuvo ninguna). Entonces el Dueño del taller ve un aviso en la aplicación: puede borrarlo o conservarlo, y en un año le volvemos a preguntar. Si en 30 días no responde, la limpieza diaria borra al cliente como si lo hubiera borrado el Dueño.",
+    ],
+    [
+      "the notice's version with each acceptance (R14, F2-K2)",
+      "y qué versión del aviso de privacidad para el cliente estaba vigente",
+    ],
+    [
+      "what a download leaves out, and the line it leaves (F2-K2)",
+      "La descarga no incluye quién trajo el vehículo, que es otra persona, y cada una queda anotada en el historial del taller: quién la hizo, de cuál cliente y cuándo.",
     ],
     ["a draft's end (R15)", "después de 7 días sin cambios"],
     ["what an erasure takes at once (R16)", "se borran de una vez"],
@@ -234,7 +242,7 @@ describe("/privacidad", () => {
     ],
     [
       "the hash of an identification Recepción checks (R12)",
-      "guardamos una huella (hash) de ella, para limitar cuántas puede revisar. Cuenta por un día, y las revisiones siguientes la borran; si el taller borra al cliente, la de su identificación se borra de una vez",
+      "guardamos una huella (hash) de ella, para limitar cuántas puede revisar. Cuenta solo ese día, y se borra en la limpieza diaria siguiente; si el taller borra al cliente, la de su identificación se borra de una vez",
     ],
     [
       "what the export holds, and no more (R16)",
@@ -257,8 +265,14 @@ describe("/privacidad", () => {
     expect(customers).not.toContain("todo lo que guarda");
   });
 
-  it("promises no deletion of a customer that nothing does yet (R15)", () => {
-    expect(customers).not.toMatch(/5 años|90 días|automátic/);
+  // R15 (F2-K2): the database decides who is due, when they go and how long «Conservar» lasts.
+  it("the years and the days it promises are the database's", () => {
+    const sql = readFileSync("prisma/sql/bootstrap.sql", "utf8");
+    const part = (name: string) =>
+      sql.split(`CREATE OR REPLACE FUNCTION app.${name}(`)[1].split("$$;")[0];
+    expect(part("customer_due")).toContain("interval '5 years'");
+    expect(part("erase_due_customers")).toContain("interval '30 days'");
+    expect(part("customer_retention_guard")).toContain("interval '1 year'");
   });
 
   // F1-K amendment 6: the admin's log as it is, never "not even you" (the project's owner can, from Supabase).

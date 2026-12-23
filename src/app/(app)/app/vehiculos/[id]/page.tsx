@@ -95,13 +95,13 @@ export default async function Page({
         back={{ href: `/app/clientes/${v.owner.id}`, label: "Cliente" }}
         title={
           v.noPlate ? (
-            <span className="plate-text wrap-anywhere">{v.plate}</span>
+            <span className="plate-text">{v.plate}</span>
           ) : (
             <PlateBadge size="lg" plate={plateShown(v.plate, false)} />
           )
         }
         lead={
-          <span className="font-semibold break-words text-ink">
+          <span className="font-semibold text-ink">
             {v.noPlate && "Sin placa · "}
             {name}
           </span>
@@ -131,7 +131,7 @@ export default async function Page({
                 <div className="grid min-w-0 gap-0.5">
                   <Link
                     href={`/app/clientes/${v.owner.id}`}
-                    className="inline-flex items-center justify-self-start text-app-field font-bold break-words underline underline-offset-4"
+                    className="inline-flex items-center justify-self-start text-app-field font-bold underline underline-offset-4"
                   >
                     {v.owner.name ?? "Cliente borrado"}
                   </Link>
@@ -199,7 +199,7 @@ export default async function Page({
                   >
                     <Link
                       href={`/app/clientes/${o.customer.id}`}
-                      className="inline-flex items-center justify-self-start font-semibold break-words underline underline-offset-4"
+                      className="inline-flex items-center justify-self-start font-semibold underline underline-offset-4"
                     >
                       {o.customer.name ?? "Cliente borrado"}
                     </Link>
@@ -232,7 +232,7 @@ export default async function Page({
                     >
                       {whenOf.format(e.createdAt)}
                     </time>
-                    <span className="break-words">
+                    <span>
                       <TrailText
                         line={vehicleTrailLine(e, {
                           team: can(ctx.role, { action: "viewTeam" }),
@@ -287,7 +287,7 @@ function Data({ vehicle: v }: { vehicle: Vehicle }) {
           term={v.noPlate ? "Sin placa / extranjera" : "Placa"}
           className={cn(line, "col-span-2")}
         >
-          <span className="plate-text font-semibold wrap-anywhere">
+          <span className="plate-text font-semibold">
             {plateShown(v.plate, v.noPlate)}
           </span>
         </Row>
@@ -295,18 +295,10 @@ function Data({ vehicle: v }: { vehicle: Vehicle }) {
           <span className="font-semibold">{VEHICLE_TYPE_LABEL[v.type]}</span>
         </Row>
         <Row term="Marca" className={line}>
-          {make ? (
-            <span className="font-semibold break-words">{make}</span>
-          ) : (
-            missing
-          )}
+          {make ? <span className="font-semibold">{make}</span> : missing}
         </Row>
         <Row term="Modelo" className={cn(line, beside)}>
-          {model ? (
-            <span className="font-semibold break-words">{model}</span>
-          ) : (
-            missing
-          )}
+          {model ? <span className="font-semibold">{model}</span> : missing}
         </Row>
         <Row term="Año" className={line}>
           {v.year ? (
@@ -340,16 +332,14 @@ function Data({ vehicle: v }: { vehicle: Vehicle }) {
         </Row>
         <Row term="Motor" className={cn(line, beside)}>
           {v.engine ? (
-            <span className="font-semibold break-words">{v.engine}</span>
+            <span className="font-semibold">{v.engine}</span>
           ) : (
             missing
           )}
         </Row>
         <Row term="VIN" className="col-span-2">
           {v.vin ? (
-            <span className="plate-text font-semibold wrap-anywhere">
-              {v.vin}
-            </span>
+            <span className="plate-text font-semibold">{v.vin}</span>
           ) : (
             missing
           )}

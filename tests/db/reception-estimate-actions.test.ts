@@ -279,7 +279,7 @@ describe("the estimated date (F2-J3)", () => {
     expect(await row(r.id)).toMatchObject({ promised_at: null });
   });
 
-  it("a reception voided while the page was open lands on its page, said; its customer erased, it is still set", async () => {
+  it("a reception voided while the page was open lands on its page, said; its customer erased, too (F2-K2)", async () => {
     const voided = await received();
     as("owner");
     const f = new FormData();
@@ -297,7 +297,8 @@ describe("the estimated date (F2-J3)", () => {
     await eraseCustomer(shop.ctx.owner, erased.customer);
     expect(
       landing(await estimate(erased.id, { date: inDays(2), time: "10:00" })),
-    ).toBe(`/app/recepciones/${erased.id}?aviso=fecha-estimada`);
+    ).toBe(`/app/recepciones/${erased.id}?aviso=fecha-borrado`);
+    expect(await row(erased.id)).toMatchObject({ promised_at: null });
   });
 
   it("one waiting for the customer's acceptance takes it too", async () => {

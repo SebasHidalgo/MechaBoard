@@ -8,13 +8,13 @@ import { FormAnswer } from "./PageForm";
 // The sign-in's six boxes in one of the link's forms (F2-J5): the sixth digit sends it; each answer brings new, empty ones by their `key`.
 export function CodeBoxes({
   lead,
-  hint,
+  sends,
   error,
   focus,
 }: {
   lead: string;
   // What the sixth digit does here.
-  hint: string;
+  sends: string;
   error?: string;
   focus: boolean;
 }) {
@@ -34,7 +34,8 @@ export function CodeBoxes({
     <CodeField
       label="Código de 6 números"
       lead={lead}
-      hint={`Puede pegarlo completo. ${hint}`}
+      hint="Puede pegarlo completo."
+      sends={sends}
       digits={code.digits}
       error={typed ? undefined : error}
       focus={focus}

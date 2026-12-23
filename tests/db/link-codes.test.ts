@@ -387,7 +387,7 @@ describe("a session", () => {
     expect(typeof g !== "string" && g[0].session).toBe(true);
   });
 
-  it("lasts 30 minutes, or 7 days on a remembered device, and no other length", async () => {
+  it("lasts 30 minutes, or 7 days on a remembered device, and never longer: less only to end with its link (F2-K2)", async () => {
     const p = await pending();
     const s = await sessionOn(p.token);
     await sessionAged(s, "29 minutes 50 seconds");
@@ -400,9 +400,9 @@ describe("a session", () => {
     await sessionAged(kept, "11 seconds");
     expect(await receipt(p.token, kept)).toEqual([]);
     for (const [remembered, length] of [
-      [true, "169 hours"],
-      [true, "30 minutes"],
-      [false, "168 hours"],
+      [true, "168 hours 1 second"],
+      [false, "30 minutes 1 second"],
+      [false, "0 seconds"],
     ] as const)
       await expect(
         owner.query(
@@ -990,23 +990,83 @@ describe("codes and sessions, for the shop", () => {
     ).toEqual([]);
   });
 
-  it("the daily job deletes a session ended before its time, a remembered one too, and never a live one", async () => {
-    const [ended, live] = [await pending(), await pending()];
-    const [gone, stays] = [
-      await sessionOn(ended.token),
-      await sessionOn(live.token),
-    ];
-    // «Salir», as a changed email does too.
-    await as("app_guest", {}, "SELECT app.link_session_end($1, $2)", [
-      hash(ended.token),
-      hash(gone),
-    ]);
-    await deleteOldLinkTries();
-    const { rows } = await owner.query<{ token_hash: string }>(
-      "SELECT token_hash FROM link_sessions WHERE token_hash = ANY($1)",
-      [[hash(gone), hash(stays)]],
+  // Every way a remembered session's access ends before its 7 days: by the customer, or by the shop (F2-K2).
+  it.each<
+    [string, (p: Awaited<ReturnType<typeof pending>>, s: string) => unknown]
+  >([
+    [
+      "«Salir»",
+      (p, s) =>
+        as("app_guest", {}, "SELECT app.link_session_end($1, $2)", [
+          hash(p.token),
+          hash(s),
+        ]),
+    ],
+    [
+      "the shop revoked its link",
+      (p) =>
+        as(
+          "app_user",
+          ctx(shop, "reception"),
+          "UPDATE reception_links SET revoked_at = now() WHERE reception_id = $1 RETURNING id",
+          [p.id],
+        ),
+    ],
+    ["the shop made a new link", (p) => linkOf(shop, p.id)],
+    [
+      "the reception was voided",
+      (p) =>
+        as(
+          "app_user",
+          { ...ctx(shop, "owner"), settings: { "app.correcting": "on" } },
+          "UPDATE receptions SET status = 'voided', void_reason = 'Por error.' WHERE id = $1 RETURNING id",
+          [p.id],
+        ),
+    ],
+  ])(
+    "the daily job deletes a remembered session once %s, and never a live one",
+    async (_, end) => {
+      const [ended, live] = [await pending(), await pending()];
+      const [gone, stays] = [
+        await sessionOn(ended.token, { remember: true }),
+        await sessionOn(live.token, { remember: true }),
+      ];
+      const was = await end(ended, gone);
+      expect(typeof was === "string" && /^MB|^\d/.test(was)).toBe(false);
+      await deleteOldLinkTries();
+      const { rows } = await owner.query<{ token_hash: string }>(
+        "SELECT token_hash FROM link_sessions WHERE token_hash = ANY($1)",
+        [[hash(gone), hash(stays)]],
+      );
+      expect(rows.map((r) => r.token_hash)).toEqual([hash(stays)]);
+    },
+  );
+
+  it("a remembered session never outlives its link (F2-K2)", async () => {
+    const p = await pending();
+    await owner.query(
+      "ALTER TABLE reception_links DISABLE TRIGGER reception_links_guard",
     );
-    expect(rows.map((r) => r.token_hash)).toEqual([hash(stays)]);
+    try {
+      await owner.query(
+        "UPDATE reception_links SET expires_at = now() + interval '2 days' WHERE reception_id = $1",
+        [p.id],
+      );
+    } finally {
+      await owner.query(
+        "ALTER TABLE reception_links ENABLE TRIGGER reception_links_guard",
+      );
+    }
+    const { rows: was } = await owner.query<{ expires_at: Date }>(
+      "SELECT expires_at FROM reception_links WHERE reception_id = $1",
+      [p.id],
+    );
+    const s = await sessionOn(p.token, { remember: true });
+    const { rows } = await owner.query<{ expires_at: Date }>(
+      "SELECT expires_at FROM link_sessions WHERE token_hash = $1",
+      [hash(s)],
+    );
+    expect(rows[0].expires_at).toEqual(was[0].expires_at);
   });
 
   it("the daily job deletes a session past its end, and no code within its hour", async () => {

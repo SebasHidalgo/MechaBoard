@@ -103,7 +103,7 @@ export default async function Page({
                         className={
                           term === "Teléfono"
                             ? "numeric font-semibold"
-                            : "font-semibold break-words"
+                            : "font-semibold"
                         }
                       >
                         {value}

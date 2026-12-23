@@ -17,6 +17,8 @@ type JobKind =
   | "form_reload_retention"
   | "reception_drafts"
   | "reception_evidence"
+  | "customer_retention"
+  | "id_check_retention"
   | "photo_deletions";
 type Tx = Pick<PrismaClient, "$queryRaw" | "$executeRaw">;
 

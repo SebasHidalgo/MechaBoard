@@ -80,14 +80,14 @@ export default async function Page({
             {draft.kind === "new_person" && (
               <div className="min-w-0">
                 <dt className="text-ink-muted">Para</dt>
-                <dd className="font-bold break-words">{draft.personName}</dd>
+                <dd className="font-bold">{draft.personName}</dd>
               </div>
             )}
             <div className="min-w-0">
               <dt className="text-ink-muted">
                 {draft.kind === "new_person" ? "Taller" : "Taller nuevo"}
               </dt>
-              <dd className="font-bold break-words">{draft.shopName}</dd>
+              <dd className="font-bold">{draft.shopName}</dd>
             </div>
           </dl>
           {draft.kind === "existing_account" && (

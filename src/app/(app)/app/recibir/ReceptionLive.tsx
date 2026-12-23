@@ -83,7 +83,7 @@ export function PresenceLine() {
             weight="bold"
             className="mt-0.5 size-5 shrink-0"
           />
-          <span className="min-w-0 break-words">{text}</span>
+          <span className="min-w-0">{text}</span>
         </p>
       )}
     </div>

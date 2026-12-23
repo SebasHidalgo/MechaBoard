@@ -15,6 +15,7 @@ export function CodeField({
   focus = true,
   lead,
   hint,
+  sends,
   digits,
   error,
   onAdopt,
@@ -25,7 +26,9 @@ export function CodeField({
   focus?: boolean;
   // The id of the words that say where the code came from.
   lead: string;
-  hint: string;
+  hint?: string;
+  // What the sixth digit does by itself: true only once the scripts run, its room kept until then so nothing moves (F2-K2).
+  sends: string;
   digits: string;
   error?: string;
   onAdopt: (digits: string) => void;
@@ -132,6 +135,8 @@ export function CodeField({
       ) : (
         <p id={`${id}-hint`} className="mt-1.5 text-app-label text-ink-muted">
           {hint}
+          {hint && " "}
+          <span className={scripts ? undefined : "invisible"}>{sends}</span>
         </p>
       )}
     </div>

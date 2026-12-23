@@ -38,7 +38,7 @@ export default async function Page({ params }: PageProps<"/r/[token]/aviso">) {
           <h1 className="font-display text-app-hero font-extrabold">
             Aviso de privacidad
           </h1>
-          <p className="max-w-full wrap-break-word text-ink-muted">
+          <p className="max-w-full text-ink-muted">
             Qué datos suyos guarda {g.shopName}, para qué y por cuánto tiempo.
           </p>
         </div>

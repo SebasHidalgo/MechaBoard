@@ -121,7 +121,7 @@ export function CodeAsk({
     </PageForm>
   );
   const notYours = (
-    <p className="text-app-label wrap-anywhere text-ink-muted">
+    <p className="text-app-label text-ink-muted">
       ¿Ese no es su correo? Llame a {g.shopName} al{" "}
       <a
         href={`tel:${g.shopPhone}`}
@@ -132,9 +132,7 @@ export function CodeAsk({
       .
     </p>
   );
-  const address = (
-    <strong className="font-bold wrap-anywhere">{g.email}</strong>
-  );
+  const address = <strong className="font-bold">{g.email}</strong>;
   if (!live)
     return (
       <>
@@ -185,7 +183,7 @@ export function CodeAsk({
           <CodeBoxes
             key={now.getTime()}
             lead={`${id}-lead`}
-            hint={
+            sends={
               from
                 ? "Al completar el sexto dígito, se confirma de una vez."
                 : "Al completar el sexto dígito, se abre la recepción."

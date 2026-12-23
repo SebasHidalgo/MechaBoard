@@ -107,7 +107,7 @@ export const correctReceptionAction = shopAction(
   },
 );
 
-// «Guardar fecha estimada» (F2-J3): the reception's page, the line in its history; a voided one lands there, said.
+// «Guardar fecha estimada» (F2-J3): the reception's page, the line in its history; a voided one, or an erased customer's, lands there, said.
 export const setEstimateAction = shopAction(
   {
     schema: sent,
@@ -121,9 +121,14 @@ export const setEstimateAction = shopAction(
     const id = form.receptionId ?? "";
     const answer = await setEstimate(ctx, id, form);
     if (!answer.ok) {
-      if (answer.codes.includes("recepcion.anulada") && UUID.test(id)) {
+      const away = answer.codes.includes("recepcion.anulada")
+        ? "fecha-anulada"
+        : answer.codes.includes("cliente.borrado")
+          ? "fecha-borrado"
+          : null;
+      if (away && UUID.test(id)) {
         revalidatePath(...PAGE);
-        redirect(`${receptionHref(id)}?aviso=fecha-anulada`);
+        redirect(`${receptionHref(id)}?aviso=${away}`);
       }
       if (answer.codes.includes("recepcion.no-esta"))
         throw new Refusal(NOT_HERE, { reason: "recepcion.no-esta" });

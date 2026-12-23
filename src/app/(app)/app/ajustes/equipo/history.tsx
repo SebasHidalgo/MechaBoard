@@ -1,5 +1,5 @@
 import { brand } from "@/lib/brand";
-import { receptionRecordLine } from "@/lib/customer-display";
+import { customerOf, receptionRecordLine } from "@/lib/customer-display";
 import { roleName } from "@/shared/roles";
 import type { HistoryPage } from "@/server/modules/shops/members";
 import { Notice } from "@/components/ui/notice";
@@ -71,6 +71,13 @@ function describeEvent(e: Event, team: boolean): Line {
     // Never which one: its data is gone (R16, F2-K).
     case "customer.erased":
       return line`${actor} borró los datos de un cliente.`;
+    case "customer.expired":
+      return line`${actor} borró los datos de un cliente sin recepciones en 5 años: nadie respondió el aviso en 30 días.`;
+    // Whose, until they are erased (R15, R16, F2-K2).
+    case "customer.kept":
+      return line`${actor} decidió conservar un año más los datos de ${customerOf(e.customer)}, sin recepciones en 5 años.`;
+    case "customer.exported":
+      return line`${actor} descargó los datos de ${customerOf(e.customer)}.`;
     case "reception.replaced":
     case "reception.corrected":
     case "reception.estimated":
@@ -119,7 +126,7 @@ export function HistoryList({
                 <span className="justify-self-start rounded-pill border-[1.5px] border-border-subtle bg-surface-paper px-2 py-0.5 numeric text-app-meta font-bold whitespace-nowrap text-ink-muted">
                   {hourOf.format(e.createdAt)}
                 </span>
-                <span className="min-w-0 break-words">
+                <span className="min-w-0">
                   <TrailText line={describeEvent(e, team)} />
                 </span>
               </li>

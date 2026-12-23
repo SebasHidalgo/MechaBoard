@@ -46,6 +46,7 @@ type ShopModel =
   | "VehicleOwner"
   | "CustomerEvent"
   | "CustomerIdCheck"
+  | "CustomerRetention"
   | "Reception"
   | "ReceptionConflict"
   | "ReceptionCorrection"
@@ -67,6 +68,7 @@ const SHOP_COLUMN: Record<string, string> = {
   VehicleOwner: "shopId",
   CustomerEvent: "shopId",
   CustomerIdCheck: "shopId",
+  CustomerRetention: "shopId",
   Reception: "shopId",
   ShopCounter: "shopId",
   ReceptionConflict: "shopId",

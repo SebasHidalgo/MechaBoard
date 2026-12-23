@@ -130,11 +130,11 @@ export function ConfirmDialog({
             >
               {blocked ? "No se puede" : eyebrow}
             </p>
-            <Dialog.Title className="font-display text-app-title font-extrabold text-balance wrap-break-word">
+            <Dialog.Title className="font-display text-app-title font-extrabold text-balance">
               {withEmails(title)}
             </Dialog.Title>
             {(blocked || description) && (
-              <Dialog.Description className="wrap-break-word text-ink-muted">
+              <Dialog.Description className="text-ink-muted">
                 {withEmails(blocked ?? description)}
               </Dialog.Description>
             )}

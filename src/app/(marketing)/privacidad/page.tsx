@@ -100,8 +100,9 @@ export default function Privacidad() {
           <p>
             De cada taller guardamos su nombre, su cantón y su teléfono; quién
             es parte del taller y con qué rol; las invitaciones de equipo (con
-            el correo, si se mandó por correo); y el historial del equipo: quién
-            entró, quién salió y qué rol cambió.
+            el correo, si se mandó por correo); y el historial del taller: quién
+            entró, quién salió, qué rol cambió, y quién corrigió o anuló una
+            recepción, o descargó, conservó o borró los datos de un cliente.
           </p>
           <p>
             Dentro de un taller, todas las personas ven el nombre y el rol de
@@ -227,7 +228,8 @@ export default function Privacidad() {
             <li>
               La aceptación del cliente: el texto que aceptó, el nombre de quien
               aceptó, si fue en el mostrador o con el enlace, la fecha y la
-              hora. Si fue con el enlace, también el correo al que llegó el
+              hora, y qué versión del aviso de privacidad para el cliente estaba
+              vigente. Si fue con el enlace, también el correo al que llegó el
               código, como respaldo de quién aceptó.
             </li>
           </ul>
@@ -248,9 +250,9 @@ export default function Privacidad() {
           <p>
             Cuando alguien con el rol Recepción escribe una identificación,
             guardamos una huella (hash) de ella, para limitar cuántas puede
-            revisar. Cuenta por un día, y las revisiones siguientes la borran;
-            si el taller borra al cliente, la de su identificación se borra de
-            una vez.
+            revisar. Cuenta solo ese día, y se borra en la limpieza diaria
+            siguiente; si el taller borra al cliente, la de su identificación se
+            borra de una vez.
           </p>
           {/* R13: Supabase, Vercel and Resend. */}
           <p>
@@ -258,15 +260,23 @@ export default function Privacidad() {
             los correos con códigos los envía Resend: los tres, en Estados
             Unidos. El aviso que cada taller le da a su cliente lo dice.
           </p>
-          {/* R15, R16; a draft's 7 days, F2-F. */}
+          {/* R15, F2-K2: app.customer_due, app.erase_due_customers. */}
           <p>
             Mientras el taller no borre a un cliente, sus datos, sus recepciones
-            y sus fotos se conservan. Una recepción que no se terminó se borra
-            en la limpieza diaria después de 7 días sin cambios. Cuando el Dueño
-            del taller borra a un cliente, su nombre, sus contactos, su
-            identificación, las notas sobre él y quién trajo el vehículo se
-            borran de una vez, y su enlace deja de abrir. Sus vehículos y sus
-            recepciones quedan sin nombre.
+            y sus fotos se conservan, hasta 5 años después de su última
+            recepción (o de agregarlo, si no tuvo ninguna). Entonces el Dueño
+            del taller ve un aviso en la aplicación: puede borrarlo o
+            conservarlo, y en un año le volvemos a preguntar. Si en 30 días no
+            responde, la limpieza diaria borra al cliente como si lo hubiera
+            borrado el Dueño.
+          </p>
+          {/* R16; a draft's 7 days, F2-F. */}
+          <p>
+            Una recepción que no se terminó se borra en la limpieza diaria
+            después de 7 días sin cambios. Cuando el Dueño del taller borra a un
+            cliente, su nombre, sus contactos, su identificación, las notas
+            sobre él y quién trajo el vehículo se borran de una vez, y su enlace
+            deja de abrir. Sus vehículos y sus recepciones quedan sin nombre.
           </p>
           {/* R16. */}
           <p>
@@ -313,7 +323,10 @@ export default function Privacidad() {
             Para ver, corregir o borrar sus datos, el cliente se lo pide a su
             taller. El Dueño del taller puede descargar los datos del cliente,
             de sus vehículos y de sus recepciones, con las fotos, y puede
-            borrarlo. Si el taller necesita ayuda para responder, nos escribe a{" "}
+            borrarlo. La descarga no incluye quién trajo el vehículo, que es
+            otra persona, y cada una queda anotada en el historial del taller:
+            quién la hizo, de cuál cliente y cuándo. Si el taller necesita ayuda
+            para responder, nos escribe a{" "}
             <a href={`mailto:${brand.email}`}>{brand.email}</a> y le ayudamos en
             5 días hábiles como máximo.
           </p>

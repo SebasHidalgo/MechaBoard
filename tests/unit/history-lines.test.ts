@@ -86,9 +86,7 @@ describe("history lines", () => {
       "Ana revocó una invitación con el rol Recepción.",
     ],
   ])("%j", (event, text) => {
-    expect(line(event)).toContain(
-      `<span class="min-w-0 break-words">${text}</span>`,
-    );
+    expect(line(event)).toContain(`<span class="min-w-0">${text}</span>`);
   });
 
   // Group 4 of F2-E2: a member's name links to their row in Equipo.

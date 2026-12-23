@@ -414,6 +414,10 @@ beforeAll(async () => {
     [shopB.vehicle, B, shopB.customer, `ÑB${Date.now() % 10_000_000}`],
   );
   await owner.query(
+    "INSERT INTO customer_retention (shop_id, customer_id, noticed_at) VALUES ($1, $2, now())",
+    [B, shopB.customer],
+  );
+  await owner.query(
     "INSERT INTO customer_id_checks (id, shop_id, profile_id, id_hash) VALUES ($1, $2, $3, $4)",
     [shopB.idCheck, B, ownerB, "0".repeat(64)],
   );
@@ -526,6 +530,7 @@ type ShopTable = {
     | "vehicle"
     | "vehicleOwner"
     | "customerEvent"
+    | "customerRetention"
     | "customerIdCheck"
     | "reception"
     | "receptionConflict"
@@ -602,6 +607,14 @@ const SHOP_TABLES: Record<string, ShopTable> = {
     insertForB: () => ({
       sql: "INSERT INTO customer_events (shop_id, action) VALUES ($1, 'customer.created')",
       params: [B],
+    }),
+  },
+  customer_retention: {
+    writable: "kept_until",
+    model: "customerRetention",
+    insertForB: () => ({
+      sql: "INSERT INTO customer_retention (shop_id, customer_id, kept_until) VALUES ($1, $2, now())",
+      params: [B, shopB.customer],
     }),
   },
   customer_id_checks: {
@@ -804,6 +817,14 @@ const CROSS_SHOP: Record<string, () => { sql: string; params: unknown[] }> = {
   "reception_conflicts.reception_id → receptions": () => ({
     sql: "INSERT INTO reception_conflicts (shop_id, reception_id, profile_id, step, typed) VALUES ($1, $2, $3, 2, '{}')",
     params: [A, shopB.reception, ownerA],
+  }),
+  "customer_retention.customer_id → customers": () => ({
+    sql: "INSERT INTO customer_retention (shop_id, customer_id, noticed_at) VALUES ($1, $2, now())",
+    params: [A, shopB.customer],
+  }),
+  "membership_events.customer_id → customers": () => ({
+    sql: "INSERT INTO membership_events (shop_id, action, customer_id) VALUES ($1, 'customer.kept', $2)",
+    params: [A, shopB.customer],
   }),
   "customer_events.customer_id → customers": () => ({
     sql: "INSERT INTO customer_events (shop_id, action, customer_id) VALUES ($1, 'customer.created', $2)",

@@ -33,13 +33,13 @@ export function CompareList({
               <span className="text-app-label text-ink-muted">
                 Lo de {other.of}
               </span>
-              <span className="break-words whitespace-pre-line">
+              <span className="whitespace-pre-line">
                 {shownValue(f, theirs[f])}
               </span>
             </div>
             <div className="grid content-start gap-0.5 border-t-2 border-border-subtle pt-2 sm:border-t-0 sm:border-l-2 sm:pt-0 sm:pl-4">
               <span className="text-app-label text-ink-muted">Lo suyo</span>
-              <span className="font-bold break-words whitespace-pre-line">
+              <span className="font-bold whitespace-pre-line">
                 {shownValue(f, mine[f])}
               </span>
             </div>

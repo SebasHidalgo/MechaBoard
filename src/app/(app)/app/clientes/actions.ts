@@ -10,7 +10,7 @@ import {
   RENAMED,
 } from "@/lib/customer-form";
 import { ID_TYPES, LIMITS, sameName } from "@/lib/customers";
-import type { FlashCode } from "@/lib/flash";
+import { flashOf, type FlashCode } from "@/lib/flash";
 import { plateKey } from "@/lib/normalize";
 import {
   ownerChangeHref,
@@ -30,6 +30,7 @@ import {
   NotFoundError,
   OtherNameError,
 } from "@/server/modules/customers/errors";
+import { keepCustomer } from "@/server/modules/customers/retention";
 import { drainPhotoDeletions } from "@/server/modules/receptions/photos";
 import { saveCustomerForm } from "@/server/modules/customers/form";
 import { assertCan } from "@/shared/permissions";
@@ -182,6 +183,27 @@ export const eraseCustomerAction = shopAction(
         ),
       );
     redirect(`/app/clientes/${id}?aviso=${done}`);
+  },
+);
+
+// «Conservar» in Inicio (R15, F2-K2): in place with the scripts; before them, Inicio again with the same words.
+export const keepCustomerAction = shopAction(
+  {
+    schema: z.object({ customerId: z.uuid() }),
+    revalidate: [["/app", "page"]],
+    after: () => "/app?aviso=cliente-conservado",
+    refused: (refusal) =>
+      refusal ? "/app?aviso=cliente-ya-respondido" : undefined,
+    page: "/app",
+  },
+  async ({ customerId }, { ctx }) => {
+    if (!(await keepCustomer(ctx, customerId)))
+      throw new Refusal(flashOf("cliente-ya-respondido")!.text, {
+        reason: "cliente.ya-respondido",
+        rowChanged: true,
+        tone: "info",
+      });
+    return null;
   },
 );
 

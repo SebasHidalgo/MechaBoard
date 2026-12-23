@@ -397,7 +397,7 @@ export function DamageFields({
                         <span className="leading-tight font-bold">
                           {zoneLabel(m.zone)}
                         </span>
-                        <span className="text-app-label break-words text-ink-muted">
+                        <span className="text-app-label text-ink-muted">
                           {kindLabel(m.kind)}
                           {m.note && ` · ${m.note}`}
                         </span>

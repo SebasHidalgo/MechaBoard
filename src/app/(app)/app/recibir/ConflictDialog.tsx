@@ -44,7 +44,7 @@ export function ConflictDialog({
               <p className="text-app-meta font-bold tracking-[0.12em] text-ink-muted uppercase">
                 Elija con cuál se queda
               </p>
-              <Dialog.Title className="font-display text-app-title font-extrabold text-balance wrap-break-word">
+              <Dialog.Title className="font-display text-app-title font-extrabold text-balance">
                 {other.name} guardó este paso mientras usted escribía
               </Dialog.Title>
               <Dialog.Description className="text-ink-muted">

@@ -66,10 +66,8 @@ export default async function Page() {
               <li key={r.id} className={rowClass(GRID)}>
                 <div className="flex min-w-0 items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="font-bold break-words">{r.name}</p>
-                    <p className="text-app-label break-words text-ink-muted">
-                      {r.shop}
-                    </p>
+                    <p className="font-bold">{r.name}</p>
+                    <p className="text-app-label text-ink-muted">{r.shop}</p>
                   </div>
                   <span className="lg:hidden">
                     <State invited={r.invited} open={!!r.clientSince} />

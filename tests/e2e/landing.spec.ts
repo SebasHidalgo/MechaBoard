@@ -43,6 +43,44 @@ for (const [name, average] of FALLBACKS)
     expect(Math.abs(sized / real - 1)).toBeLessThan(0.03);
   });
 
+// Droid Sans Mono, the monospace face of every Android: each letter 1229 of 2048 wide.
+test("a plate keeps its width as its face arrives, on Android too, which has no Arial: its monospace is sized to ours (F2-K2)", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const { real, families, rule } = await page.evaluate(async () => {
+    const bare = (text: string) => text.replace(/["']/g, "");
+    const families = getComputedStyle(document.documentElement)
+      .getPropertyValue("--font-mono")
+      .split(",")
+      .map((f) => bare(f.trim()));
+    await document.fonts.load(`700 40px "${families[0]}"`);
+    const span = document.createElement("span");
+    span.style.cssText = `font:700 40px "${families[0]}";position:absolute`;
+    span.textContent = "ABC-1234";
+    document.body.append(span);
+    const face = [...document.styleSheets]
+      .flatMap((s) => [...s.cssRules])
+      .filter((r) => r instanceof CSSFontFaceRule)
+      .find(
+        (r) =>
+          bare(r.style.getPropertyValue("font-family")) === "Mono Fallback",
+      );
+    return {
+      real: span.getBoundingClientRect().width / 8 / 40,
+      families,
+      rule: face && {
+        from: bare(face.style.getPropertyValue("src")),
+        sized: parseFloat(face.style.getPropertyValue("size-adjust")) / 100,
+      },
+    };
+  });
+  // After the resized Arial, before the system's own at its own size.
+  expect(families.indexOf("Mono Fallback")).toBe(2);
+  expect(rule?.from).toContain("local(Droid Sans Mono)");
+  expect(Math.abs((rule!.sized * 1229) / 2048 / real - 1)).toBeLessThan(0.005);
+});
+
 test.describe("reduced motion", () => {
   test.use({ reducedMotion: "reduce" });
 

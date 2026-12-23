@@ -43,7 +43,7 @@ export function useEmailTwin(shopId: string, customerId?: string) {
             weight="fill"
             className="mt-px size-4.5 shrink-0"
           />
-          <span id={id} className="min-w-0 break-words">
+          <span id={id} className="min-w-0">
             Este correo también lo {twin.more ? "tienen" : "tiene"}{" "}
             <Link
               href={`/app/clientes/${twin.existing.id}`}

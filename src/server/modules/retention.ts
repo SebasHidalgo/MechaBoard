@@ -11,6 +11,8 @@ import {
   deleteEmptyAccounts,
   deleteExpiredShopInvitations,
 } from "@/server/modules/registration/retention";
+import { deleteEndedIdChecks } from "@/server/modules/customers/id-checks";
+import { eraseDueCustomers } from "@/server/modules/customers/retention";
 import { deleteExpiredReloads } from "@/server/modules/forms/retention";
 import {
   deleteExpiredEvidence,
@@ -27,6 +29,9 @@ export async function runRetention(now: Date) {
   const shopInvitations = await deleteExpiredShopInvitations();
   const codeRequests = await deleteOldCodeRequests();
   const receptionDrafts = await deleteStaleDrafts();
+  // After the drafts: one left open for a week keeps no customer.
+  const customers = await eraseDueCustomers();
+  const idChecks = await deleteEndedIdChecks();
   const receptionEvidence = await deleteExpiredEvidence();
   const formReloads = await deleteExpiredReloads();
   const linkTries = await deleteOldLinkTries();
@@ -41,6 +46,8 @@ export async function runRetention(now: Date) {
     shopInvitations,
     codeRequests,
     receptionDrafts,
+    customers,
+    idChecks,
     receptionEvidence,
     formReloads,
     linkTries,

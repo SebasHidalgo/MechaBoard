@@ -154,8 +154,8 @@ export function Who({
 }) {
   return (
     <div className="min-w-0">
-      <p className="font-bold break-words">{shopName}</p>
-      <p className="text-app-label break-words text-ink-muted">{personName}</p>
+      <p className="font-bold">{shopName}</p>
+      <p className="text-app-label text-ink-muted">{personName}</p>
     </div>
   );
 }

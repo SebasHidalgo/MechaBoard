@@ -6,6 +6,7 @@ import {
   repeatOf,
 } from "@/server/modules/customers/customers";
 import {
+  deleteEndedIdChecks,
   ID_CHECKS_PER_DAY,
   ID_CHECKS_PER_HOUR,
   idCheckHash,
@@ -45,13 +46,16 @@ const counted = async (role: Role) =>
       [shop.shopId, person(role)],
     )
   ).rows[0].n;
-// Checks already made, written as the owner as app.record_id_check would, that long ago.
-const fill = (role: Role, n: number, ago = "1 minute") =>
+// Costa Rica's day, and the last moment of the one before that the hour's limit no longer counts: true at any hour the tests run.
+const TODAY = "date_trunc('day', now(), 'America/Costa_Rica')";
+const ENDED = `least(${TODAY}, now() - interval '1 hour') - interval '1 second'`;
+// Checks already made, written as the owner as app.record_id_check would, at that moment of the database's clock.
+const fill = (role: Role, n: number, at = "now() - interval '1 minute'") =>
   owner.query(
     `INSERT INTO customer_id_checks (shop_id, profile_id, id_hash, created_at)
-     SELECT $1, $2, encode(sha256(convert_to(gen_random_uuid()::text, 'UTF8')), 'hex'), now() - $4::interval
+     SELECT $1, $2, encode(sha256(convert_to(gen_random_uuid()::text, 'UTF8')), 'hex'), ${at}
      FROM generate_series(1, $3)`,
-    [shop.shopId, person(role), n, ago],
+    [shop.shopId, person(role), n],
   );
 beforeEach(async () => {
   await owner.query("DELETE FROM customer_id_checks WHERE shop_id = $1", [
@@ -119,7 +123,7 @@ describe("through the server", () => {
   });
 
   it("past the day's limit, with the hour free", async () => {
-    await fill("reception", ID_CHECKS_PER_DAY, "2 hours");
+    await fill("reception", ID_CHECKS_PER_DAY, TODAY);
     await expect(
       repeatOf(shop.ctx.reception, byId(fisica())),
     ).rejects.toBeInstanceOf(IdCheckLimitError);
@@ -158,25 +162,44 @@ describe("through the server", () => {
     }
   });
 
-  it("a check older than a day is forgotten", async () => {
-    await fill("reception", 1, "25 hours");
-    await repeatOf(shop.ctx.reception, byId(fisica()));
-    const { rows } = await owner.query(
-      "SELECT count(*)::int AS n FROM customer_id_checks WHERE created_at <= now() - interval '1 day'",
-    );
-    expect(rows[0].n).toBe(0);
+  it("ends with its day (F2-K2): the day before never counts, and the next check forgets it", async () => {
+    await fill("reception", ID_CHECKS_PER_DAY, ENDED);
+    expect(await repeatOf(shop.ctx.reception, byId(fisica()))).toBeNull();
+    expect(await counted("reception")).toBe(1);
   });
 });
 
 describe("the sweep", () => {
-  it("takes 100 expired rows a check, and those it leaves never count", async () => {
-    await fill("reception", ID_CHECKS_PER_DAY + 50, "25 hours");
+  it("takes 100 ended rows a check, and those it leaves never count", async () => {
+    await fill("reception", ID_CHECKS_PER_DAY + 50, ENDED);
     expect(await check("reception", fisica())).toEqual([]);
-    const { rows } = await owner.query(
-      "SELECT count(*)::int AS n FROM customer_id_checks WHERE shop_id = $1 AND created_at <= now() - interval '1 day'",
+    expect(await counted("reception")).toBe(51);
+  });
+
+  it("the daily job takes every one of the days before, with no check after them, and keeps the day's (F2-K2)", async () => {
+    await fill("reception", 120, ENDED);
+    await fill("reception", 2, TODAY);
+    await fill("reception", 1);
+    expect(await deleteEndedIdChecks()).toBeGreaterThanOrEqual(120);
+    expect(await counted("reception")).toBe(3);
+  });
+
+  it("the job's rows are the ended ones alone, and only for the job of that name", async () => {
+    await fill("reception", 1, ENDED);
+    await fill("reception", 1);
+    const { rows } = await owner.query<{ id: string }>(
+      "SELECT id FROM customer_id_checks WHERE shop_id = $1 ORDER BY created_at",
       [shop.shopId],
     );
-    expect(rows[0].n).toBe(50);
+    const drop = (job: string) =>
+      as(
+        "app_job",
+        { job },
+        "DELETE FROM customer_id_checks WHERE id = ANY ($1) RETURNING id",
+        [rows.map((r) => r.id)],
+      );
+    expect(await drop("link_try_retention")).toEqual([]);
+    expect(await drop("id_check_retention")).toEqual([rows[0]]);
   });
 });
 

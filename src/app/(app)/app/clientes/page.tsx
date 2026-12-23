@@ -97,7 +97,7 @@ export default async function Page({
         </div>
         <Region className="grid gap-4">
           <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-            <RegionTitle className="font-display text-app-title font-extrabold break-words">
+            <RegionTitle className="font-display text-app-title font-extrabold">
               {query ? `Resultados para «${query}»` : "Todos los clientes"}
             </RegionTitle>
             <p
@@ -182,7 +182,7 @@ function Rows({ rows, searched }: { rows: CustomerRow[]; searched: boolean }) {
             >
               <span className="grid min-w-0 gap-1">
                 <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className="font-bold break-words">{r.name}</span>
+                  <span className="font-bold">{r.name}</span>
                   {r.kind === "company" && (
                     <span className="inline-flex items-center gap-1 rounded-pill border-[1.5px] border-border-strong bg-surface-paper px-2 py-px text-app-meta font-bold">
                       <Buildings
@@ -195,7 +195,7 @@ function Rows({ rows, searched }: { rows: CustomerRow[]; searched: boolean }) {
                   )}
                 </span>
                 {r.contactName && (
-                  <span className="text-app-label break-words text-ink-muted">
+                  <span className="text-app-label text-ink-muted">
                     Contacto: {r.contactName}
                   </span>
                 )}
@@ -288,7 +288,7 @@ function Empty({
       >
         <Icon weight="bold" className="size-7 text-ink-muted" />
       </span>
-      <p className="font-display text-app-title font-extrabold text-balance break-words">
+      <p className="font-display text-app-title font-extrabold text-balance">
         {title}
       </p>
       <p className="max-w-[48ch] text-ink-muted">{line}</p>

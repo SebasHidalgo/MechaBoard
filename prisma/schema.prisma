@@ -167,6 +167,7 @@ model Shop {
   vehicleOwners        VehicleOwner[]
   customerEvents       CustomerEvent[]
   idChecks             CustomerIdCheck[]
+  customerRetention    CustomerRetention[]
   receptions           Reception[]
   counter              ShopCounter?
   receptionConflicts   ReceptionConflict[]
@@ -323,7 +324,10 @@ model MembershipEvent {
   // A staff action on a reception (F2-H3): its vehicle, and the reception once received.
   vehicleId   String?    @map("vehicle_id") @db.Uuid
   receptionId String?    @map("reception_id") @db.Uuid
+  // Whose data was downloaded or kept (F2-K2), until they are erased.
+  customerId  String?    @map("customer_id") @db.Uuid
   shop        Shop       @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  customer    Customer?  @relation(fields: [shopId, customerId], references: [shopId, id], onDelete: SetNull, onUpdate: NoAction)
   vehicle     Vehicle?   @relation(fields: [shopId, vehicleId], references: [shopId, id], onDelete: Cascade, onUpdate: NoAction)
   reception   Reception? @relation(fields: [shopId, receptionId], references: [shopId, id], onDelete: NoAction, onUpdate: NoAction)
 
@@ -332,6 +336,7 @@ model MembershipEvent {
   @@index([subjectId, seq])
   @@index([shopId, vehicleId])
   @@index([shopId, receptionId])
+  @@index([shopId, customerId])
   @@map("membership_events")
 }
 
@@ -444,12 +449,16 @@ model Customer {
   events           CustomerEvent[] @relation("EventCustomer")
   namedIn          CustomerEvent[] @relation("EventOtherCustomer")
   receptions       Reception[]
+  retention        CustomerRetention?
+  staffEvents      MembershipEvent[]
 
   @@unique([shopId, id])
   @@unique([shopId, phone])
   @@unique([shopId, idType, idNumber])
   @@index([searchName(ops: raw("gin_trgm_ops"))], map: "customers_search_name_idx", type: Gin)
   @@index([searchPhone(ops: raw("gin_trgm_ops"))], map: "customers_search_phone_idx", type: Gin)
+  // The daily job's search for who is due (R15).
+  @@index([createdAt])
   @@map("customers")
 }
 
@@ -584,6 +593,20 @@ model CustomerEvent {
   @@map("customer_events")
 }
 
+// A customer's data ends with time (R15, F2-K2): the notice given, or until when the owner keeps them.
+model CustomerRetention {
+  shopId     String    @map("shop_id") @db.Uuid
+  customerId String    @map("customer_id") @db.Uuid
+  noticedAt  DateTime? @map("noticed_at") @db.Timestamptz(6)
+  keptUntil  DateTime? @map("kept_until") @db.Timestamptz(6)
+  shop       Shop      @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  customer   Customer  @relation(fields: [shopId, customerId], references: [shopId, id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([shopId, customerId])
+  @@index([noticedAt])
+  @@map("customer_retention")
+}
+
 // An identification a person checked in a shop, by its hash: written only by app.record_id_check.
 model CustomerIdCheck {
   id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -698,6 +721,8 @@ model Reception {
   // The address the code went to, for an acceptance through the link (F2-J4): read only through app.reception_contacts, as a contact.
   acceptedEmail      String?               @map("accepted_email")
   termsVersion       String?               @map("terms_version")
+  // The customer's privacy notice in force when accepted (F2-K2); none before.
+  noticeVersion      String?               @map("notice_version")
   termsText          String?               @map("terms_text")
   // Voiding (F2-H2, R12): when, by which member and why; set by the database, the reason by the member.
   voidedAt           DateTime?             @map("voided_at") @db.Timestamptz(6)

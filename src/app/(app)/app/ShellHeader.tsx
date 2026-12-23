@@ -27,7 +27,7 @@ export function ShellHeader({
         {/* From md to lg the sections take the wordmark's room, so the shop's name keeps its own. */}
         <Link
           href="/app"
-          className="hidden items-center sm:inline-flex md:hidden lg:inline-flex"
+          className="hidden shrink-0 items-center sm:inline-flex md:hidden lg:inline-flex"
         >
           <Wordmark className="text-[1.625rem]" />
         </Link>
@@ -110,7 +110,7 @@ function ShopSwitcher({ active, shops }: { active: Shop; shops: Shop[] }) {
                       className={row}
                     >
                       <span className="min-w-0 flex-1">
-                        <span className="block break-words">{s.shopName}</span>
+                        <span className="block">{s.shopName}</span>
                         <span className="block text-app-meta font-normal text-ink-muted">
                           {s.roleLabel}
                         </span>

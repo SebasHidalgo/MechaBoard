@@ -35,7 +35,7 @@ function Who({ owner, current = false }: { owner: Owner; current?: boolean }) {
   return (
     <span className="grid min-w-0 flex-1 gap-1">
       <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="font-bold break-words">{owner.name}</span>
+        <span className="font-bold">{owner.name}</span>
         {owner.kind === "company" && (
           <span className="inline-flex items-center gap-1 rounded-pill border-[1.5px] border-border-strong bg-surface-paper px-2 py-px text-app-meta font-bold">
             <Buildings aria-hidden="true" weight="bold" className="size-3.5" />
@@ -274,7 +274,7 @@ export function OwnerSlot({
             <p
               role="status"
               className={cn(
-                "text-app-label font-semibold break-words text-ink-muted",
+                "text-app-label font-semibold text-ink-muted",
                 !status && "sr-only",
               )}
             >

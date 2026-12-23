@@ -250,7 +250,7 @@ function OwnerCard({ draft: d }: { draft: Draft }) {
         <Icon weight="bold" className="size-5" />
       </span>
       <div className="grid min-w-0 flex-1 gap-0.5">
-        <p className="font-display text-app-heading font-extrabold break-words">
+        <p className="font-display text-app-heading font-extrabold">
           {ownerName(d.owner)}
           {d.owner.kind === "company" && (
             <span className="sr-only"> (empresa)</span>

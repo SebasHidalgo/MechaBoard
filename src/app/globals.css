@@ -10,6 +10,16 @@
   line-gap-override: 0%;
 }
 
+/* Android's monospace, as wide and as tall as Atkinson Hyperlegible Mono: Next's own fallback is a resized Arial, which Android lacks. */
+@font-face {
+  font-family: "Mono Fallback";
+  src: local("Droid Sans Mono"), local("DroidSansMono");
+  size-adjust: 105.32%;
+  ascent-override: 93.43%;
+  descent-override: 30%;
+  line-gap-override: 0%;
+}
+
 /* ---- MechaBoard design tokens (direction E, «¿Ya está?»): the only place in src/ with raw colour values. Mirror: src/lib/tokens.ts ---- */
 @theme static {
   /* ---- colour: surfaces ---- */
@@ -86,8 +96,8 @@
     var(--font-atkinson), ui-sans-serif, system-ui, "Segoe UI", Arial,
     sans-serif;
   --font-mono:
-    var(--font-atkinson-mono), ui-monospace, "Cascadia Mono", Consolas,
-    monospace;
+    var(--font-atkinson-mono), "Mono Fallback", ui-monospace, "Cascadia Mono",
+    Consolas, monospace;
 
   /* marketing: fluid display steps */
   --text-display-1: clamp(4.25rem, 15vw, 13.5rem);
@@ -360,6 +370,8 @@
     font-size: var(--text-app-body);
     line-height: var(--text-app-body--line-height);
     font-variant-numeric: tabular-nums;
+    /* A long word with no spaces breaks, and never widens its box (docs/design-system.md, "Long words"). */
+    overflow-wrap: anywhere;
   }
   .surface-app :where(button, a, input, select, textarea, [role="button"]) {
     min-height: var(--spacing-tap);

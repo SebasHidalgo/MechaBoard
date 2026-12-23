@@ -79,7 +79,7 @@ export function PersonMenu({
         onClick={onPanelClick}
       >
         <div className="border-b-[1.5px] border-border-subtle px-3 pt-2 pb-3">
-          <p className="font-display text-app-title font-extrabold break-words">
+          <p className="font-display text-app-title font-extrabold">
             {person.name}
           </p>
           {person.email && (

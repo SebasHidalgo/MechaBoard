@@ -61,7 +61,7 @@ export function AuthScene({ scene }: { scene: Scene }) {
           <p className={ASKS} style={order(0)}>
             ¿Con quién hablo?
           </p>
-          <p className={cn(ANSWER, "break-words")} style={order(1)}>
+          <p className={cn(ANSWER, "")} style={order(1)}>
             {scene.name.trim() ? `Con ${scene.name.trim()}.` : "Con…"}
           </p>
         </div>
@@ -76,7 +76,7 @@ export function AuthScene({ scene }: { scene: Scene }) {
             <p className="text-app-label font-bold text-ink-muted">
               Pizarra de hoy
             </p>
-            <p className="mt-1 font-display text-[2.25rem] leading-none font-extrabold break-words">
+            <p className="mt-1 font-display text-[2.25rem] leading-none font-extrabold">
               {scene.name.trim() || "Su taller"}
             </p>
             {scene.where && (

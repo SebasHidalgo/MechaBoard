@@ -461,6 +461,36 @@ test("the plate and the type are independent: the whole plate as written, an exa
   await expect(page.getByText("Taxi", { exact: true })).toHaveCount(0);
 });
 
+test("back to «Nuevo vehículo» after saving is another send too, never the first one's answer (F2-K2)", async ({
+  page,
+}) => {
+  const t = await team("atrasnuevo");
+  const ana = await customer(t, "Ana Ñ Atrás");
+  await signIn(page, t.reception.email);
+  await page.goto(`/app/clientes/${ana}`);
+  await page.getByRole("link", { name: "Agregar vehículo" }).click();
+  const add = async () => {
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Nuevo vehículo" }),
+    ).toBeVisible();
+    await plate(page).fill("BÑZ-303");
+    await pickType(page, "Pickup");
+    await save(page);
+    await expect(page).toHaveURL(VEHICLE);
+    return idOf(page);
+  };
+  const first = await add();
+  await written(
+    t,
+    "UPDATE vehicles SET plate = 'BÑZ404' WHERE id = $1 RETURNING id",
+    [first],
+  );
+  await page.goBack();
+  const second = await add();
+  expect(second).not.toBe(first);
+  expect((await saved(t, second)).plate).toBe("BÑZ303");
+});
+
 test("«Nuevo vehículo» opened again is another send: the plate a vehicle had, with the same details, is a vehicle of its own (F2-K)", async ({
   page,
 }) => {

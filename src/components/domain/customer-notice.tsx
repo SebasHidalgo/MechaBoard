@@ -25,7 +25,7 @@ export function CustomerNotice({
             </RegionTitle>
             <div className="grid max-w-[62ch] grid-cols-1 content-start gap-3 numeric">
               {part.lines.map((line) => (
-                <p key={line} className="text-pretty wrap-break-word">
+                <p key={line} className="text-pretty">
                   {line}
                 </p>
               ))}

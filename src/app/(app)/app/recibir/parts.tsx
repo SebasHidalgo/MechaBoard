@@ -130,7 +130,7 @@ export function VehicleCard({
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <PlateBadge plate={plateShown(vehicle.plate, vehicle.noPlate)} />
         <div className="min-w-0">
-          <p className="font-bold break-words">{vehicle.line}</p>
+          <p className="font-bold">{vehicle.line}</p>
           <p className="text-app-label text-ink-muted">De {ownerName(owner)}</p>
         </div>
       </div>
@@ -173,14 +173,14 @@ function Match({
         </RegionTitle>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <PlateBadge plate={plateShown(vehicle.plate, vehicle.noPlate)} />
-          <p className="min-w-0 font-display text-app-heading font-extrabold break-words">
+          <p className="min-w-0 font-display text-app-heading font-extrabold">
             {vehicle.line}
           </p>
         </div>
         <dl className="grid grid-cols-2 gap-3 border-t-2 border-border-subtle pt-3 sm:grid-cols-3">
           <div className="col-span-2 grid content-start gap-0.5 sm:col-span-1">
             <dt className={term}>Dueño</dt>
-            <dd className="font-bold break-words">{ownerName(owner)}</dd>
+            <dd className="font-bold">{ownerName(owner)}</dd>
             {owner.phone && (
               <dd className="numeric text-app-label text-ink-muted">
                 {phoneShown(owner.phone)}
@@ -296,7 +296,7 @@ export function PlateResult({
           <Region className="grid gap-1 rounded-panel border-2 border-border-strong bg-surface-paper p-4 sm:p-5">
             <RegionTitle
               as="h3"
-              className="font-display text-app-title font-extrabold break-words"
+              className="font-display text-app-title font-extrabold"
             >
               {plateShown(fresh, false)} es nuevo aquí
             </RegionTitle>
@@ -387,7 +387,7 @@ export function InProgress({
                       size="sm"
                       plate={plateShown(d.vehicle.plate, d.vehicle.noPlate)}
                     />
-                    <span className="min-w-0 truncate font-bold">
+                    <span className="min-w-0 font-bold">
                       {ownerName(d.owner)}
                     </span>
                   </span>
@@ -457,7 +457,7 @@ export function AwaitingAcceptance({
                       size="sm"
                       plate={plateShown(r.vehicle.plate, r.vehicle.noPlate)}
                     />
-                    <span className="min-w-0 truncate font-bold">
+                    <span className="min-w-0 font-bold">
                       {ownerName(r.owner)}
                     </span>
                   </span>

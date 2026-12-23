@@ -334,6 +334,31 @@ describe("signals", () => {
     );
   });
 
+  it("a customer noticed, kept and no longer due (R15, F2-K2): the owner's list in Inicio hears each", async () => {
+    const c = await customer(shop);
+    const heard = [`shop:${shop.shopId}:customers customer ${c}`];
+    await clear();
+    await owner.query(
+      "INSERT INTO customer_retention (shop_id, customer_id, noticed_at) VALUES ($1, $2, now())",
+      [shop.shopId, c],
+    );
+    expect(said(await sent())).toEqual(heard);
+    await clear();
+    const kept = await as(
+      "app_user",
+      ctx(shop, "owner"),
+      "UPDATE customer_retention SET kept_until = now() WHERE customer_id = $1 RETURNING customer_id",
+      [c],
+    );
+    expect(kept).toEqual([{ customer_id: c }]);
+    expect(said(await sent())).toEqual(heard);
+    await clear();
+    await owner.query("DELETE FROM customer_retention WHERE customer_id = $1", [
+      c,
+    ]);
+    expect(said(await sent())).toEqual(heard);
+  });
+
   it("a reception started, saved and discarded", async () => {
     const d = await draft();
     const own = `shop:${shop.shopId}:reception:${d.id}`;

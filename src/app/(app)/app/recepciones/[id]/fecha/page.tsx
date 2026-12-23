@@ -41,6 +41,10 @@ const CLOSED = {
     title: `La fecha estimada la ponen ${roleName("owner")}, ${roleName("admin")} y ${roleName("reception")}`,
     text: `Con el rol ${roleName("mechanic")} usted la ve, sin cambiarla.`,
   },
+  borrado: {
+    title: "Los datos de su cliente se borraron",
+    text: "Una recepción cuyo cliente se borró ya no lleva fecha estimada: no hay a quién informársela.",
+  },
 } as const;
 
 // «Poner fecha estimada» and «Cambiar fecha estimada» (F2-J3): the shared pickers, within the receipt's year.

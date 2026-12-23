@@ -15,7 +15,7 @@ test("/privacidad names the controller, the purpose, the transfer and the rights
     /12 meses/,
     /La copia del correo la borramos cuando ya no la necesitamos para contactarle/,
     /acceso/,
-    /Versión 1\.14 · 22 de diciembre de 2026/,
+    /Versión 1\.15 · 23 de diciembre de 2026/,
     // F2-K: the shops' customers and their link.
     /El responsable de esos datos es el taller/,
     /Para eso, y solo para eso, guarda la cookie mb_enlace/,

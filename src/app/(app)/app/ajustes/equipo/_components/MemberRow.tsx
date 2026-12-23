@@ -74,7 +74,7 @@ export function MemberRow({
             {initials(name)}
           </span>
           <div className="min-w-0 pt-0.5">
-            <p className="font-display text-app-heading font-extrabold break-words">
+            <p className="font-display text-app-heading font-extrabold">
               {name}
               {self && (
                 <span className="ml-2 font-sans text-app-label font-semibold text-ink-muted">

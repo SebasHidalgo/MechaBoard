@@ -17,6 +17,7 @@ import {
   withShop,
   type ShopContext,
 } from "@/server/db";
+import { NOTICE } from "@/lib/customer-notice";
 import { phoneE164 } from "@/lib/normalize";
 import { hashIp } from "@/server/ip";
 import { logStep } from "@/server/log";
@@ -236,6 +237,7 @@ export async function addLinkEmail(
       ok: false;
       code:
         | "recepcion.no-esta"
+        | "recepcion.anulada"
         | "cliente.borrado"
         | "cliente.con-correo"
         | "email"
@@ -252,9 +254,16 @@ export async function addLinkEmail(
     assertCan(me.role, { action: "editCustomers" });
     const r = await db.reception.findFirst({
       where: { id: receptionId, status: { in: ["received", "voided"] } },
-      select: { customerId: true, customer: { select: { erasedAt: true } } },
+      select: {
+        status: true,
+        customerId: true,
+        customer: { select: { erasedAt: true } },
+      },
     });
     if (!r) return { ok: false as const, code: "recepcion.no-esta" as const };
+    // A voided one takes no link, so no email for it (F2-K2).
+    if (r.status === "voided")
+      return { ok: false as const, code: "recepcion.anulada" as const };
     if (r.customer.erasedAt)
       return { ok: false as const, code: "cliente.borrado" as const };
     // Held until the edit records, as the customer's own page holds it.
@@ -326,6 +335,7 @@ export async function acceptReceipt(
     sessionHashOf(session),
     name,
     seen,
+    NOTICE.version,
   );
   if (answer === "aceptada") logStep("receipt.accepted");
   return answer;

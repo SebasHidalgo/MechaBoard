@@ -42,17 +42,13 @@ export default async function Page({ searchParams }: PageProps<"/app/perfil">) {
             {initials(name)}
           </span>
           <div className="grid min-w-0 gap-1">
-            <p className="font-display text-app-title font-extrabold break-words">
-              {name}
-            </p>
+            <p className="font-display text-app-title font-extrabold">{name}</p>
             {person.email && (
               <p className="text-app-label text-ink-muted">
                 <Email address={person.email} />
               </p>
             )}
-            <p className="text-app-label font-semibold break-words">
-              {active.shopName}
-            </p>
+            <p className="text-app-label font-semibold">{active.shopName}</p>
           </div>
         </div>
         <div className="rounded-panel border-2 border-border-strong bg-surface-raised p-4 sm:p-6 lg:col-start-1 lg:row-start-1 lg:p-8">

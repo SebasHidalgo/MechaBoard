@@ -81,8 +81,6 @@ export type CustomerData = {
     no_plate: boolean;
     type: VehicleType;
     customer_name: string | null;
-    brought_by_name: string | null;
-    brought_by_phone: string | null;
     reported: string | null;
     odometer_km: number | null;
     odometer_unreadable: boolean;
@@ -96,11 +94,14 @@ export type CustomerData = {
     received_at: string | null;
     promised_at: string | null;
     accepted_via: "counter" | "link" | null;
+    // Null when it was whoever brought the vehicle: another person's name.
     accepted_by: string | null;
+    accepted_by_bringer: boolean;
     accepted_email: string | null;
     accepted_at: string | null;
     terms_version: string | null;
     terms_text: string | null;
+    notice_version: string | null;
     voided_at: string | null;
     void_reason: string | null;
     photos: Photo[];
@@ -109,8 +110,6 @@ export type CustomerData = {
       part: string;
       before: unknown;
       after: unknown;
-      phone_before: string | null;
-      phone_after: string | null;
       created_at: string;
     }[];
   }[];
@@ -157,8 +156,6 @@ function receptionRow(r: Reception) {
     recibida: when(r.received_at),
     placa: plateShown(r.plate, r.no_plate),
     cliente: r.customer_name,
-    lo_trajo: r.brought_by_name,
-    telefono_de_quien_lo_trajo: phone(r.brought_by_phone),
     reporto: r.reported,
     kilometraje_y_combustible:
       readingShown({
@@ -173,11 +170,12 @@ function receptionRow(r: Reception) {
     por_que_no_hay_fotos: r.photos_none_reason,
     fecha_estimada: when(r.promised_at),
     como_acepto: r.accepted_at && r.accepted_via ? VIA[r.accepted_via] : null,
-    acepto: r.accepted_by,
+    acepto: r.accepted_by_bringer ? "Quien trajo el vehículo" : r.accepted_by,
     correo_de_la_aceptacion: r.accepted_email,
     aceptada: when(r.accepted_at),
     version_del_texto: r.terms_version,
     texto_aceptado: r.terms_text,
+    version_del_aviso_de_privacidad: r.notice_version,
     anulada: when(r.voided_at),
     motivo_de_la_anulacion: r.void_reason,
   };
@@ -187,7 +185,7 @@ const correctionRows = (r: Reception) =>
   r.corrections.map((c) => {
     const { before, after } = correctionSides({
       ...c,
-      phones: { before: c.phone_before, after: c.phone_after },
+      phones: { before: null, after: null },
       drawing: drawing(r),
       erased: false,
       restricted: false,
@@ -313,6 +311,7 @@ export function exportFiles(
     "datos.json: lo mismo que las tablas, en un solo archivo.",
     "fotos: las fotos de cada recepción, en una carpeta con su número.",
     "",
+    "No incluye quién trajo el vehículo cada vez, ni su nombre ni su teléfono: son datos de otra persona.",
     "No incluye qué persona del taller hizo cada cosa, el registro de cuándo cambiaron sus datos ni los enlaces que se le enviaron.",
     ...(lost.length
       ? [

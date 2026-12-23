@@ -50,7 +50,7 @@ export const instant = false;
 const GONE = "Alguien que ya no está";
 
 const link =
-  "inline-flex min-h-tap items-center justify-self-start font-bold break-words underline underline-offset-4 focus-visible:outline-3 focus-visible:outline-focus";
+  "inline-flex min-h-tap items-center justify-self-start font-bold underline underline-offset-4 focus-visible:outline-3 focus-visible:outline-focus";
 const listClass =
   "divide-y-2 divide-border-subtle overflow-hidden rounded-control border-2 border-border-strong bg-surface-raised";
 
@@ -255,7 +255,7 @@ export default async function Page({
               )}
             </span>
             {r.voided.reason && (
-              <span className="break-words whitespace-pre-line">
+              <span className="whitespace-pre-line">
                 Motivo: {r.voided.reason}
               </span>
             )}
@@ -296,7 +296,10 @@ export default async function Page({
                     </span>
                   ) : (
                     <span className="font-semibold">
-                      Se la informamos después del diagnóstico.
+                      {/* Voided, or its customer erased: none is coming (F2-K2). */}
+                      {r.voided || r.erased
+                        ? "Quedó sin fecha estimada."
+                        : "Se la informamos después del diagnóstico."}
                     </span>
                   )}
                   {r.estimateClosed === null && (
@@ -316,7 +319,7 @@ export default async function Page({
                     className="-my-2.5 inline-flex min-h-tap items-center gap-3 rounded-control focus-visible:outline-3 focus-visible:outline-focus"
                   >
                     <PlateBadge size="sm" plate={plate} />
-                    <span className="font-semibold break-words underline underline-offset-4">
+                    <span className="font-semibold underline underline-offset-4">
                       {r.vehicle.line}
                     </span>
                   </Link>
@@ -352,7 +355,7 @@ export default async function Page({
                   </Row>
                 ) : (
                   <Row term="Aceptación">
-                    <span className="numeric wrap-anywhere">
+                    <span className="numeric">
                       {accepted.pending
                         ? r.erased && !r.voided
                           ? "Quedó sin aceptar: los datos del cliente se borraron."
@@ -371,7 +374,13 @@ export default async function Page({
                       : "Lo que aceptó, versión "}
                   <span className="numeric">{accepted.version}</span>
                 </figcaption>
-                <blockquote className="break-words">{accepted.text}</blockquote>
+                <blockquote>{accepted.text}</blockquote>
+                {accepted.notice && (
+                  <p className="text-app-label text-ink-muted">
+                    Aviso de privacidad vigente al aceptar: versión{" "}
+                    <span className="numeric">{accepted.notice}</span>
+                  </p>
+                )}
               </figure>
             </div>
           </Region>
@@ -461,13 +470,13 @@ export default async function Page({
                           <dt className="text-app-label text-ink-muted">
                             Antes
                           </dt>
-                          <dd className="break-words whitespace-pre-line text-ink-muted">
+                          <dd className="whitespace-pre-line text-ink-muted">
                             {sides.before}
                           </dd>
                           <dt className="text-app-label font-semibold">
                             Después
                           </dt>
-                          <dd className="font-semibold break-words whitespace-pre-line">
+                          <dd className="font-semibold whitespace-pre-line">
                             {sides.after}
                           </dd>
                         </dl>

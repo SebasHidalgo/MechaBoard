@@ -86,7 +86,7 @@ function StepList({
               {line && !at && (
                 <span
                   className={cn(
-                    "line-clamp-2 text-app-meta break-words",
+                    "line-clamp-2 text-app-meta",
                     lacks ? "font-semibold text-ink" : "text-ink-muted",
                   )}
                 >

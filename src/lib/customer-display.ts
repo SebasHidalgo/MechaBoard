@@ -156,8 +156,8 @@ const actorOf = (
     : e.actorId
       ? "Alguien que ya no está"
       : brand.name;
-// An erased customer keeps its lines, without a name or a link.
-const customerOf = (
+/** A customer a line names: once erased it keeps the line, without a name or a link. */
+export const customerOf = (
   c: { id?: string; name: string | null } | null | undefined,
 ): Part =>
   c?.name
@@ -206,6 +206,13 @@ export function trailLine(
       return line`${actor} cambió ${fields(e.detail, CUSTOMER_FIELDS)}.`;
     case "customer.erased":
       return line`${actor} borró los datos del cliente.`;
+    // R15 (F2-K2): 30 days after its notice, by no person.
+    case "customer.expired":
+      return line`${actor} borró los datos del cliente: 5 años sin recepciones y nadie respondió el aviso en 30 días.`;
+    case "customer.kept":
+      return line`${actor} decidió conservar sus datos un año más: 5 años sin recepciones.`;
+    case "customer.exported":
+      return line`${actor} descargó los datos del cliente.`;
     case "vehicle.created":
       return [...line`${actor} agregó `, ...vehicle, "."];
     case "vehicle.owner_changed":

@@ -178,7 +178,7 @@ export default async function Page({
                           weight="bold"
                           className="col-start-2 row-span-2 row-start-1 size-5 text-ink-muted sm:col-start-3 sm:row-span-1"
                         />
-                        <span className="col-start-1 min-w-0 font-semibold break-words sm:col-start-2 sm:row-start-1">
+                        <span className="col-start-1 min-w-0 font-semibold sm:col-start-2 sm:row-start-1">
                           {vehicleLine(v)}
                           {v.noPlate && (
                             <span className="block text-app-label font-normal text-ink-muted">
@@ -236,7 +236,7 @@ export default async function Page({
                     >
                       {whenOf.format(e.createdAt)}
                     </time>
-                    <span className="break-words">
+                    <span>
                       <TrailText line={trailLine(e, links)} />
                       <VoidedTag event={e} />
                     </span>
@@ -306,9 +306,7 @@ function Data({ customer: c }: { customer: Customer }) {
                 {k.contactName || k.contactPhone ? (
                   <>
                     {k.contactName && (
-                      <span className="font-semibold break-words">
-                        {k.contactName}
-                      </span>
+                      <span className="font-semibold">{k.contactName}</span>
                     )}
                     {k.contactPhone && (
                       <span className="numeric">
@@ -351,9 +349,7 @@ function Data({ customer: c }: { customer: Customer }) {
             </Row>
             <Row term="Notas">
               {k.notes ? (
-                <span className="break-words whitespace-pre-line">
-                  {k.notes}
-                </span>
+                <span className="whitespace-pre-line">{k.notes}</span>
               ) : (
                 <None>Sin notas</None>
               )}
