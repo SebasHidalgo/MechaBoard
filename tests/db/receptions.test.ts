@@ -73,6 +73,20 @@ const events = (vehicleId: string) =>
       [vehicleId],
     )
     .then((r) => r.rows);
+// The shop's last draft gone with its customer: its line names no vehicle, or the plate would say whose data it was (R16, F2-K).
+const lastErased = () =>
+  owner
+    .query(
+      "SELECT actor_id, vehicle_id, reception_id, subject_id, detail FROM membership_events WHERE shop_id = $1 AND action = 'reception.erased' ORDER BY seq DESC LIMIT 1",
+      [shop.shopId],
+    )
+    .then((r) => r.rows[0]);
+const NAMELESS = {
+  vehicle_id: null,
+  reception_id: null,
+  subject_id: null,
+  detail: null,
+};
 const histories = (vehicleId: string) =>
   owner
     .query(
@@ -743,10 +757,11 @@ describe("erasing the customer", () => {
       [d.customer],
     );
     expect(await row(d.id)).toBeUndefined();
-    expect((await events(d.vehicle)).at(-1)).toEqual({
-      action: "reception.erased",
+    expect(await lastErased()).toEqual({
       actor_id: shop.ctx.owner.profileId,
+      ...NAMELESS,
     });
+    expect(await events(d.vehicle)).toEqual([]);
     expect(await histories(d.vehicle)).toEqual([]);
     expect(await row(done.id)).toMatchObject({
       status: "received",
@@ -861,9 +876,8 @@ describe("erasing the customer", () => {
       [luis],
     );
     expect(await row(d.id)).toBeUndefined();
-    expect((await events(d.vehicle)).at(-1)).toMatchObject({
-      action: "reception.erased",
-    });
+    expect(await lastErased()).toMatchObject(NAMELESS);
+    expect(await events(d.vehicle)).toEqual([]);
   });
 });
 

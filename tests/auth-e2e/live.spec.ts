@@ -13,7 +13,7 @@ import { expect, test } from "../support/test";
 import { liveFetches } from "../support/live";
 import { toast } from "../support/toasts";
 import { ANSWERED, RECEIVED, TO_CUSTOMER } from "../support/received";
-import { mobile, plateOf, stamp } from "../support/unique";
+import { fisica, mobile, plateOf, stamp } from "../support/unique";
 
 // Live updates (F2-F2; docs/realtime.md): two people, two browsers; what one saves reaches the other's open screen.
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
@@ -249,6 +249,102 @@ test("a customer's edit reaches their page, the list and their vehicle's page", 
   const fresh = owner.locator(`li[data-live-key="${added}"]`);
   await expect(fresh).toContainText("Ana Ñ Nueva");
   await expect(fresh).toHaveAttribute("data-live-new", "");
+});
+
+test("a customer edited by someone else while their form is open: nothing changes under who types, and an untouched form takes it once the cursor leaves (F2-K)", async ({
+  browser,
+}) => {
+  const t = await team("editar");
+  const marta = await customer(t, "Marta Ñ Antes");
+  const [first, second] = [fisica(), fisica()];
+  const change = (name: string, id: string | null, passport?: string) =>
+    written(
+      t.owner,
+      `UPDATE customers SET name = $2, email = $3, id_type = ${id ? "'cedula_fisica'" : "'passport'"}, id_number = $4 WHERE id = $1 RETURNING id`,
+      [marta, name, `m${stamp()}@example.com`, id ?? passport],
+    );
+  await change("Marta Ñ Antes", first);
+  const page = await as(browser, t.admin);
+  await page.goto(`/app/clientes/${marta}/editar`);
+  const read = () =>
+    page
+      .locator("main form")
+      .first()
+      .evaluate((f) => {
+        const form = new FormData(f as HTMLFormElement);
+        return ["name", "phone", "email", "idType", "idNumber", "notes"].map(
+          (k) => form.get(k),
+        );
+      });
+  const notes = page.getByRole("textbox", { name: "Notas" });
+  await notes.fill("Prefiere la tarde");
+  const typed = await read();
+  expect(typed[3]).toBe("cedula_fisica");
+  await change("Marta Ñ Otra", null, "AB123456");
+  // The page heard it: its heading is drawn from what is saved.
+  await expect(page.locator("main")).toContainText("Marta Ñ Otra");
+  expect(await read()).toEqual(typed);
+  await expect(notes).toBeFocused();
+
+  // Untouched, with the cursor in a field: the same until it leaves, then the whole form as saved.
+  await page.goto("/app/clientes");
+  await page.goto(`/app/clientes/${marta}/editar`);
+  const phone = page.getByRole("textbox", { name: "Teléfono", exact: true });
+  await phone.focus();
+  const before = await read();
+  expect(before[0]).toBe("Marta Ñ Otra");
+  await change("Marta Ñ Tercera", second);
+  await expect(page.locator("main")).toContainText("Marta Ñ Tercera");
+  expect(await read()).toEqual(before);
+  await expect(phone).toBeFocused();
+  await phone.blur();
+  await expect
+    .poll(async () => (await read()).slice(0, 4))
+    .toEqual([
+      "Marta Ñ Tercera",
+      before[1],
+      expect.anything(),
+      "cedula_fisica",
+    ]);
+});
+
+test("«Nuevo vehículo»: a second tap on a save whose answer was lost is the same send, a live update in between (F2-K)", async ({
+  browser,
+}) => {
+  const t = await team("ficha");
+  const marta = await customer(t, "Marta Ñ Ficha");
+  const page = await as(browser, t.reception);
+  const here = `/app/clientes/${marta}/vehiculos/nuevo`;
+  await page.goto(here);
+  // The save reaches the server; its answer never comes back.
+  let lost = 0;
+  await page.route(`**${here}`, async (route) => {
+    const r = route.request();
+    if (lost || r.method() !== "POST" || !r.postData()?.includes("formToken"))
+      return route.fallback();
+    lost++;
+    await route.fetch({ maxRedirects: 0 });
+    await route.abort();
+  });
+  await page.getByRole("textbox", { name: "Placa", exact: true }).fill(plate());
+  await choose(page, "Tipo de vehículo", "Pickup");
+  const send = page.getByRole("button", { name: "Guardar vehículo" });
+  await send.click();
+  await expect(toast(page, "alert", /conexión/)).toBeVisible();
+  expect(lost).toBe(1);
+  await written(
+    t.owner,
+    "UPDATE customers SET name = 'Marta Ñ Cambiada' WHERE id = $1 RETURNING id",
+    [marta],
+  );
+  await expect(page.locator("main")).toContainText("De Marta Ñ Cambiada");
+  await send.click();
+  const { rows } = await db.query<{ id: string }>(
+    "SELECT id FROM vehicles WHERE customer_id = $1",
+    [marta],
+  );
+  expect(rows).toHaveLength(1);
+  await expect(page).toHaveURL(new RegExp(`/app/vehiculos/${rows[0].id}`));
 });
 
 test("two people on one reception, on phones: who else is there, a step updated live, and typing never replaced", async ({

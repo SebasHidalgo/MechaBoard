@@ -54,6 +54,13 @@ function repeatedText(field: string, name: string | null) {
     : `Ya existe un cliente con ${what}.`;
 }
 
+// The name typed to confirm an erasure (R16, F2-K), said by its form and the server alike.
+export const NO_NAME = "Escriba el nombre del cliente para confirmar.";
+export const NOT_THE_NAME =
+  "No es el nombre de este cliente. Escríbalo como aparece.";
+export const RENAMED =
+  "El nombre de este cliente cambió mientras tanto. Escríbalo como aparece ahora.";
+
 /** Each code's words at its field; `cliente.*` is not a field's, so it shows as a toast. */
 export function customerFieldErrors(
   codes: string[],

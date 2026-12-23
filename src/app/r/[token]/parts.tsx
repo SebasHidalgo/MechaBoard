@@ -32,7 +32,7 @@ export function ShopHeader({
         )}
       >
         <div className="grid min-w-0 gap-1">
-          <p className="font-display text-app-figure leading-none font-black wrap-break-word">
+          <p className="font-display text-app-figure leading-none font-black wrap-anywhere">
             {name}
           </p>
           <p className="numeric text-ink-inverse-muted">
@@ -80,12 +80,14 @@ export function ShopContact({
   );
 }
 
-/** Who keeps the customer's data, and with what. */
+/** Who keeps the customer's data, and with what; the whole notice behind it (R14, F2-K). */
 export function ShopFooter({
   shopName,
+  token,
   children,
 }: {
   shopName: string;
+  token: string;
   children?: React.ReactNode;
 }) {
   return (
@@ -96,11 +98,19 @@ export function ShopFooter({
           weight="bold"
           className="mt-0.5 size-5 shrink-0"
         />
-        <span>
+        <span className="wrap-anywhere">
           Sus datos los guarda {shopName} para atender su vehículo, con{" "}
           {brand.name}. Para verlos, corregirlos o borrarlos, escríbale al
           taller.
         </span>
+      </p>
+      <p>
+        <a
+          href={`/r/${token}/aviso`}
+          className="inline-flex min-h-tap items-center font-bold text-ink underline underline-offset-4 focus-visible:outline-3 focus-visible:outline-focus"
+        >
+          Aviso de privacidad
+        </a>
       </p>
       {children}
       <p className="text-app-meta">Enviado con {brand.name}.</p>

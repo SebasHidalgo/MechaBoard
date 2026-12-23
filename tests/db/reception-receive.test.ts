@@ -11,6 +11,7 @@ import {
 import { yearOn } from "@/lib/calendar";
 import { flashOf } from "@/lib/flash";
 import type { Role } from "@/shared/permissions";
+import { eraseCustomer } from "./support/erase";
 import { as as inContext } from "./support/contexts";
 import { sessionOn } from "./support/link-session";
 import { teamShop } from "./support/team";
@@ -56,7 +57,7 @@ const {
   receiveReceptionAction,
   discardDraftAction,
 } = await import("@/app/(app)/app/recibir/actions");
-const { createCustomer, customerTrail, eraseCustomer } =
+const { createCustomer, customerTrail } =
   await import("@/server/modules/customers/customers");
 const { createVehicle, vehicleTrail } =
   await import("@/server/modules/customers/vehicles");

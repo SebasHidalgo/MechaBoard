@@ -8,6 +8,11 @@ import { CODE_COOKIE } from "@/server/auth/code-step";
 import { ENROL_COOKIE } from "@/server/auth/enrolment";
 import { ANSWER_COOKIE } from "@/server/actions/carry";
 import { ADMIN_COOKIE, DRAFT_COOKIE, SHOP_COOKIE } from "@/server/auth/rules";
+import {
+  REMEMBER_DAYS,
+  SESSION_COOKIE,
+  SESSION_MINUTES,
+} from "@/server/modules/receptions/link-access";
 
 // Every cookie the app sets is named on /privacidad, with what it is for and how long it lasts.
 const SRC = join(__dirname, "../../src");
@@ -19,6 +24,7 @@ const KNOWN: Record<string, string> = {
   ADMIN_COOKIE,
   ENROL_COOKIE,
   ANSWER_COOKIE,
+  SESSION_COOKIE,
 };
 const walk = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
@@ -34,10 +40,12 @@ const walk = (dir: string): string[] =>
 // Supabase's cookies are set in the proxy under a variable; the page names them sb-…-auth-token.
 function cookiesSet(text: string) {
   return [
-    ...text.matchAll(
-      /(?:cookies(?:\(\)\))?|jar)\.set\(\s*([A-Z][A-Z0-9_]*|"[^"]+"|'[^']+')/g,
-    ),
-  ].map((m) => m[1].replace(/^["']|["']$/g, ""));
+    /(?:cookies(?:\(\)\))?|jar)\.set\(\s*([A-Z][A-Z0-9_]*|"[^"]+"|'[^']+')/g,
+    // Set with its options in one object (the link's session, F2-K).
+    /\bname:\s*([A-Z][A-Z0-9_]*_COOKIE)\b/g,
+  ].flatMap((re) =>
+    [...text.matchAll(re)].map((m) => m[1].replace(/^["']|["']$/g, "")),
+  );
 }
 const unknown = (names: string[]) =>
   names.filter((n) => !(n in KNOWN) && !/^[a-z]/.test(n));
@@ -47,9 +55,14 @@ describe("/privacidad", () => {
 
   it("the guardian finds a cookie the page does not know", () => {
     const sample =
-      'jar.set(NEW_COOKIE, v);\n(await cookies()).set(\n  "otra", v);\nresponse.cookies.set(SHOP_COOKIE, v);';
-    expect(cookiesSet(sample)).toEqual(["NEW_COOKIE", "otra", "SHOP_COOKIE"]);
-    expect(unknown(cookiesSet(sample))).toEqual(["NEW_COOKIE"]);
+      'jar.set(NEW_COOKIE, v);\n(await cookies()).set(\n  "otra", v);\nresponse.cookies.set(SHOP_COOKIE, v);\nconst options = { name: OTHER_COOKIE, path };';
+    expect(cookiesSet(sample)).toEqual([
+      "NEW_COOKIE",
+      "otra",
+      "SHOP_COOKIE",
+      "OTHER_COOKIE",
+    ]);
+    expect(unknown(cookiesSet(sample))).toEqual(["NEW_COOKIE", "OTHER_COOKIE"]);
   });
 
   it("every cookie the code sets is one the page names", () => {
@@ -66,10 +79,10 @@ describe("/privacidad", () => {
     expect(html).toContain(name);
   });
 
-  it("is version 1.13", () => {
+  it("is version 1.14", () => {
     expect(PRIVACY).toEqual({
-      version: "1.13",
-      date: "18 de diciembre de 2026",
+      version: "1.14",
+      date: "22 de diciembre de 2026",
     });
   });
 
@@ -150,6 +163,102 @@ describe("/privacidad", () => {
     expect(html).toContain(
       "Mientras la invitación existe, Administración ve en ese registro el correo completo, tomado de la invitación; cuando la invitación se borra, solo queda el enmascarado.",
     );
+  });
+
+  // F2-K: the shops' customers, each claim with its rule in docs/f2.md; the times are the code's own.
+  const section = html.slice(
+    html.indexOf('id="clientes-de-los-talleres"'),
+    html.indexOf("Para qué los usamos"),
+  );
+  const customers = [...section.matchAll(/>([^<]+)/g)]
+    .map(([, text]) => text)
+    .join("")
+    .replace(/\s+/g, " ");
+  it.each([
+    ["who answers for them (R13)", "El responsable de esos datos es el taller"],
+    ["on the shop's behalf (R13)", "los guarda por encargo del taller"],
+    [
+      "the photos, without where they were taken (R9)",
+      "vuelve a dibujar cada foto, así que no lleva la ubicación",
+    ],
+    [
+      "what an acceptance keeps (R14, R16)",
+      "también el correo al que llegó el código, como respaldo de quién aceptó",
+    ],
+    [
+      "who sees the contacts (R12)",
+      "El teléfono, el correo y las notas no los ve el rol Mecánico",
+    ],
+    [
+      "who sees the identification (R12)",
+      "La identificación completa la ven los roles Dueño y Administración del taller; Recepción, solo el final",
+    ],
+    [
+      "where (R13)",
+      "se guardan en Supabase y pasan por Vercel, y los correos con códigos los envía Resend: los tres, en Estados Unidos",
+    ],
+    [
+      "that nothing goes on its own (R15)",
+      "Mientras el taller no borre a un cliente, sus datos, sus recepciones y sus fotos se conservan",
+    ],
+    ["a draft's end (R15)", "después de 7 días sin cambios"],
+    ["what an erasure takes at once (R16)", "se borran de una vez"],
+    [
+      "the evidence, for whom and until when (R16)",
+      "solo para los roles Dueño y Administración del taller, hasta que cada recepción cumple 12 meses",
+    ],
+    [
+      "the link's days (R10)",
+      "Dura 30 días, y el taller lo puede anular antes",
+    ],
+    [
+      "the code by email (R10)",
+      "hace falta un código que llega a ese correo y dura 10 minutos",
+    ],
+    [
+      "the session, «Recordar…» and its cookie, for that alone (R10)",
+      `por ${SESSION_MINUTES} minutos, o por ${REMEMBER_DAYS} días si la persona marca «Recordar este dispositivo»; «Salir» lo termina antes. Para eso, y solo para eso, guarda la cookie ${SESSION_COOKIE}`,
+    ],
+    [
+      "the hashes and their end (R10)",
+      "De cada código guardamos solo una huella (hash), y otra del correo al que llegó; se borran en la limpieza diaria, después de terminado ese día",
+    ],
+    [
+      "the session's own hash of the address (R10)",
+      "también una huella del correo; se borran en la limpieza diaria, después de que ese acceso termina, también si terminó con «Salir»",
+    ],
+    ["the lock (R10)", "con 10 seguidos, el enlace se bloquea"],
+    [
+      "who brought it, their phone too (R8, R12)",
+      "quién lo trajo, con su teléfono si el taller lo anota",
+    ],
+    [
+      "the hash of an identification Recepción checks (R12)",
+      "guardamos una huella (hash) de ella, para limitar cuántas puede revisar. Cuenta por un día, y las revisiones siguientes la borran; si el taller borra al cliente, la de su identificación se borra de una vez",
+    ],
+    [
+      "what the export holds, and no more (R16)",
+      "puede descargar los datos del cliente, de sus vehículos y de sus recepciones, con las fotos, y puede borrarlo",
+    ],
+    [
+      "a missed try's IP hash (R10)",
+      "guardamos una huella cifrada de su dirección IP, nunca la dirección: sirve una hora",
+    ],
+    [
+      "the rights, before the shop, with our help (R13)",
+      "le ayudamos en 5 días hábiles como máximo",
+    ],
+  ])("the shops' customers: says %s", (_, text) => {
+    expect(customers).toContain(text);
+  });
+
+  // The export leaves out who did each thing, the links and the trail (docs/f2.md, F2-K).
+  it("never says the shop can download all it holds of a customer", () => {
+    expect(customers).not.toContain("todo lo que guarda");
+  });
+
+  it("promises no deletion of a customer that nothing does yet (R15)", () => {
+    expect(customers).not.toMatch(/5 años|90 días|automátic/);
   });
 
   // F1-K amendment 6: the admin's log as it is, never "not even you" (the project's owner can, from Supabase).

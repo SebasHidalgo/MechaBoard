@@ -1644,6 +1644,11 @@ test("step 8 and the estimated date by keyboard on a computer: the arrows choose
   ).toBeVisible();
   await page.keyboard.press("ArrowUp");
   await expect(here).toBeChecked();
+  // The customer's notice comes before the box that says they agree (F2-K).
+  await page.keyboard.press("Tab");
+  await expect(
+    page.getByRole("link", { name: /^Ver el aviso de privacidad/ }),
+  ).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(agreed).toBeFocused();
   await page.keyboard.press("Space");

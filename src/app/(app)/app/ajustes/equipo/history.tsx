@@ -68,6 +68,9 @@ function describeEvent(e: Event, team: boolean): Line {
       return line`${actor} cambió ${list.format(
         (e.detail ?? "").split(",").map((f) => FIELDS[f] ?? f),
       )} del taller.`;
+    // Never which one: its data is gone (R16, F2-K).
+    case "customer.erased":
+      return line`${actor} borró los datos de un cliente.`;
     case "reception.replaced":
     case "reception.corrected":
     case "reception.estimated":

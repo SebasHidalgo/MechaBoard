@@ -120,6 +120,9 @@ export function VehicleForm({
   // Reception's unknown plate (F2-F2): «Dueño» is chosen in the form, inside an OwnerFlow.
   withOwner?: boolean;
 }) {
+  // Its first send's token stays (a live fetch brings another, and a second tap is the same send) until the page is left: KeptForm draws the form again.
+  const [sentToken, setSentToken] = useState<string>();
+  const token = sentToken ?? formToken;
   const kept = useKept();
   const uid = useId();
   const id = (name: string) => `${uid}-${name}`;
@@ -295,6 +298,7 @@ export function VehicleForm({
     <form
       id={withOwner ? formId : undefined}
       action={submit}
+      onSubmit={() => setSentToken(token)}
       onInput={changed}
       onPaste={onPaste}
       onChange={changed}
@@ -310,7 +314,7 @@ export function VehicleForm({
         <input type="hidden" name="customerId" value={customerId} />
       )}
       {vehicleId && <input type="hidden" name="vehicleId" value={vehicleId} />}
-      {formToken && <input type="hidden" name="formToken" value={formToken} />}
+      {token && <input type="hidden" name="formToken" value={token} />}
       {receive && <input type="hidden" name="recibir" value="on" />}
       {!live && (
         <>

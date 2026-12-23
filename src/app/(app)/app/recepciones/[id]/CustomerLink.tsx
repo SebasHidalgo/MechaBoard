@@ -17,7 +17,13 @@ import { fields, useAction } from "@/lib/use-action";
 import { cn } from "@/lib/utils";
 import { makeLinkAction, revokeLinkAction } from "../actions";
 
-type Made = { link: string; whatsapp: string | null };
+// `drawn` once the page has shown it as the live one: gone from there after, someone else revoked or replaced it (F2-K).
+type Made = {
+  id: string;
+  link: string;
+  whatsapp: string | null;
+  drawn?: true;
+};
 
 // Plain-http pages (the local e2e) have no clipboard API: the copy event carries the text instead.
 function copyByEvent(text: string) {
@@ -82,6 +88,9 @@ export function CustomerLink({
   revokeOnly?: boolean;
 }) {
   const [made, setMade] = useState<Made | null>(null);
+  if (made && !made.drawn && live?.id === made.id)
+    setMade({ ...made, drawn: true });
+  if (made?.drawn && live?.id !== made.id) setMade(null);
   const [asking, setAsking] = useState<"resend" | "revoke" | null>(null);
   const [copied, setCopied] = useState(false);
   const linkField = useRef<HTMLInputElement>(null);

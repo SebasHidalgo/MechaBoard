@@ -293,6 +293,29 @@ describe("a code", () => {
     const c = await codeFor(p.token);
     await emailSet(p.customer, "otra.direccion@example.com");
     expect(await checked(p.token, c.code)).toBe("vencido");
+    // The one before, written again, brings no code back (F2-K); it still counts within the minute.
+    await emailSet(p.customer, "ana.codigo@example.com");
+    expect(await checked(p.token, c.code)).toBe("vencido");
+    expect((await codeFor(p.token)).answer).toBe("espera");
+  });
+
+  // F2-K: the change ends that customer's alone.
+  it("and its session stay through another customer's new address, and through an edit that keeps theirs", async () => {
+    const p = await pending();
+    const q = await pending();
+    const c = await codeFor(p.token);
+    const theirs = await sessionOn(q.token);
+    await emailSet((await pending()).customer, "otra.persona@example.com");
+    await owner.query(
+      "UPDATE customers SET name = 'Ana Ñ Otra' WHERE id = $1",
+      [q.customer],
+    );
+    await owner.query(
+      "UPDATE customers SET name = 'Ana Ñ Otra' WHERE id = $1",
+      [p.customer],
+    );
+    expect(await receipt(q.token, theirs)).toHaveLength(1);
+    expect(await checked(p.token, c.code)).toBe("ok");
   });
 
   it("marked failed when the provider refused it: it never works, and still counts within the minute", async () => {
@@ -748,6 +771,43 @@ describe("«Acepto» within a session", () => {
       hash(s),
     ]);
     expect(await accept(p.token, s, await seenOf(p.id))).toBe("sesion");
+  });
+
+  // F2-K: the session is asked for once the reception is this «Acepto»'s, not before the wait.
+  it("accepts nothing when it waited for the reception while the session ended", async () => {
+    const p = await pending();
+    const s = await sessionOn(p.token);
+    const seen = await seenOf(p.id);
+    const first = await owner.connect();
+    try {
+      await first.query("BEGIN");
+      const { rows } = await first.query("SELECT pg_backend_pid() AS pid");
+      await first.query("SELECT app.hold_reception($1)", [p.id]);
+      await first.query("UPDATE customers SET email = $2 WHERE id = $1", [
+        p.customer,
+        "ana.cambiada@example.com",
+      ]);
+      const answer = accept(p.token, s, seen);
+      await expect
+        .poll(async () => {
+          const waiting = await owner.query(
+            "SELECT 1 FROM pg_locks WHERE NOT granted AND $1 = ANY (pg_blocking_pids(pid))",
+            [rows[0].pid],
+          );
+          return waiting.rowCount;
+        })
+        .toBeGreaterThan(0);
+      await first.query("COMMIT");
+      expect(await answer).toBe("sesion");
+    } finally {
+      await first.query("ROLLBACK").catch(() => {});
+      first.release();
+    }
+    const { rows } = await owner.query(
+      "SELECT accepted_at FROM receptions WHERE id = $1",
+      [p.id],
+    );
+    expect(rows[0].accepted_at).toBeNull();
     const r = await owner.query(
       "SELECT accepted_at, accepted_by, accepted_email FROM receptions WHERE id = $1",
       [p.id],
@@ -928,6 +988,25 @@ describe("codes and sessions, for the shop", () => {
         [],
       ),
     ).toEqual([]);
+  });
+
+  it("the daily job deletes a session ended before its time, a remembered one too, and never a live one", async () => {
+    const [ended, live] = [await pending(), await pending()];
+    const [gone, stays] = [
+      await sessionOn(ended.token),
+      await sessionOn(live.token),
+    ];
+    // «Salir», as a changed email does too.
+    await as("app_guest", {}, "SELECT app.link_session_end($1, $2)", [
+      hash(ended.token),
+      hash(gone),
+    ]);
+    await deleteOldLinkTries();
+    const { rows } = await owner.query<{ token_hash: string }>(
+      "SELECT token_hash FROM link_sessions WHERE token_hash = ANY($1)",
+      [[hash(gone), hash(stays)]],
+    );
+    expect(rows.map((r) => r.token_hash)).toEqual([hash(stays)]);
   });
 
   it("the daily job deletes a session past its end, and no code within its hour", async () => {

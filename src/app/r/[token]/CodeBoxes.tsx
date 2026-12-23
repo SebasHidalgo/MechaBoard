@@ -8,10 +8,13 @@ import { FormAnswer } from "./PageForm";
 // The sign-in's six boxes in one of the link's forms (F2-J5): the sixth digit sends it; each answer brings new, empty ones by their `key`.
 export function CodeBoxes({
   lead,
+  hint,
   error,
   focus,
 }: {
   lead: string;
+  // What the sixth digit does here.
+  hint: string;
   error?: string;
   focus: boolean;
 }) {
@@ -31,7 +34,7 @@ export function CodeBoxes({
     <CodeField
       label="Código de 6 números"
       lead={lead}
-      hint="Puede pegarlo completo."
+      hint={`Puede pegarlo completo. ${hint}`}
       digits={code.digits}
       error={typed ? undefined : error}
       focus={focus}
@@ -41,29 +44,6 @@ export function CodeBoxes({
         setTyped(true);
         if (value.length === 6 && !pending) input.form?.requestSubmit();
       }}
-    />
-  );
-}
-
-/** «Recordar este dispositivo»'s box: what React empties after a failure comes back as the person left it. */
-export function RememberBox({
-  checked,
-  ...box
-}: Omit<React.ComponentProps<"input">, "type" | "defaultChecked"> & {
-  checked: boolean;
-}) {
-  const [on, setOn] = useState(checked);
-  // Ticked before the scripts ran.
-  const adopt = useCallback((input: HTMLInputElement | null) => {
-    if (input) setOn(input.checked);
-  }, []);
-  return (
-    <input
-      {...box}
-      ref={adopt}
-      type="checkbox"
-      defaultChecked={on}
-      onChange={(e) => setOn(e.currentTarget.checked)}
     />
   );
 }

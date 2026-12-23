@@ -17,9 +17,11 @@ import { acceptReceipt } from "@/server/modules/receptions/links";
 
 const TOKEN = /^[\w-]{43}$/;
 const token = z.string().regex(TOKEN);
+// Where each answer is drawn, so the page opens there (F2-K): a field's problem at its field, the request's own at the top. Always said: a redirect without one keeps the address's last.
+const AT = { top: "#top", code: "#codigo", name: "#firma" } as const;
 // The forms where the acceptance asks for a new code (F2-J5): each answer goes back there.
 const from = z.literal("acepto").optional();
-const place = (from: unknown) => (from === "acepto" ? "#acepto" : "");
+const place = (from: unknown) => (from === "acepto" ? "#renovar" : AT.top);
 // Before the scripts, any failure lands on the page with its notice; never what was typed.
 const back = (said: string) => (_: unknown, form: FormData) => {
   const t = String(form.get("token") ?? "");
@@ -34,7 +36,7 @@ export const sendLinkCodeAction = publicAction(
     const answer = await sendCode(token, clientIp(await headers()));
     redirect(
       answer === null || answer === "limit"
-        ? `/r/${token}`
+        ? `/r/${token}${AT.top}`
         : `/r/${token}?codigo=${answer}${place(from)}`,
     );
   },
@@ -57,11 +59,12 @@ export const confirmLinkCodeAction = publicAction(
       remember: remember === "on",
       current: await session(),
     });
-    if (checked === null || checked === "limit") redirect(`/r/${token}`);
+    if (checked === null || checked === "limit")
+      redirect(`/r/${token}${AT.top}`);
     // A wrong code never unticks the box.
     if (checked.answer !== "ok")
       redirect(
-        `/r/${token}?codigo=${checked.answer}${remember ? "&recordar=1" : ""}${place(from)}`,
+        `/r/${token}?codigo=${checked.answer}${remember ? "&recordar=1" : ""}${checked.answer === "mal" || checked.answer === "formato" ? AT.code : place(from)}`,
       );
     (await cookies()).set({
       ...sessionCookie(
@@ -71,17 +74,17 @@ export const confirmLinkCodeAction = publicAction(
       ),
       value: checked.session,
     });
-    redirect(`/r/${token}${place(from)}`);
+    redirect(`/r/${token}${from ? "#acepto" : AT.top}`);
   },
 );
 
 // «Salir»: the session ends in the database and the cookie goes.
 export const leaveLinkAction = publicAction(
-  { schema: z.object({ token }), refused: back("codigo=error") },
+  { schema: z.object({ token }), refused: back("salir=error") },
   async ({ token }): Promise<never> => {
     await endSession(token, await session());
     (await cookies()).delete({ name: SESSION_COOKIE, path: `/r/${token}` });
-    redirect(`/r/${token}?codigo=salio`);
+    redirect(`/r/${token}?codigo=salio${AT.top}`);
   },
 );
 
@@ -107,8 +110,8 @@ export const acceptReceiptAction = publicAction(
     // An ended link, or too many tries: the page says which, as it does for any.
     redirect(
       answer === null || answer === "limit"
-        ? `/r/${token}`
-        : `/r/${token}?acepto=${answer}${answer === "renovar" ? place("acepto") : ""}`,
+        ? `/r/${token}${AT.top}`
+        : `/r/${token}?acepto=${answer}${answer === "nombre" ? AT.name : place(answer === "renovar" && "acepto")}`,
     );
   },
 );

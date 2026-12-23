@@ -9,10 +9,9 @@ import { FieldError } from "@/components/ui/field-error";
 import { ID_SEARCH_HINT, idWaits } from "@/lib/customer-form";
 import { LIMITS } from "@/lib/customers";
 import { pasteGuard } from "@/lib/use-field-errors";
+import { useSearchPause } from "@/lib/use-search-pause";
 import { cn } from "@/lib/utils";
-
-// R11's pause after typing.
-const PAUSE_MS = 200;
+import { useSaysTyped } from "./SearchTyped";
 
 // The address with the query; `buscar` once Enter or «Buscar» sent it, which matches an identification (F2-F3).
 function target(path: string, param: string, q: string, sent: boolean) {
@@ -60,7 +59,8 @@ export function CustomerSearch({
   }
   // A paste too long, refused whole and said at the box until it changes (docs/forms.md, "Limits").
   const [problem, setProblem] = useState<string | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const pause = useSearchPause();
+  useSaysTyped(value);
   const box = useRef<HTMLInputElement>(null);
   const id = useId();
   const go = (q: string, byId = false) => {
@@ -72,14 +72,12 @@ export function CustomerSearch({
     );
   };
   useEffect(() => {
-    // Typed before the scripts arrived: React would draw the box empty again, so it takes it and searches it.
+    // Typed before the scripts arrived, or left for another page before it was searched: React would draw the box empty again, so it takes it and searches it.
     const typed = box.current?.value ?? "";
-    if (typed !== value) {
-      setValue(typed);
-      timer.current = setTimeout(() => go(typed), PAUSE_MS);
-    }
-    return () => clearTimeout(timer.current);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the scripts arrive
+    if (typed !== value) setValue(typed);
+    if (typed.trim() !== query) pause.soon(() => go(typed));
+    return pause.drop;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the scripts arrive or the page is back
   }, []);
   const input = (
     <input
@@ -92,9 +90,8 @@ export function CustomerSearch({
       onChange={(e) => {
         setProblem(null);
         setValue(e.target.value);
-        clearTimeout(timer.current);
         const q = e.target.value;
-        timer.current = setTimeout(() => go(q), PAUSE_MS);
+        pause.soon(() => go(q));
       }}
       maxLength={maxLength}
       placeholder={placeholder}
@@ -119,7 +116,7 @@ export function CustomerSearch({
       aria-label={name}
       onSubmit={(e) => {
         e.preventDefault();
-        clearTimeout(timer.current);
+        pause.drop();
         go(value, true);
       }}
       className="grid gap-2"

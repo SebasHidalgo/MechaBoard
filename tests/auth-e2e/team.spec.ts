@@ -93,6 +93,7 @@ test.describe.serial("the team page", () => {
     expect(await sections(owner)).toEqual([
       "Datos del taller",
       "Equipo",
+      "Aviso para sus clientes",
       "Zona delicada",
     ]);
     await expect(
@@ -448,6 +449,7 @@ test.describe.serial("the team page", () => {
     expect(await sections(otherPage)).toEqual([
       "Datos del taller",
       "Equipo",
+      "Aviso para sus clientes",
       "Zona delicada",
     ]);
     await expect(
@@ -484,6 +486,7 @@ test.describe.serial("the team page", () => {
     await expect(otherPage).toHaveURL(/\/app\/ajustes$/);
     expect(await sections(otherPage)).toEqual([
       "Datos del taller",
+      "Aviso para sus clientes",
       "Zona delicada",
     ]);
     await expect(otherPage.getByLabel("Nombre del taller")).toHaveCount(0);

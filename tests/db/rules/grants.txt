@@ -70,6 +70,7 @@ column public.link_codes.used_at: app_user SELECT
 column public.link_file_keys.expires_at: app_job SELECT
 column public.link_file_keys.key_hash: app_job SELECT
 column public.link_sessions.created_at: app_user SELECT
+column public.link_sessions.ended_at: app_job SELECT
 column public.link_sessions.ended_at: app_user SELECT
 column public.link_sessions.expires_at: app_job SELECT
 column public.link_sessions.expires_at: app_user SELECT
@@ -299,6 +300,7 @@ function app.create_shop(text,text,text,text): app_self EXECUTE
 function app.customer_conflicts(text,id_type,text,uuid): app_user EXECUTE
 function app.customer_contacts(uuid[]): app_user EXECUTE
 function app.customer_email_twins(text,uuid): app_user EXECUTE
+function app.customer_export(uuid): app_user EXECUTE
 function app.customer_has_email(uuid,uuid): app_user EXECUTE
 function app.damage_drawing(vehicle_type): app_user EXECUTE
 function app.damage_zones(text): app_user EXECUTE

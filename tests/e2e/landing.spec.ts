@@ -1,40 +1,47 @@
 import { expect, test } from "@playwright/test";
 
-// What Next sizes a fallback by: Arial's average width over these letters, in ems.
+// What Next sizes a fallback by: a face's average width over these letters, in ems. Roboto is Android's, which has no Arial (F2-K).
 const LETTERS = "aaabcdeeeefghiijklmnnoopqrrssttuvwxyz      ";
-const ARIAL = 934.5116 / 2048;
+const FALLBACKS = [
+  ["Arial", 934.5116 / 2048],
+  ["Roboto", 0.4577],
+] as const;
 
-test("a title keeps its width as its face arrives: the fallback is sized for the weight titles use (F2-J5)", async ({
-  page,
-}) => {
-  await page.goto("/");
-  const { real, sized } = await page.evaluate(
-    async ([letters, arial]) => {
-      const title = getComputedStyle(document.querySelector("h1")!);
-      // Quoted or not, as each build writes it.
-      const bare = (family: string) => family.replaceAll('"', "");
-      const [face, fallback] = title.fontFamily.split(", ");
-      await document.fonts.load(`${title.fontWeight} 40px ${face}`, letters);
-      const span = document.createElement("span");
-      span.style.cssText = `font:${title.fontWeight} 40px ${face};white-space:pre;position:absolute`;
-      span.textContent = letters;
-      document.body.append(span);
-      const rule = [...document.styleSheets]
-        .flatMap((s) => [...s.cssRules])
-        .filter((r) => r instanceof CSSFontFaceRule)
-        .find(
-          (r) =>
-            bare(r.style.getPropertyValue("font-family")) === bare(fallback),
-        );
-      return {
-        real: span.getBoundingClientRect().width / letters.length / 40 / arial,
-        sized: parseFloat(rule!.style.getPropertyValue("size-adjust")) / 100,
-      };
-    },
-    [LETTERS, ARIAL] as const,
-  );
-  expect(Math.abs(sized / real - 1)).toBeLessThan(0.03);
-});
+for (const [name, average] of FALLBACKS)
+  test(`a title keeps its width as its face arrives, on a device with ${name}: the fallback is sized for the weight titles use (F2-J5)`, async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const { real, sized, from } = await page.evaluate(
+      async ([letters, average]) => {
+        const title = getComputedStyle(document.querySelector("h1")!);
+        // Quoted or not, as each build writes it.
+        const bare = (text: string) => text.replace(/["']/g, "");
+        const [face, fallback] = title.fontFamily.split(", ");
+        await document.fonts.load(`${title.fontWeight} 40px ${face}`, letters);
+        const span = document.createElement("span");
+        span.style.cssText = `font:${title.fontWeight} 40px ${face};white-space:pre;position:absolute`;
+        span.textContent = letters;
+        document.body.append(span);
+        const rule = [...document.styleSheets]
+          .flatMap((s) => [...s.cssRules])
+          .filter((r) => r instanceof CSSFontFaceRule)
+          .find(
+            (r) =>
+              bare(r.style.getPropertyValue("font-family")) === bare(fallback),
+          );
+        return {
+          real:
+            span.getBoundingClientRect().width / letters.length / 40 / average,
+          sized: parseFloat(rule!.style.getPropertyValue("size-adjust")) / 100,
+          from: bare(rule!.style.getPropertyValue("src")),
+        };
+      },
+      [LETTERS, average] as const,
+    );
+    expect(from).toContain(`local(${name})`);
+    expect(Math.abs(sized / real - 1)).toBeLessThan(0.03);
+  });
 
 test.describe("reduced motion", () => {
   test.use({ reducedMotion: "reduce" });

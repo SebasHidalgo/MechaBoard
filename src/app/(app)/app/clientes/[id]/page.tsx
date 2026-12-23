@@ -2,8 +2,10 @@ import {
   Buildings,
   Car,
   CaretRight,
+  DownloadSimple,
   PencilSimple,
   Plus,
+  Trash,
   User,
 } from "@phosphor-icons/react/dist/ssr";
 import type { Metadata } from "next";
@@ -25,6 +27,7 @@ import {
   trailLine,
   vehicleLine,
 } from "@/lib/customer-display";
+import { receptionNumber } from "@/lib/acceptance";
 import { requireShopSession } from "@/server/auth/session";
 import { LiveRefresh, LiveRows } from "@/components/live/live";
 import { liveSince, topics } from "@/shared/live";
@@ -114,7 +117,29 @@ export default async function Page({
         }
       />
       <div className="grid items-start gap-8 lg:grid-cols-[22rem_minmax(0,1fr)] lg:gap-10">
-        <Data customer={c} />
+        <div className="grid gap-6">
+          <Data customer={c} />
+          {!erased && can(ctx.role, { action: "eraseCustomer" }) && (
+            <div className="grid gap-3 sm:flex sm:flex-wrap lg:grid">
+              {/* A file, not a page: a plain link, so nothing is fetched ahead. */}
+              <a
+                href={`/app/clientes/${c.id}/exportar`}
+                download
+                className={buttonVariants({ variant: "outline" })}
+              >
+                <DownloadSimple aria-hidden="true" weight="bold" />
+                Descargar sus datos
+              </a>
+              <Link
+                href={`/app/clientes/${c.id}/borrar`}
+                className={buttonVariants({ variant: "outline" })}
+              >
+                <Trash aria-hidden="true" weight="bold" />
+                Borrar cliente
+              </Link>
+            </div>
+          )}
+        </div>
         <div className="grid gap-8 md:gap-10">
           <Region className="grid gap-4">
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
@@ -331,6 +356,27 @@ function Data({ customer: c }: { customer: Customer }) {
                 </span>
               ) : (
                 <None>Sin notas</None>
+              )}
+            </Row>
+            <Row term="Aviso de privacidad">
+              {c.notice ? (
+                <span>
+                  Con la recepción{" "}
+                  <Link
+                    href={`/app/recepciones/${c.notice.id}`}
+                    className="numeric font-semibold underline underline-offset-4"
+                  >
+                    {receptionNumber(c.notice.number!)}
+                  </Link>
+                  , aceptada el {dateOf.format(c.notice.acceptedAt!)}
+                </span>
+              ) : (
+                <>
+                  <span className="font-semibold">Sin aviso todavía</span>
+                  <span className="text-app-label text-ink-muted">
+                    Lo recibe con el texto de su primera recepción.
+                  </span>
+                </>
               )}
             </Row>
           </dl>

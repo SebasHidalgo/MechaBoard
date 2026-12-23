@@ -95,6 +95,9 @@ test("six boxes, as the sign-in's: the sixth digit sends the code, a wrong one e
   const code = await askCode(page, path, email);
   await expect(boxes(page)).toHaveCount(6);
   await expect(codeField(page)).toBeFocused();
+  await expect(codeField(page)).toHaveAccessibleDescription(
+    /Puede pegarlo completo\. Al completar el sexto dígito, se abre la recepción\./,
+  );
   await shots(page, "codigo-cajas");
   await page.keyboard.type(wrongFor(code), { delay: 20 });
   await expect(codeField(page)).toHaveAccessibleDescription(
@@ -389,6 +392,7 @@ test("without scripts: one field, «Confirmar» and the wait's time; the box rem
     /Ese código no es el correcto\./,
   );
   await expect(remember(page)).toBeChecked();
+  await expect(codeField(page)).toBeInViewport({ ratio: 1 });
   // Pasted with its spaces.
   await codeField(page).fill(` ${code.slice(0, 3)} ${code.slice(3)}`);
   await confirm.click();
@@ -399,13 +403,46 @@ test("without scripts: one field, «Confirmar» and the wait's time; the box rem
   await expect(receiptTitle(page)).toBeVisible();
   const seen = await codeMails(email);
   await send(page).click();
-  await expect(page).toHaveURL(/\?codigo=enviado#acepto$/);
-  await codeField(page).fill(await linkCode(email, seen));
+  await expect(page).toHaveURL(/\?codigo=enviado#renovar$/);
+  await expect(codeField(page)).toBeInViewport({ ratio: 1 });
+  const fresh = await linkCode(email, seen);
+  await codeField(page).fill(wrongFor(fresh));
+  await confirm.click();
+  // The page opens at the field and its problem (F2-K).
+  await expect(page).toHaveURL(/\?codigo=mal#codigo$/);
+  await expect(codeField(page)).toBeInViewport({ ratio: 1 });
+  await expect(page.getByText("Ese código no es el correcto.")).toBeInViewport({
+    ratio: 1,
+  });
+  await codeField(page).fill(fresh);
   await confirm.click();
   await expect(page).toHaveURL(/#acepto$/);
   await expect(
     page.getByRole("textbox", { name: "Su nombre completo" }),
   ).toBeVisible();
+});
+
+// F2-K: ticked before the page runs, a failed send still brings it back ticked.
+test("«Recordar este dispositivo» ticked before the scripts arrive stays through a failed send", async ({
+  browser,
+}) => {
+  const { path, email } = await linked(arrange, await team("antes"));
+  const page = await guest(browser);
+  const code = await askCode(page, path, email);
+  let release = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  await page.route(NO_SCRIPTS, async (r) => (await held, r.continue()));
+  await page.goto(path, { waitUntil: "commit" });
+  await remember(page).check();
+  await expect(boxes(page)).toHaveCount(0);
+  release();
+  await expect(boxes(page)).toHaveCount(6);
+  await page.route(`**${path}*`, (r) =>
+    r.request().method() === "POST" ? r.abort() : r.continue(),
+  );
+  await codeField(page).pressSequentially(code);
+  await expect(page.getByText("No se pudo completar")).toBeVisible();
+  await expect(remember(page)).toBeChecked();
 });
 
 test("the scripts arriving move nothing on the code's screen: the boxes and the countdown take the room of the field and the text", async ({

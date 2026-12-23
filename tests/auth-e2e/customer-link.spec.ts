@@ -517,6 +517,37 @@ test("revoked, replaced or wrong: the same page, nothing learned; a voided recep
   expect(await unavailable(path(third))).toBe(said);
 });
 
+// F2-K (docs/realtime.md): the link is live for whoever has the reception open.
+test("a link made, replaced or revoked by one person reaches the other's open page; the one shown once goes when it no longer works", async ({
+  browser,
+}) => {
+  const { t, id } = await received(browser, "envivo", { photos: false });
+  const lucia = await as(browser, t.reception);
+  const ana = await as(browser, t.admin);
+  await lucia.goto(receptionPage(id));
+  await ana.goto(receptionPage(id));
+  const active = (page: Page) =>
+    page.getByText("El cliente tiene un enlace activo.");
+  const button = (page: Page, name: string) =>
+    page.getByRole("button", { name, exact: true });
+  const shownOnce = (page: Page) =>
+    page.getByRole("textbox", { name: "Enlace del cliente" });
+  await expect(button(ana, "Crear enlace")).toBeVisible();
+
+  await button(lucia, "Crear enlace").click();
+  await expect(shownOnce(lucia)).toBeVisible();
+  await expect(active(ana)).toBeVisible();
+  await expect(button(ana, "Crear enlace")).toHaveCount(0);
+
+  // Ana revokes it: Lucía's panel, which still showed it, no longer offers a link that opens nothing.
+  await button(ana, "Revocar").click();
+  await ana.getByRole("button", { name: "Sí, revocar" }).click();
+  await expect(toast(ana, "status", "Enlace revocado.")).toBeVisible();
+  await expect(shownOnce(lucia)).toHaveCount(0);
+  await expect(button(lucia, "Reenviar enlace")).toBeVisible();
+  await expect(button(lucia, "Revocar")).toHaveCount(0);
+});
+
 test("a landline's customer gets «Copiar enlace» only; a mechanic never sees the link", async ({
   browser,
 }) => {

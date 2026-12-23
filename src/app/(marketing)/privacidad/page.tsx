@@ -9,6 +9,11 @@ import { ANSWER_COOKIE } from "@/server/actions/carry";
 import { CODE_COOKIE } from "@/server/auth/code-step";
 import { ENROL_COOKIE } from "@/server/auth/enrolment";
 import { ADMIN_COOKIE, DRAFT_COOKIE, SHOP_COOKIE } from "@/server/auth/rules";
+import {
+  REMEMBER_DAYS,
+  SESSION_COOKIE,
+  SESSION_MINUTES,
+} from "@/server/modules/receptions/link-access";
 
 export const metadata: Metadata = {
   title: "Privacidad",
@@ -36,9 +41,10 @@ export default function Privacidad() {
           <p className="lead">
             Qué datos recogen el formulario «Quiero ser taller piloto» y la
             aplicación, qué registran el sitio y la aplicación cuando usted los
-            usa, para qué los usamos y cómo puede consultarlos, corregirlos o
-            eliminarlos, según la Ley 8968 de Protección de la Persona frente al
-            Tratamiento de sus Datos Personales.
+            usa, qué guardan los talleres sobre sus clientes, para qué se usa
+            todo eso y cómo puede consultarlo, corregirlo o eliminarlo, según la
+            Ley 8968 de Protección de la Persona frente al Tratamiento de sus
+            Datos Personales.
           </p>
           <p className="legal-version">
             Versión {PRIVACY.version} · {PRIVACY.date}
@@ -51,6 +57,14 @@ export default function Privacidad() {
             por{" "}
             <a href={waLink} rel="noopener noreferrer">
               WhatsApp al {brand.whatsapp.display}
+            </a>
+            .
+          </p>
+          <p>
+            Si usted es cliente de un taller, el responsable de sus datos es ese
+            taller:{" "}
+            <a href="#clientes-de-los-talleres">
+              vea «Los datos de los clientes de cada taller»
             </a>
             .
           </p>
@@ -173,6 +187,137 @@ export default function Privacidad() {
             {brand.name}.
           </p>
 
+          {/* Each claim's rule in docs/f2.md: this heading and the next paragraph, R13. */}
+          <h2 id="clientes-de-los-talleres">
+            Los datos de los clientes de cada taller
+          </h2>
+          <p>
+            Cada taller guarda en {brand.name} los datos de sus propios
+            clientes. El responsable de esos datos es el taller: decide qué
+            anota y para qué. {brand.name} los guarda por encargo del taller,
+            solo para que la aplicación funcione, y no los usa para nada más.
+            Administración no tiene ninguna pantalla que los muestre.
+          </p>
+          {/* R1, R5, R8. */}
+          <p>El taller guarda:</p>
+          <ul>
+            <li>
+              De cada cliente: su nombre, su teléfono y si ese teléfono tiene
+              WhatsApp. Si el taller los anota, también su correo, su
+              identificación, una persona de contacto y notas.
+            </li>
+            <li>
+              De sus vehículos: la placa, el tipo, la marca, el modelo, el año,
+              el color y otros datos del vehículo, como el VIN.
+            </li>
+            <li>
+              De cada recepción: cuándo entró el vehículo, quién lo trajo, con
+              su teléfono si el taller lo anota, lo que reportó, el kilometraje,
+              el combustible, los daños, lo que quedó adentro, la fecha estimada
+              y las correcciones, con quién las hizo y cuándo.
+            </li>
+            {/* R9. */}
+            <li>
+              Las fotos de la recepción: el vehículo por sus cuatro lados, el
+              tablero, los daños y lo demás que el taller fotografíe. Antes de
+              enviarla, el teléfono vuelve a dibujar cada foto, así que no lleva
+              la ubicación ni los otros datos que la cámara le agrega.
+            </li>
+            {/* R14, R16. */}
+            <li>
+              La aceptación del cliente: el texto que aceptó, el nombre de quien
+              aceptó, si fue en el mostrador o con el enlace, la fecha y la
+              hora. Si fue con el enlace, también el correo al que llegó el
+              código, como respaldo de quién aceptó.
+            </li>
+          </ul>
+          {/* R13. */}
+          <p>
+            Es para atender el vehículo, mostrarle al cliente lo que se anotó al
+            recibirlo y tener un respaldo de cómo llegó.
+          </p>
+          {/* R12. */}
+          <p>
+            Dentro de la aplicación los ven solo las personas de ese taller,
+            según su rol. Todas ven el nombre del cliente, sus vehículos y sus
+            recepciones, con las fotos. El teléfono, el correo y las notas no
+            los ve el rol Mecánico. La identificación completa la ven los roles
+            Dueño y Administración del taller; Recepción, solo el final.
+          </p>
+          {/* R12: customer_id_checks. */}
+          <p>
+            Cuando alguien con el rol Recepción escribe una identificación,
+            guardamos una huella (hash) de ella, para limitar cuántas puede
+            revisar. Cuenta por un día, y las revisiones siguientes la borran;
+            si el taller borra al cliente, la de su identificación se borra de
+            una vez.
+          </p>
+          {/* R13: Supabase, Vercel and Resend. */}
+          <p>
+            Los datos y las fotos se guardan en Supabase y pasan por Vercel, y
+            los correos con códigos los envía Resend: los tres, en Estados
+            Unidos. El aviso que cada taller le da a su cliente lo dice.
+          </p>
+          {/* R15, R16; a draft's 7 days, F2-F. */}
+          <p>
+            Mientras el taller no borre a un cliente, sus datos, sus recepciones
+            y sus fotos se conservan. Una recepción que no se terminó se borra
+            en la limpieza diaria después de 7 días sin cambios. Cuando el Dueño
+            del taller borra a un cliente, su nombre, sus contactos, su
+            identificación, las notas sobre él y quién trajo el vehículo se
+            borran de una vez, y su enlace deja de abrir. Sus vehículos y sus
+            recepciones quedan sin nombre.
+          </p>
+          {/* R16. */}
+          <p>
+            Lo que el cliente reportó, las notas de cada recepción, el nombre de
+            quien aceptó, el correo de esa aceptación y las fotos quedan aparte,
+            como respaldo, solo para los roles Dueño y Administración del
+            taller, hasta que cada recepción cumple 12 meses; entonces se borran
+            en la limpieza diaria. Lo de una recepción que ya los había cumplido
+            no se guarda.
+          </p>
+          {/* R10. */}
+          <p>
+            El taller le puede enviar al cliente un enlace a su recepción. Dura
+            30 días, y el taller lo puede anular antes. Quien lo abre ve solo el
+            nombre y el teléfono del taller, y el correo del cliente tapado: la
+            primera letra y lo que sigue a la arroba. Para ver la recepción, con
+            sus fotos, hace falta un código que llega a ese correo y dura 10
+            minutos. La página nunca muestra la identificación ni otros
+            vehículos del cliente.
+          </p>
+          {/* R10, F2-J5: SESSION_MINUTES, REMEMBER_DAYS. */}
+          <p>
+            Con el código, ese navegador puede ver la recepción por{" "}
+            {SESSION_MINUTES} minutos, o por {REMEMBER_DAYS} días si la persona
+            marca «Recordar este dispositivo»; «Salir» lo termina antes. Para
+            eso, y solo para eso, guarda la cookie <code>{SESSION_COOKIE}</code>
+            .
+          </p>
+          {/* R10, F2-J, F2-J4, F2-J5: link_codes, link_tries, the lock. */}
+          <p>
+            De cada código guardamos solo una huella (hash), y otra del correo
+            al que llegó; se borran en la limpieza diaria, después de terminado
+            ese día. Mientras un navegador puede ver la recepción, guardamos de
+            él la huella de su cookie y también una huella del correo; se borran
+            en la limpieza diaria, después de que ese acceso termina, también si
+            terminó con «Salir». Contamos los códigos equivocados: con 10
+            seguidos, el enlace se bloquea. Cuando alguien abre un enlace que no
+            sirve o escribe un código equivocado, guardamos una huella cifrada
+            de su dirección IP, nunca la dirección: sirve una hora, para limitar
+            los intentos, y se borra en la limpieza diaria siguiente.
+          </p>
+          {/* R12, R13, R16. */}
+          <p>
+            Para ver, corregir o borrar sus datos, el cliente se lo pide a su
+            taller. El Dueño del taller puede descargar los datos del cliente,
+            de sus vehículos y de sus recepciones, con las fotos, y puede
+            borrarlo. Si el taller necesita ayuda para responder, nos escribe a{" "}
+            <a href={`mailto:${brand.email}`}>{brand.email}</a> y le ayudamos en
+            5 días hábiles como máximo.
+          </p>
+
           <h2>Para qué los usamos</h2>
           <p>
             Los del formulario, solo para contactarle sobre el programa de
@@ -208,8 +353,8 @@ export default function Privacidad() {
           </p>
           <p>
             La aplicación guarda los datos de su cuenta y de su taller en
-            Supabase, y manda con Resend los correos: el código para entrar y
-            las invitaciones.
+            Supabase, y manda con Resend los correos: el código para entrar, las
+            invitaciones y el código con que un cliente abre su recepción.
           </p>
 
           <h2>Errores y uso del sitio</h2>
@@ -317,6 +462,13 @@ export default function Privacidad() {
               pudo guardar antes de que la página terminara de cargar, guarda el
               aviso que le mostramos al volver a ella, nunca lo que usted
               escribió. Dura 5 minutos.
+            </li>
+            <li>
+              <code>{SESSION_COOKIE}</code>: solo al abrir la recepción que un
+              taller le envió con un enlace, y solo en la página de ese enlace:
+              mantiene la recepción abierta después del código. Dura{" "}
+              {SESSION_MINUTES} minutos, o {REMEMBER_DAYS} días si marca
+              «Recordar este dispositivo», y se borra al tocar «Salir».
             </li>
           </ul>
           <p>

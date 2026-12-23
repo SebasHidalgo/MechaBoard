@@ -25,6 +25,7 @@ app.create_shop(text,text,text,text) → uuid: plpgsql, volatile, SECURITY DEFIN
 app.customer_conflicts(text,id_type,text,uuid) → TABLE(field text, customer uuid, name text): plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.customer_contacts(uuid[]) → TABLE(customer uuid, phone text, email text, id_type id_type, id_number text, id_last4 text, contact_name text, contact_phone text, notes text): plpgsql, stable, SECURITY DEFINER, search_path="", owner <owner>
 app.customer_email_twins(text,uuid) → TABLE(customer uuid, name text): plpgsql, stable, SECURITY DEFINER, search_path="", owner <owner>
+app.customer_export(uuid) → jsonb: plpgsql, stable, SECURITY DEFINER, search_path="", owner <owner>
 app.customer_has_email(uuid,uuid) → boolean: sql, stable, SECURITY DEFINER, search_path="", owner <owner>
 app.customer_id_checks_per_day() → integer: sql, immutable, invoker, search_path="", owner <owner>
 app.customer_id_checks_per_hour() → integer: sql, immutable, invoker, search_path="", owner <owner>
@@ -48,6 +49,7 @@ app.form_submissions_sweep() → trigger: plpgsql, volatile, SECURITY DEFINER, s
 app.has_owner(uuid) → boolean: sql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.hold_reception(uuid) → void: sql, volatile, invoker, search_path="", owner <owner>
 app.hold_shop(uuid) → boolean: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
+app.id_check_hash(uuid,id_type,text) → text: sql, immutable, invoker, search_path="", owner <owner>
 app.id_number_key(id_type,text) → text: plpgsql, immutable, invoker, search_path="", owner <owner>
 app.invitation_emails_guard() → trigger: plpgsql, volatile, invoker, search_path="", owner <owner>
 app.invitation_emails_log() → trigger: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>

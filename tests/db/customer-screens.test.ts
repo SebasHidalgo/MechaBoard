@@ -2,12 +2,12 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   createCustomer,
   customerTrail,
-  eraseCustomer,
   updateCustomer,
 } from "@/server/modules/customers/customers";
 import { customerList } from "@/server/modules/customers/list";
 import { createVehicle, vehiclesOf } from "@/server/modules/customers/vehicles";
 import { ForbiddenError } from "@/shared/permissions";
+import { eraseCustomer } from "./support/erase";
 import { teamShop } from "./support/team";
 import { juridica, mobile, serial } from "../support/unique";
 

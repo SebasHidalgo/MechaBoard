@@ -10,15 +10,19 @@ import { refusalToast } from "@/lib/answer";
 import { LIMITS } from "@/lib/customers";
 import { staleSafe } from "@/lib/stale-action";
 import { useFieldErrors } from "@/lib/use-field-errors";
+import { useEmailTwin } from "../../clientes/email-twin";
 import { addLinkEmailAction } from "../actions";
 
 // «Enlace del cliente» for a customer without an email (F2-J4): the link's code goes there, so it is asked here and saved to the customer.
 export function LinkEmailForm({
   shopId,
   receptionId,
+  customerId,
 }: {
   shopId: string;
   receptionId: string;
+  // Null for a role that never sees this form.
+  customerId: string | null;
 }) {
   const kept = useKept();
   // Saved, the page draws the link's buttons in its place: the toast outlives the form.
@@ -35,6 +39,7 @@ export function LinkEmailForm({
   );
   const { errors, onChange, onPaste } = useFieldErrors(state);
   const id = useId();
+  const emailTwin = useEmailTwin(shopId, customerId ?? undefined);
   const sent = state?.ok === false ? state.values : undefined;
   const refused = refusalToast(state, ["email"]);
   return (
@@ -69,14 +74,20 @@ export function LinkEmailForm({
           maxLength={LIMITS.email}
           defaultValue={sent?.email ?? ""}
           placeholder="Ej.: nombre@correo.com"
+          onInput={(e) => emailTwin.typed(e.currentTarget.value)}
           aria-invalid={errors.email ? true : undefined}
-          aria-describedby={
-            errors.email ? `${id}-error ${id}-hint` : `${id}-hint`
-          }
+          aria-describedby={[
+            errors.email && `${id}-error`,
+            emailTwin.shown && `${id}-twin`,
+            `${id}-hint`,
+          ]
+            .filter(Boolean)
+            .join(" ")}
         />
         {errors.email && (
           <FieldError id={`${id}-error`}>{errors.email}</FieldError>
         )}
+        {emailTwin.said(`${id}-twin`)}
       </div>
       <Button
         type="submit"

@@ -9,6 +9,7 @@ import {
   vi,
 } from "vitest";
 import type { Role } from "@/shared/permissions";
+import { eraseCustomer } from "./support/erase";
 import { sessionOn } from "./support/link-session";
 import { teamShop } from "./support/team";
 import { mobile, plateOf, testIp } from "../support/unique";
@@ -48,8 +49,7 @@ vi.mock("next/cache", () => ({
 const { acceptReceiptAction } = await import("@/app/r/[token]/actions");
 const { correctReceptionAction, voidReceptionAction } =
   await import("@/app/(app)/app/recepciones/actions");
-const { createCustomer, eraseCustomer } =
-  await import("@/server/modules/customers/customers");
+const { createCustomer } = await import("@/server/modules/customers/customers");
 const { createVehicle } = await import("@/server/modules/customers/vehicles");
 const {
   awaitingAcceptance,
@@ -216,7 +216,7 @@ describe("accepting through the link (F2-J3)", () => {
     const seen = await seenOf(r.token);
     const sent = newFormToken();
     expect(landing(await accept(r.token, "  Ana Ñ Firma  ", seen, sent))).toBe(
-      `/r/${r.token}?acepto=aceptada`,
+      `/r/${r.token}?acepto=aceptada#top`,
     );
     const done = await row(r.id);
     expect(done).toMatchObject({
@@ -234,10 +234,10 @@ describe("accepting through the link (F2-J3)", () => {
     ).not.toContain(r.id);
     // The same form sent again answers as the first did; another tab, or later, says it is accepted already.
     expect(landing(await accept(r.token, "  Ana Ñ Firma  ", seen, sent))).toBe(
-      `/r/${r.token}?acepto=aceptada`,
+      `/r/${r.token}?acepto=aceptada#top`,
     );
     expect(landing(await accept(r.token, "Otro Nombre", seen))).toBe(
-      `/r/${r.token}?acepto=ya`,
+      `/r/${r.token}?acepto=ya#top`,
     );
     expect(await row(r.id)).toMatchObject({
       accepted_by: "Ana Ñ Firma",
@@ -249,10 +249,10 @@ describe("accepting through the link (F2-J3)", () => {
     const r = await received();
     const seen = await seenOf(r.token);
     expect(landing(await accept(r.token, "   ", seen))).toBe(
-      `/r/${r.token}?acepto=nombre`,
+      `/r/${r.token}?acepto=nombre#firma`,
     );
     expect(landing(await accept(r.token, "x".repeat(121), seen))).toBe(
-      `/r/${r.token}?acepto=nombre`,
+      `/r/${r.token}?acepto=nombre#firma`,
     );
     // Corrected while the customer read it: they review it again.
     as("reception");
@@ -266,7 +266,7 @@ describe("accepting through the link (F2-J3)", () => {
     await correctReceptionAction(f).catch(() => {});
     expect((await row(r.id)).reported).toBe("Frenos y ruido.");
     expect(landing(await accept(r.token, "Ana Ñ Firma", seen))).toBe(
-      `/r/${r.token}?acepto=cambio`,
+      `/r/${r.token}?acepto=cambio#top`,
     );
     expect(await row(r.id)).toMatchObject({
       accepted_by: null,
@@ -274,7 +274,7 @@ describe("accepting through the link (F2-J3)", () => {
     });
     expect(
       landing(await accept(r.token, "Ana Ñ Firma", await seenOf(r.token))),
-    ).toBe(`/r/${r.token}?acepto=aceptada`);
+    ).toBe(`/r/${r.token}?acepto=aceptada#top`);
   });
 
   it("voided: refused, said; an expired or revoked link opens nothing, and «Reenviar enlace» gives one that accepts", async () => {
@@ -288,7 +288,7 @@ describe("accepting through the link (F2-J3)", () => {
     await voidReceptionAction(f).catch(() => {});
     expect(
       landing(await accept(voided.token, "Ana", await seenOf(voided.token))),
-    ).toBe(`/r/${voided.token}?acepto=anulada`);
+    ).toBe(`/r/${voided.token}?acepto=anulada#top`);
     expect(await row(voided.id)).toMatchObject({ accepted_at: null });
 
     const r = await received();
@@ -306,7 +306,9 @@ describe("accepting through the link (F2-J3)", () => {
         "ALTER TABLE reception_links ENABLE TRIGGER reception_links_guard",
       );
     }
-    expect(landing(await accept(r.token, "Ana", seen))).toBe(`/r/${r.token}`);
+    expect(landing(await accept(r.token, "Ana", seen))).toBe(
+      `/r/${r.token}#top`,
+    );
     const again = await makeLink(shop.ctx.reception, r.id);
     if (!again.ok) throw new Error(again.code);
     const linkId = (
@@ -318,7 +320,7 @@ describe("accepting through the link (F2-J3)", () => {
     await signIn(again.token);
     await revokeLink(shop.ctx.owner, r.id, linkId);
     expect(landing(await accept(again.token, "Ana", seen))).toBe(
-      `/r/${again.token}`,
+      `/r/${again.token}#top`,
     );
     expect(await row(r.id)).toMatchObject({ accepted_at: null });
     const third = await makeLink(shop.ctx.owner, r.id);
@@ -327,14 +329,16 @@ describe("accepting through the link (F2-J3)", () => {
       landing(
         await accept(third.token, "Ana Ñ Firma", await seenOf(third.token)),
       ),
-    ).toBe(`/r/${third.token}?acepto=aceptada`);
+    ).toBe(`/r/${third.token}?acepto=aceptada#top`);
   });
 
   it("an erasure ends the link: nothing is accepted, and Inicio's list leaves it out", async () => {
     const r = await received();
     const seen = await seenOf(r.token);
     await eraseCustomer(shop.ctx.owner, r.customer);
-    expect(landing(await accept(r.token, "Ana", seen))).toBe(`/r/${r.token}`);
+    expect(landing(await accept(r.token, "Ana", seen))).toBe(
+      `/r/${r.token}#top`,
+    );
     expect(await row(r.id)).toMatchObject({
       accepted_via: "link",
       accepted_at: null,
@@ -348,7 +352,7 @@ describe("accepting through the link (F2-J3)", () => {
     const r = await received("counter");
     expect(
       landing(await accept(r.token, "Otro Nombre", await seenOf(r.token))),
-    ).toBe(`/r/${r.token}?acepto=ya`);
+    ).toBe(`/r/${r.token}?acepto=ya#top`);
     expect(await row(r.id)).toMatchObject({
       accepted_via: "counter",
       accepted_by: "Ana Ñ Acepta",
@@ -360,10 +364,10 @@ describe("accepting through the link (F2-J3)", () => {
     fake.scripts = false;
     const seen = await seenOf(r.token);
     expect(landing(await accept(r.token, " ", seen))).toBe(
-      `/r/${r.token}?acepto=nombre`,
+      `/r/${r.token}?acepto=nombre#firma`,
     );
     expect(landing(await accept(r.token, "Ana Ñ Firma", seen))).toBe(
-      `/r/${r.token}?acepto=aceptada`,
+      `/r/${r.token}?acepto=aceptada#top`,
     );
   });
 });

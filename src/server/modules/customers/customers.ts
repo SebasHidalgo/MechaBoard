@@ -1,7 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
-import type { IdType } from "@/lib/customers";
+import { type IdType, sameName } from "@/lib/customers";
 import {
   CustomerErasedError,
   DuplicateCustomerError,
@@ -11,7 +11,7 @@ import {
 } from "@/server/db";
 import { assertIdCheckAllowed } from "./id-checks";
 import { assertCan, can, type Role } from "@/shared/permissions";
-import { fieldError, NotFoundError } from "./errors";
+import { fieldError, NotFoundError, OtherNameError } from "./errors";
 import {
   customerEditSchema,
   customerEmail,
@@ -201,6 +201,12 @@ export async function customerById(ctx: ShopContext, id: string) {
       },
     });
     if (!c) return null;
+    // The notice comes with an acceptance's text (R14): none, «sin aviso».
+    const first = await db.reception.findFirst({
+      where: { customerId: id, acceptedAt: { not: null } },
+      orderBy: { acceptedAt: "asc" },
+      select: { id: true, number: true, acceptedAt: true },
+    });
     const contacts =
       c.erasedAt || !can(me.role, { action: "viewCustomerContacts" })
         ? null
@@ -211,7 +217,7 @@ export async function customerById(ctx: ShopContext, id: string) {
               can(me.role, { action: "viewFullIdNumber" }),
             )
           ).get(id) ?? null);
-    return { ...c, contacts };
+    return { ...c, contacts, notice: first };
   });
 }
 
@@ -314,20 +320,76 @@ export async function customerTrail(
   });
 }
 
-/** The database clears every personal column and keeps the row, so the history stays (amendment 3); its screen is F2-K's. @internal */
-export async function eraseCustomer(ctx: ShopContext, id: string) {
+type ErasureRow = {
+  vehicles: number;
+  drafts: number;
+  links: number;
+  waiting: number;
+  received: number;
+  kept: number;
+  kept_until: Date | null;
+};
+
+/** What erasing a customer takes and leaves, for the page that asks (R16, F2-K): the same 12 months the database counts. */
+export async function erasureOf(ctx: ShopContext, id: string) {
+  if (!uuid.safeParse(id).success) return null;
+  return withShop(ctx, async (db, me) => {
+    assertCan(me.role, { action: "eraseCustomer" });
+    const c = await db.customer.findFirst({
+      where: { id },
+      select: { id: true, name: true, erasedAt: true },
+    });
+    if (!c) return null;
+    const [n] = await db.$queryRaw<ErasureRow[]>`
+      SELECT (SELECT count(*)::int FROM vehicles v WHERE v.customer_id = ${id}::uuid) AS vehicles,
+             (SELECT count(*)::int FROM receptions d WHERE d.status = 'draft'
+                AND (d.customer_id = ${id}::uuid
+                     OR d.vehicle_id IN (SELECT v.id FROM vehicles v WHERE v.customer_id = ${id}::uuid))) AS drafts,
+             (SELECT count(*)::int FROM reception_links l JOIN receptions t ON t.id = l.reception_id
+              WHERE t.customer_id = ${id}::uuid AND l.revoked_at IS NULL AND l.locked_at IS NULL AND l.expires_at > now()) AS links,
+             count(*) FILTER (WHERE r.status = 'received' AND r.accepted_via = 'link' AND r.accepted_at IS NULL)::int AS waiting,
+             count(*)::int AS received,
+             count(*) FILTER (WHERE r.received_at + interval '12 months' > now())::int AS kept,
+             max(r.received_at) FILTER (WHERE r.received_at + interval '12 months' > now()) + interval '12 months' AS kept_until
+      FROM receptions r WHERE r.customer_id = ${id}::uuid AND r.status <> 'draft'`;
+    const { kept_until: keptUntil, ...counts } = n;
+    return {
+      id: c.id,
+      name: c.name,
+      erased: c.erasedAt !== null,
+      ...counts,
+      keptUntil,
+    };
+  });
+}
+
+/** The database clears every personal column and keeps the row, so the history stays (amendment 3); `typed` is the customer's name, written to confirm. */
+export async function eraseCustomer(
+  ctx: ShopContext,
+  id: string,
+  typed: string,
+) {
   return withShop(ctx, async (db, me) => {
     assertCan(me.role, { action: "eraseCustomer" });
     await liveCustomer(db, id);
+    const { name } = await db.customer.findFirstOrThrow({
+      where: { id },
+      select: { name: true },
+    });
+    if (!sameName(typed, name ?? "")) throw new OtherNameError();
     // Their receptions' photos in flight finish first: the drafts and photos it deletes are then nobody's (app.hold_reception).
     await db.$executeRaw`SELECT app.hold_reception(r.id) FROM (
       SELECT r.id FROM receptions r
       WHERE r.customer_id = ${id}::uuid
          OR r.vehicle_id IN (SELECT v.id FROM vehicles v WHERE v.customer_id = ${id}::uuid)
       ORDER BY r.id) r`;
-    await db.customer.updateMany({
-      where: { id },
+    // Renamed or erased while this one waited: nothing goes under a name nobody typed.
+    const { count } = await db.customer.updateMany({
+      where: { id, name, erasedAt: null },
       data: { erasedAt: new Date() },
     });
+    if (count) return;
+    await liveCustomer(db, id);
+    throw new OtherNameError();
   });
 }

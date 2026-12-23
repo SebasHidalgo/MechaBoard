@@ -1,9 +1,9 @@
 @import "tailwindcss";
 
-/* Arial as wide and as tall as Big Shoulders at 800, a title's weight (docs/design-system.md, "Type"). */
+/* Arial, or Android's Roboto, as wide and as tall as Big Shoulders at 800, a title's weight (docs/design-system.md, "Type"). */
 @font-face {
   font-family: "Title Fallback";
-  src: local("Arial");
+  src: local("Arial"), local("Roboto"), local("Roboto-Regular");
   size-adjust: 89%;
   ascent-override: 110.73%;
   descent-override: 24.1%;

@@ -164,6 +164,23 @@ export default async function Page({
         )}
 
         <Row
+          title="Aviso para sus clientes"
+          note="Qué datos suyos guarda el taller, para qué y por cuánto tiempo. El cliente lo abre desde su enlace; aquí se le puede enseñar."
+        >
+          <Link
+            href="/app/ajustes/aviso"
+            className="group flex min-h-tap-lg items-center justify-between gap-3 rounded-panel border-2 border-border-strong bg-surface-paper px-4 font-display text-app-heading font-extrabold transition-colors duration-(--duration-fast) ease-standard hover:bg-surface-sunken focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-focus active:bg-surface-sunken sm:px-6"
+          >
+            Ver el aviso
+            <CaretRight
+              aria-hidden="true"
+              weight="bold"
+              className="size-5 shrink-0"
+            />
+          </Link>
+        </Row>
+
+        <Row
           title="Zona delicada"
           danger
           note="Lo que se hace aquí cambia quién manda en el taller o su lugar en él. Siempre se le pregunta antes."

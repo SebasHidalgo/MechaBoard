@@ -343,8 +343,11 @@ export async function dropTakenOut(ctx: ShopContext) {
   );
 }
 
-/** The files whose rows went, deleted through Storage's API, oldest first; then their queue's rows (bootstrap.sql, section 18). The daily job first queues the files no photo names. */
-export async function drainPhotoDeletions({ strays = false } = {}) {
+/** The files whose rows went, deleted through Storage's API, oldest first; then their queue's rows (bootstrap.sql, section 18). The daily job first queues the files no photo names; an erasure takes only what its shop's queue holds with no one's name (F2-K). */
+export async function drainPhotoDeletions({
+  strays = false,
+  erasedIn = null,
+}: { strays?: boolean; erasedIn?: string | null } = {}) {
   if (strays)
     await withJob(
       "photo_deletions",
@@ -359,7 +362,9 @@ export async function drainPhotoDeletions({ strays = false } = {}) {
       "photo_deletions",
       (tx) =>
         tx.$queryRaw<{ path: string }[]>`
-        SELECT path FROM photo_deletions ORDER BY queued_at LIMIT ${JOB_BATCH}`,
+        SELECT path FROM photo_deletions
+        WHERE ${erasedIn}::text IS NULL OR (queued_by IS NULL AND starts_with(path, ${erasedIn}::text || '/'))
+        ORDER BY queued_at LIMIT ${JOB_BATCH}`,
     );
     if (!due.length) return 0;
     const paths = due.map((d) => d.path);

@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import pg from "pg";
+import { fits as pageFits } from "../support/fits";
 import { choose } from "../support/select";
 import { toast } from "../support/toasts";
 import { registerShop, signUp } from "../support/auth";
@@ -37,10 +38,9 @@ async function fits(box: Locator, what: string) {
       path: `${dir}/correo-largo-${what.replace(/\W+/g, "-")}.png`,
       animations: "disabled",
     });
-  const wide = await box
-    .page()
-    .evaluate(() => document.documentElement.scrollWidth > innerWidth);
-  expect(wide, `${what}: the page scrolls sideways`).toBe(false);
+  expect(await pageFits(box.page()), `${what}: the page scrolls sideways`).toBe(
+    true,
+  );
 }
 
 const card = (page: Page, said: RegExp) =>

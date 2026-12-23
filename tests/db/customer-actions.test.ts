@@ -8,6 +8,7 @@ import {
   vi,
 } from "vitest";
 import type { Role } from "@/shared/permissions";
+import { eraseCustomer } from "./support/erase";
 import { teamShop } from "./support/team";
 import { fisica, juridica, landline, mobile, serial } from "../support/unique";
 
@@ -459,7 +460,6 @@ describe("editing a customer", () => {
 
 const { ownerAction, searchOwnersAction } =
   await import("@/app/(app)/app/clientes/actions");
-const { eraseCustomer } = await import("@/server/modules/customers/customers");
 
 describe("a vehicle's owner, chosen in its form (F2-F2)", () => {
   it("is searched in R11's order as the role sees them; a mechanic is refused", async () => {

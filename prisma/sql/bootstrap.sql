@@ -2,7 +2,7 @@
 BEGIN;
 
 -- 0. Deploy forward only: where a newer version ran, this one stops first (bootstrap-versions.txt).
-SELECT set_config('app.bootstrap_version', '20270110110000', true);
+SELECT set_config('app.bootstrap_version', '20270110120000', true);
 CREATE SCHEMA IF NOT EXISTS app;
 CREATE TABLE IF NOT EXISTS app.bootstrap_runs (
   version text PRIMARY KEY,
@@ -1964,6 +1964,10 @@ CREATE OR REPLACE FUNCTION app.customer_id_checks_per_hour() RETURNS int
   LANGUAGE sql IMMUTABLE SET search_path = '' AS $$ SELECT 30 $$;
 CREATE OR REPLACE FUNCTION app.customer_id_checks_per_day() RETURNS int
   LANGUAGE sql IMMUTABLE SET search_path = '' AS $$ SELECT 100 $$;
+-- A check's hash, as idCheckHash in the server (tests/db/customer-id-checks.test.ts holds the two alike).
+CREATE OR REPLACE FUNCTION app.id_check_hash(shop uuid, id_kind public.id_type, id_key text) RETURNS text
+  LANGUAGE sql IMMUTABLE SET search_path = ''
+  AS $$ SELECT encode(sha256(convert_to(shop::text || ':' || id_kind::text || ':' || id_key, 'UTF8')), 'hex') $$;
 -- Reception's identifications checked, by hash, under the person's lock: a new one past either limit is refused (MB031).
 CREATE OR REPLACE FUNCTION app.record_id_check(id_kind public.id_type, id_key text) RETURNS void
   LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
@@ -1977,7 +1981,7 @@ BEGIN
      OR app.actor_role() IS DISTINCT FROM 'reception' THEN
     RETURN;
   END IF;
-  h := encode(sha256(convert_to(shop::text || ':' || id_kind::text || ':' || id_key, 'UTF8')), 'hex');
+  h := app.id_check_hash(shop, id_kind, id_key);
   PERFORM pg_advisory_xact_lock(hashtext('customer_id_checks:' || shop::text || ':' || who::text));
   -- Up to 100 expired rows, anyone's, skipping those another check is sweeping: the counts below read only the day.
   WITH gone AS MATERIALIZED (
@@ -2116,6 +2120,9 @@ BEGIN
   ELSIF NEW.erased_at IS NOT NULL THEN
     INSERT INTO public.customer_events (shop_id, actor_id, action, customer_id)
     VALUES (NEW.shop_id, app.profile_id(), 'customer.erased', NEW.id);
+    -- Equipo's Historial keeps who and when, and nothing that says which customer (R16, F2-K).
+    INSERT INTO public.membership_events (shop_id, actor_id, action)
+    VALUES (NEW.shop_id, app.profile_id(), 'customer.erased');
     -- Their links end at once (R10, F2-J), and their codes and sessions go (F2-J4).
     UPDATE public.reception_links l SET revoked_at = now()
     WHERE l.shop_id = NEW.shop_id AND l.revoked_at IS NULL
@@ -2126,6 +2133,10 @@ BEGIN
     DELETE FROM public.link_sessions k
     USING public.reception_links l JOIN public.receptions r ON r.shop_id = l.shop_id AND r.id = l.reception_id
     WHERE k.shop_id = NEW.shop_id AND l.shop_id = k.shop_id AND l.id = k.link_id AND r.customer_id = NEW.id;
+    -- Reception's check of their identification goes too, under any type the number fits: its hash is short enough to reverse (R12, F2-K).
+    DELETE FROM public.customer_id_checks k
+    USING unnest(enum_range(NULL::public.id_type)) t (typ)
+    WHERE k.shop_id = NEW.shop_id AND k.id_hash = app.id_check_hash(NEW.shop_id, t.typ, app.id_number_key(t.typ, OLD.id_number));
     -- What the erasure takes out is queued with no one as queued_by: no member reads it, not even who erased (F2-J).
     PERFORM set_config('app.erasing', 'on', true);
     -- Their receptions' files no photo names (a send refused once Storage had them) queued now, as the daily sweep would (F2-I3); found by Storage's own index on the name.
@@ -2194,8 +2205,12 @@ BEGIN
       INSERT INTO public.customer_events (shop_id, actor_id, action, customer_id, detail)
       VALUES (NEW.shop_id, app.profile_id(), 'customer.updated', NEW.id, changed);
     END IF;
-    -- Their links' sessions end with the address (F2-J5): the one before, written again, brings none back.
+    -- Their links' codes and sessions end with the address (F2-J5, F2-K): the one before, written again, brings none back. An ended code still counts in its link's limits.
     IF NEW.email IS DISTINCT FROM OLD.email THEN
+      UPDATE public.link_codes k SET used_at = now()
+      FROM public.reception_links l JOIN public.receptions r ON r.shop_id = l.shop_id AND r.id = l.reception_id
+      WHERE k.shop_id = NEW.shop_id AND k.used_at IS NULL AND k.expires_at > now()
+        AND l.shop_id = k.shop_id AND l.id = k.link_id AND r.customer_id = NEW.id;
       UPDATE public.link_sessions s SET ended_at = now()
       FROM public.reception_links l JOIN public.receptions r ON r.shop_id = l.shop_id AND r.id = l.reception_id
       WHERE s.shop_id = NEW.shop_id AND s.ended_at IS NULL AND l.shop_id = s.shop_id AND l.id = s.link_id AND r.customer_id = NEW.id;
@@ -2727,7 +2742,7 @@ $$;
 CREATE OR REPLACE TRIGGER reception_photos_guard BEFORE INSERT OR DELETE ON public.reception_photos
   FOR EACH ROW EXECUTE FUNCTION app.reception_photos_guard();
 
--- A photo's row gone: its files wait in photo_deletions for Storage's API, which alone deletes an object (no statement may); who took it out deletes them at once (F2-I2), an erasure's the daily job alone (F2-J).
+-- A photo's row gone: its files wait in photo_deletions for Storage's API, which alone deletes an object (no statement may); who took it out deletes them at once (F2-I2), an erasure's only the server's key does (F2-J, F2-K).
 CREATE OR REPLACE FUNCTION app.reception_photos_gone() RETURNS trigger
   LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
   AS $$
@@ -2906,6 +2921,74 @@ BEGIN
     SELECT c.id, c.phone_before, c.phone_after
     FROM public.reception_corrections c
     WHERE c.shop_id = app.shop_id() AND c.reception_id = ANY (ids) AND c.part = 'brought_by';
+END
+$$;
+
+-- What the shop holds of a customer, to hand over when they ask (R16, F2-K; what it leaves out is in docs/f2.md): the owner's alone (R12), in their shop; nothing once erased.
+CREATE OR REPLACE FUNCTION app.customer_export(customer uuid) RETURNS jsonb
+  LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = ''
+  AS $$
+DECLARE
+  shop uuid := app.shop_id();
+BEGIN
+  IF app.actor_role() IS DISTINCT FROM 'owner' THEN
+    RAISE EXCEPTION 'customer_contacts_not_allowed' USING ERRCODE = 'MB030';
+  END IF;
+  RETURN (
+    SELECT jsonb_build_object(
+      'customer', jsonb_build_object('kind', c.kind, 'name', c.name, 'phone', c.phone, 'has_whatsapp', c.has_whatsapp,
+        'email', c.email, 'id_type', c.id_type, 'id_number', c.id_number, 'contact_name', c.contact_name,
+        'contact_phone', c.contact_phone, 'notes', c.notes, 'created_at', c.created_at),
+      'vehicles', coalesce((
+        SELECT jsonb_agg(jsonb_build_object('plate', v.plate, 'no_plate', v.no_plate, 'type', v.type,
+          'make', coalesce(k.name, v.make_other), 'model', coalesce(m.name, v.model_other), 'year', v.year, 'color', v.color,
+          'vin', v.vin, 'fuel', v.fuel, 'engine', v.engine, 'created_at', v.created_at, 'from_at', (
+            SELECT o.from_at FROM public.vehicle_owners o
+            WHERE o.shop_id = shop AND o.vehicle_id = v.id AND o.customer_id = c.id AND o.to_at IS NULL)) ORDER BY v.created_at, v.id)
+        FROM public.vehicles v
+        LEFT JOIN public.vehicle_makes k ON k.id = v.make_id
+        LEFT JOIN public.vehicle_models m ON m.make_id = v.make_id AND m.id = v.model_id
+        WHERE v.shop_id = shop AND v.customer_id = c.id), '[]'),
+      'former', coalesce((
+        -- A plate given to it since is its new owner's, not theirs to read.
+        SELECT jsonb_agg(jsonb_build_object('plate', CASE WHEN NOT EXISTS (
+              SELECT 1 FROM public.customer_events x WHERE x.shop_id = shop AND x.vehicle_id = v.id AND x.action = 'vehicle.updated'
+                AND x.created_at >= o.to_at AND 'plate' = ANY (string_to_array(x.detail, ','))) THEN v.plate END,
+          'no_plate', v.no_plate, 'type', v.type,
+          'make', coalesce(k.name, v.make_other), 'model', coalesce(m.name, v.model_other),
+          'from_at', o.from_at, 'to_at', o.to_at) ORDER BY o.from_at, o.id)
+        FROM public.vehicle_owners o JOIN public.vehicles v ON v.shop_id = o.shop_id AND v.id = o.vehicle_id
+        LEFT JOIN public.vehicle_makes k ON k.id = v.make_id
+        LEFT JOIN public.vehicle_models m ON m.make_id = v.make_id AND m.id = v.model_id
+        WHERE o.shop_id = shop AND o.customer_id = c.id AND o.to_at IS NOT NULL), '[]'),
+      'receptions', coalesce((
+        SELECT jsonb_agg(jsonb_build_object('number', r.number, 'status', r.status,
+          'plate', coalesce(r.plate_snapshot, v.plate), 'no_plate', v.no_plate, 'type', v.type,
+          'customer_name', r.customer_snapshot ->> 'name', 'brought_by_name', r.brought_by_name,
+          'brought_by_phone', r.brought_by_phone, 'reported', r.reported, 'odometer_km', r.odometer_km,
+          'odometer_unreadable', r.odometer_unreadable, 'fuel', r.fuel, 'fuel_unreadable', r.fuel_unreadable,
+          'damage_drawing', r.damage_drawing, 'damages', r.damages, 'belongings', r.belongings,
+          'belongings_note', r.belongings_note, 'photos_none_reason', r.photos_none_reason)
+          || jsonb_build_object('received_at', r.received_at, 'promised_at', r.promised_at, 'accepted_via', r.accepted_via,
+          'accepted_by', r.accepted_by, 'accepted_email', r.accepted_email, 'accepted_at', r.accepted_at,
+          'terms_version', r.terms_version, 'terms_text', r.terms_text, 'voided_at', r.voided_at, 'void_reason', r.void_reason,
+          'photos', coalesce((
+            SELECT jsonb_agg(jsonb_build_object('slot', p.slot, 'zone', p.zone, 'caption', p.caption, 'path', p.path, 'created_at', p.created_at)
+                             ORDER BY p.created_at, p.id)
+            FROM public.reception_photos p WHERE p.shop_id = shop AND p.reception_id = r.id), '[]'),
+          'estimates', coalesce((
+            SELECT jsonb_agg(jsonb_build_object('estimated_at', e.estimated_at, 'created_at', e.created_at) ORDER BY e.created_at, e.id)
+            FROM public.reception_estimates e WHERE e.shop_id = shop AND e.reception_id = r.id), '[]'),
+          'corrections', coalesce((
+            SELECT jsonb_agg(jsonb_build_object('part', x.part, 'before', x.before, 'after', x.after,
+                             'phone_before', x.phone_before, 'phone_after', x.phone_after, 'created_at', x.created_at)
+                             ORDER BY x.created_at, x.id)
+            FROM public.reception_corrections x WHERE x.shop_id = shop AND x.reception_id = r.id), '[]'))
+          ORDER BY r.received_at NULLS LAST, r.created_at, r.id)
+        FROM public.receptions r JOIN public.vehicles v ON v.shop_id = r.shop_id AND v.id = r.vehicle_id
+        WHERE r.shop_id = shop AND r.customer_id = c.id), '[]'))
+    FROM public.customers c
+    WHERE c.shop_id = shop AND c.id = customer AND c.erased_at IS NULL);
 END
 $$;
 
@@ -3121,6 +3204,11 @@ BEGIN
     IF accepting THEN
       IF OLD.status <> 'received' OR OLD.accepted_via IS DISTINCT FROM 'link' OR OLD.accepted_at IS NOT NULL THEN
         RAISE EXCEPTION 'reception_acceptance_done' USING ERRCODE = 'MB048';
+      END IF;
+      -- Never once its customer is erased (F2-K): its link has ended, and nothing takes its place.
+      IF EXISTS (SELECT 1 FROM public.customers c
+                 WHERE c.shop_id = OLD.shop_id AND c.id = OLD.customer_id AND c.erased_at IS NOT NULL) THEN
+        RAISE EXCEPTION 'customer_erased' USING ERRCODE = 'MB029';
       END IF;
       reason := NEW.accepted_by;
       mail := NEW.accepted_email;
@@ -3430,11 +3518,11 @@ BEGIN
       VALUES (NEW.shop_id, app.profile_id(), 'reception.voided', NEW.vehicle_id, NEW.id);
     END IF;
   ELSIF OLD.status = 'draft' AND EXISTS (SELECT 1 FROM public.shops s WHERE s.id = OLD.shop_id) THEN
+    -- An erased customer's draft names no vehicle: beside the erasure's line, its plate would say whose (R16, F2-K).
     INSERT INTO public.membership_events (shop_id, actor_id, action, vehicle_id)
-    VALUES (OLD.shop_id, app.profile_id(),
-            CASE WHEN app.job_kind() = 'reception_drafts' THEN 'reception.expired'
-                 WHEN pg_trigger_depth() > 1 THEN 'reception.erased' ELSE 'reception.discarded' END,
-            OLD.vehicle_id);
+    SELECT OLD.shop_id, app.profile_id(), a.action, CASE WHEN a.action <> 'reception.erased' THEN OLD.vehicle_id END
+    FROM (SELECT CASE WHEN app.job_kind() = 'reception_drafts' THEN 'reception.expired'
+                      WHEN pg_trigger_depth() > 1 THEN 'reception.erased' ELSE 'reception.discarded' END AS action) a;
   END IF;
   RETURN NULL;
 END
@@ -3952,6 +4040,8 @@ BEGIN
   IF hit.link_id IS NULL THEN
     RETURN NULL;
   END IF;
+  -- Held first (F2-K): a session that ends while this one waits accepts nothing.
+  PERFORM app.hold_reception(hit.reception_id);
   SELECT * INTO live FROM app.link_session_live(link_hash, session_hash);
   IF live.reception_id IS NULL THEN
     RETURN 'sesion';
@@ -4017,7 +4107,7 @@ CREATE POLICY link_sessions_senders ON public.link_sessions
   USING (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) IN ('owner', 'admin', 'reception'));
 -- The daily job keeps no code past the hour and Costa Rica's day its limits count, nor a session past its end.
 GRANT SELECT (shop_id, id, created_at), DELETE ON public.link_codes TO app_job;
-GRANT SELECT (shop_id, id, expires_at), DELETE ON public.link_sessions TO app_job;
+GRANT SELECT (shop_id, id, expires_at, ended_at), DELETE ON public.link_sessions TO app_job;
 DROP POLICY IF EXISTS link_codes_expired_read ON public.link_codes;
 CREATE POLICY link_codes_expired_read ON public.link_codes
   FOR SELECT TO app_job
@@ -4031,11 +4121,11 @@ CREATE POLICY link_codes_expired_delete ON public.link_codes
 DROP POLICY IF EXISTS link_sessions_expired_read ON public.link_sessions;
 CREATE POLICY link_sessions_expired_read ON public.link_sessions
   FOR SELECT TO app_job
-  USING ((SELECT app.job_kind()) = 'link_try_retention' AND expires_at < now());
+  USING ((SELECT app.job_kind()) = 'link_try_retention' AND (expires_at < now() OR ended_at IS NOT NULL));
 DROP POLICY IF EXISTS link_sessions_expired_delete ON public.link_sessions;
 CREATE POLICY link_sessions_expired_delete ON public.link_sessions
   FOR DELETE TO app_job
-  USING ((SELECT app.job_kind()) = 'link_try_retention' AND expires_at < now());
+  USING ((SELECT app.job_kind()) = 'link_try_retention' AND (expires_at < now() OR ended_at IS NOT NULL));
 
 -- 19. Live updates (docs/realtime.md): a change sends its kind and id on a private topic, never its data; Realtime asks app.live_allowed who hears it.
 
@@ -4139,7 +4229,7 @@ BEGIN
       PERFORM app.live_send(people, 'reception', p.reception_id);
     END;
   ELSIF TG_TABLE_NAME = 'reception_links' THEN
-    -- Locked by wrong codes (F2-J5): its reception's page shows it.
+    -- Made, revoked (F2-K) or locked by wrong codes (F2-J5): its reception's page shows it.
     PERFORM app.live_send(people, 'reception', NEW.reception_id);
   ELSIF TG_TABLE_NAME = 'memberships' THEN
     DECLARE
@@ -4167,7 +4257,9 @@ CREATE OR REPLACE TRIGGER live_signal AFTER INSERT OR UPDATE OR DELETE ON public
 CREATE OR REPLACE TRIGGER live_signal AFTER INSERT OR DELETE ON public.reception_photos
   FOR EACH ROW EXECUTE FUNCTION app.live_signal();
 CREATE OR REPLACE TRIGGER live_signal AFTER UPDATE ON public.reception_links
-  FOR EACH ROW WHEN (OLD.locked_at IS DISTINCT FROM NEW.locked_at) EXECUTE FUNCTION app.live_signal();
+  FOR EACH ROW WHEN ((OLD.locked_at, OLD.revoked_at) IS DISTINCT FROM (NEW.locked_at, NEW.revoked_at)) EXECUTE FUNCTION app.live_signal();
+CREATE OR REPLACE TRIGGER live_signal_made AFTER INSERT ON public.reception_links
+  FOR EACH ROW EXECUTE FUNCTION app.live_signal();
 CREATE OR REPLACE TRIGGER live_signal AFTER INSERT OR UPDATE OR DELETE ON public.memberships
   FOR EACH ROW EXECUTE FUNCTION app.live_signal();
 CREATE OR REPLACE TRIGGER live_signal AFTER INSERT OR UPDATE OR DELETE ON public.invitations
@@ -4246,7 +4338,7 @@ GRANT EXECUTE ON FUNCTION app.strip_separators(text), app.plate_key(text, boolea
 GRANT EXECUTE ON FUNCTION app.next_reception_number(uuid), app.damage_drawing(public.vehicle_type), app.damage_zones(text),
   app.damages_ok(text, jsonb), app.belonging_items(), app.belongings_ok(jsonb), app.without_key(jsonb, text),
   app.cr_day(timestamptz), app.hold_reception(uuid) TO app_user;
-GRANT EXECUTE ON FUNCTION app.reception_contacts(uuid[]), app.correction_contacts(uuid[]),
+GRANT EXECUTE ON FUNCTION app.reception_contacts(uuid[]), app.correction_contacts(uuid[]), app.customer_export(uuid),
   app.photo_seen(uuid, uuid), app.photo_kept(uuid, uuid), app.customer_has_email(uuid, uuid) TO app_user;
 -- Live updates (section 19): Realtime's check runs as the JWT's role, authenticated; the Data API's roles run nothing else of ours.
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA app FROM anon, authenticated;

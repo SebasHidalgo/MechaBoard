@@ -15,7 +15,11 @@ test("/privacidad names the controller, the purpose, the transfer and the rights
     /12 meses/,
     /La copia del correo la borramos cuando ya no la necesitamos para contactarle/,
     /acceso/,
-    /Versión 1\.13 · 18 de diciembre de 2026/,
+    /Versión 1\.14 · 22 de diciembre de 2026/,
+    // F2-K: the shops' customers and their link.
+    /El responsable de esos datos es el taller/,
+    /Para eso, y solo para eso, guarda la cookie mb_enlace/,
+    /hasta que cada recepción cumple 12 meses/,
     // F2-D2: a form's carried answer, and what is typed kept in the tab.
     /mechaboard_respuesta: si un formulario de la app no se pudo guardar/,
     /su navegador guarda lo escrito solo en esa pestaña \(sessionStorage\)/,
