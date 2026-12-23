@@ -7,7 +7,7 @@ import {
   withJob,
   withShop,
 } from "@/server/db";
-import { logStep } from "@/server/log";
+import { logStep, logUnexpected } from "@/server/log";
 import { assertCan } from "@/shared/permissions";
 
 // A customer's data ends with time (docs/f2.md, R15, F2-K2): due after 5 years with no reception, the owner's to answer in Inicio, erased by the daily job 30 days after its notice. The database holds each rule (app.customer_due).
@@ -65,7 +65,7 @@ export async function keepCustomer(ctx: ShopContext, id: string) {
 // A run's most erasures, one transaction each: a backlog past it waits for the next day's run.
 const MOST_ERASED = 500;
 
-/** The daily run: R16's erasure for each notice 30 days old with no answer, one that fails left for tomorrow and said at the end; then the new notices. */
+/** The daily run: R16's erasure for each notice 30 days old with no answer, one that fails left for tomorrow; then the new notices. What failed is said at the end, with what was done. */
 export async function eraseDueCustomers() {
   const ended = await withJob(
     "customer_retention",
@@ -86,17 +86,29 @@ export async function eraseDueCustomers() {
     } catch (e) {
       failed.push(e);
     }
-  const { deleted: noticed } = await inBatches(() =>
-    withJob("customer_retention", async (tx) => {
-      const [n] = await tx.$queryRaw<{ n: number }[]>`
-        SELECT app.notice_due_customers(${JOB_BATCH}::int) AS n`;
-      return n.n;
-    }),
-  );
+  let noticed = 0;
+  let unnoticed: unknown = null;
+  try {
+    await inBatches(async () => {
+      const [{ n }] = await withJob(
+        "customer_retention",
+        (tx) => tx.$queryRaw<{ n: number }[]>`
+          SELECT app.notice_due_customers(${JOB_BATCH}::int) AS n`,
+      );
+      noticed += n;
+      return n;
+    });
+  } catch (e) {
+    unnoticed = e;
+  }
   logStep("job.customer_retention", { erased, noticed, failed: failed.length });
-  if (failed.length)
+  if (failed.length) {
+    // The step ends in one error: the other is said on its own.
+    if (unnoticed) logUnexpected("job.notices_failed", unnoticed);
     throw new Error(`${failed.length} customers not erased`, {
       cause: failed[0],
     });
+  }
+  if (unnoticed) throw unnoticed;
   return { erased, noticed };
 }

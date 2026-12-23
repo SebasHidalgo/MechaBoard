@@ -30,7 +30,7 @@ export function ConflictDialog({
   rows: readonly Compared[];
   also?: readonly { label: string; value: string }[];
   saving?: boolean;
-  // The button that saves: a refused save opens this with nothing focused, its field or button held meanwhile.
+  // The button that saves: a refused save opens this with nothing focused, its field or button held meanwhile, and a choice may take the button that opened it.
   opener: () => HTMLElement | null | undefined;
   onTheirs: () => void;
   onMine: () => void;
@@ -56,7 +56,9 @@ export function ConflictDialog({
             if (document.activeElement !== document.body) return;
             const had = from.current;
             const to =
-              had instanceof HTMLElement && had !== document.body
+              had instanceof HTMLElement &&
+              had.isConnected &&
+              had !== document.body
                 ? had
                 : (opener() ?? null);
             returnFocus(to, sectionsOf(to));

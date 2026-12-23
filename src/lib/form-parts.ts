@@ -82,6 +82,13 @@ export const customerParts: readonly FormPart<CustomerFormValues>[] = [
   },
   {
     fields: ["contactName", "contactPhone"],
+    // A person has none: one typed keeps the company it is of.
+    takes: (mine, theirs) =>
+      mine.kind === "company" &&
+      theirs.kind !== "company" &&
+      (mine.contactName.trim() || mine.contactPhone.trim())
+        ? "kind"
+        : null,
     rows: [
       {
         label: "Persona de contacto",

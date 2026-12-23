@@ -35,7 +35,13 @@ import { drainPhotoDeletions } from "@/server/modules/receptions/photos";
 import { saveCustomerForm } from "@/server/modules/customers/form";
 import { assertCan } from "@/shared/permissions";
 import { customerList } from "@/server/modules/customers/list";
-import { foundOf, ownerFrom, type Found, type Owner } from "../vehiculos/owner";
+import {
+  foundOf,
+  overIn,
+  ownerFrom,
+  type Found,
+  type Owner,
+} from "../vehiculos/owner";
 
 // New and edit customer (F2-D): the module checks the fields; a refusal says each at its field, before the scripts too.
 
@@ -56,7 +62,7 @@ function ownerFor(form: FormData | Record<string, string>) {
     String((form instanceof FormData ? form.get(k) : form[k]) ?? "");
   const vehicle = get("paraVehiculo");
   return UUID.test(vehicle)
-    ? { vehicle, volver: ownerReturn(get("volver")) }
+    ? { vehicle, volver: ownerReturn(get("volver")), over: overIn(get("de")) }
     : null;
 }
 
@@ -81,6 +87,7 @@ function savedPage(form: Record<string, string>, id: string, done: FlashCode) {
   if (owner)
     return ownerChangeHref(owner.vehicle, owner.volver, {
       dueno: id,
+      ...(owner.over && { de: owner.over }),
       aviso: done,
     });
   return `/app/clientes/${id}?aviso=${done}`;

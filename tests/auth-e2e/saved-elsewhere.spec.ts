@@ -1,12 +1,16 @@
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { signIn } from "../support/auth";
-import { arranged, stepUrl } from "../support/damages";
-import { EDIT_FORMS, running, type EditForm } from "../support/edit-forms";
+import {
+  drafted,
+  EDIT_FORMS,
+  running,
+  type EditForm,
+} from "../support/edit-forms";
 import { withoutLive } from "../support/live";
 import { shopDb, type Team } from "../support/team";
 import { expect, test } from "../support/test";
 import { choose } from "../support/select";
-import { fisica, plateOf } from "../support/unique";
+import { fisica, juridica, plateOf, stamp } from "../support/unique";
 
 // Someone else's save of the same form (F2-K2; docs/forms.md): refused, compared, and never lost. With Realtime out, so the server's refusal is what answers.
 const db = shopDb();
@@ -119,19 +123,6 @@ for (const f of EDIT_FORMS) {
 const formOf = (name: string) => EDIT_FORMS.find((f) => f.name === name)!;
 const save = (page: Page, f: EditForm) =>
   page.getByRole("button", { name: f.save, exact: true });
-// A draft is written a moment after the last change (docs/forms.md, "What's kept when you leave").
-const drafted = (page: Page, text: string) =>
-  expect
-    .poll(() =>
-      page.evaluate(() =>
-        Object.entries(sessionStorage)
-          .filter(([k]) => k.startsWith("mechaboard:borrador:"))
-          .map(([, v]) => v)
-          .join(),
-      ),
-    )
-    .toContain(text);
-
 for (const f of EDIT_FORMS)
   test(`${f.name}: reloaded with a draft typed over an older save, it is said and its save is refused; never theirs overwritten in silence`, async ({
     browser,
@@ -163,76 +154,6 @@ for (const f of EDIT_FORMS)
     await dialog.getByRole("button", { name: "Guardar lo mío" }).click();
     await expect.poll(it.now).toMatchObject(f.saved.mine);
   });
-
-test("a reception's step, reloaded with a draft typed over an older save: said, refused, and compared", async ({
-  browser,
-}) => {
-  const { draft } = arranged(db.db);
-  const d = await draft({ ...t, mechanic: t.admin });
-  const theirs = () =>
-    db.written(
-      t.owner,
-      "UPDATE receptions SET reported = 'Lo de ella' WHERE id = $1 RETURNING id",
-      [d.id],
-    );
-  const page = await as(browser, "reception");
-  await page.goto(stepUrl(d.id, 3));
-  await running(page);
-  const words = page.getByRole("textbox", { name: "Lo que dice el cliente" });
-  await words.fill("Lo mío");
-  await drafted(page, "Lo mío");
-  await theirs();
-  await page.reload();
-  await running(page);
-  await expect(words).toHaveValue("Lo mío");
-  const title = `${t.owner.name} guardó este paso mientras usted escribía`;
-  await expect(
-    page.getByRole("status").filter({ hasText: title }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Seguir", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: title })).toContainText(
-    "Lo de ella",
-  );
-  const { rows } = await db.db.query(
-    "SELECT reported FROM receptions WHERE id = $1",
-    [d.id],
-  );
-  expect(rows[0].reported).toBe("Lo de ella");
-});
-
-test("a reception's step, without scripts: refused for its own field on a page someone saved since, the next save is compared, never over theirs", async ({
-  browser,
-}) => {
-  const { draft } = arranged(db.db);
-  const d = await draft({ ...t, mechanic: t.admin });
-  const page = await as(browser, "reception", false);
-  await page.goto(stepUrl(d.id, 3));
-  await db.written(
-    t.owner,
-    "UPDATE receptions SET reported = 'Lo de ella' WHERE id = $1 RETURNING id",
-    [d.id],
-  );
-  const words = page.getByRole("textbox", { name: "Lo que dice el cliente" });
-  await words.fill(" ");
-  await page.getByRole("button", { name: "Seguir", exact: true }).click();
-  await expect(page.getByText("Anote qué reporta el cliente")).not.toHaveCount(
-    0,
-  );
-  await expect(
-    page.getByRole("status").filter({
-      hasText: `${t.owner.name} guardó este paso mientras usted escribía`,
-    }),
-  ).toBeVisible();
-  // Its button needs the scripts.
-  await expect(page.getByRole("button", { name: "Ver cambios" })).toHaveCount(
-    0,
-  );
-  await words.fill("Lo mío");
-  await page.getByRole("button", { name: "Seguir", exact: true }).click();
-  await expect(page).toHaveURL(/conflicto=1/);
-  await expect(page.getByRole("main")).toContainText("Lo de ella");
-  await expect(page.getByRole("main")).toContainText("Lo mío");
-});
 
 test("without scripts, a field refused on a page someone saved since: both versions are said, and theirs stays", async ({
   browser,
@@ -324,6 +245,145 @@ for (const name of ["Ajustes", "«Mi perfil»"])
     await expect(f.field(page)).toHaveValue(newer);
     await expect(page.getByRole("dialog")).toHaveCount(0);
   });
+
+test("a reload with a draft that says what someone else saved meanwhile: nothing to choose, nothing said, and leaving asks nothing", async ({
+  browser,
+}) => {
+  const f = formOf("«Editar cliente»");
+  const page = await as(browser, f.me);
+  const it = await f.arrange(db, t);
+  await page.goto(it.href);
+  await running(page);
+  await f.field(page).fill(f.row.theirs);
+  await page.getByLabel(/^Correo/).fill("marta@example.com");
+  await drafted(page, "marta@example.com");
+  await it.theirs();
+  await page.reload();
+  await running(page);
+  await expect(f.field(page)).toHaveValue(f.row.theirs);
+  // Only that theirs is what is here: a notice would be drawn by now.
+  await expect(
+    page.getByRole("status").filter({ hasText: f.title(t) }),
+  ).toHaveCount(0);
+  await page.getByRole("link", { name: "Cancelar" }).click();
+  await expect(page).toHaveURL(/\/app\/clientes\/[0-9a-f-]{36}$/);
+});
+
+test("without scripts, «Ver modelos» with what someone else saved meanwhile typed too: nothing to compare, nothing said", async ({
+  browser,
+}) => {
+  const f = formOf("«Editar vehículo»");
+  const page = await as(browser, f.me, false);
+  const it = await f.arrange(db, t);
+  await page.goto(it.href);
+  await db.written(
+    t.owner,
+    "UPDATE vehicles SET year = 2018 WHERE id = $1 RETURNING id",
+    [it.href.split("/")[3]],
+  );
+  await f.field(page).fill("2018");
+  await page.getByRole("button", { name: "Ver modelos" }).click();
+  await expect(page).toHaveURL(/recarga=/);
+  await expect(f.field(page)).toHaveValue("2018");
+  await expect(page.getByText(f.title(t))).toHaveCount(0);
+});
+
+test("saved with nothing typed over a page someone saved since: said, never swapped in silence, and theirs is one tap away", async ({
+  browser,
+}) => {
+  const f = formOf("«Editar cliente»");
+  const page = await as(browser, f.me);
+  const it = await f.arrange(db, t);
+  await page.goto(it.href);
+  await running(page);
+  await it.theirs();
+  await f.field(page).focus();
+  await save(page, f).click();
+  const dialog = page.getByRole("dialog", { name: f.title(t) });
+  await expect(pair(page, f.row.label)).toContainText(f.row.theirs);
+  await dialog.getByRole("button", { name: "Decidir después" }).click();
+  await expect(save(page, f)).toBeFocused();
+  await page.getByRole("button", { name: "Ver cambios" }).click();
+  await expect(
+    dialog.getByRole("button", { name: "Guardar lo mío" }),
+  ).toHaveCount(0);
+  await dialog.getByRole("button", { name: /^Usar lo de / }).click();
+  await expect(f.field(page)).toHaveValue(f.theirsShown);
+  await expect(save(page, f)).toBeFocused();
+});
+
+// A company's page, its contact typed over, and someone else making it a person, which has none.
+async function madeAPerson(page: Page, scripts: boolean) {
+  const id = await db.customer(t, "Fletes Ñ S. A.");
+  const company = juridica();
+  const saves = (set: string, ...more: string[]) =>
+    db.written(
+      t.owner,
+      `UPDATE customers SET ${set} WHERE id = $1 RETURNING id`,
+      [id, ...more],
+    );
+  await saves(
+    "kind = 'company', id_type = 'cedula_juridica', id_number = $2, contact_name = 'Luis Ñ'",
+    company,
+  );
+  await page.goto(`/app/clientes/${id}/editar`);
+  if (scripts) await running(page);
+  await saves(
+    "kind = 'person', id_type = NULL, id_number = NULL, contact_name = NULL",
+  );
+  const contact = page
+    .getByRole("group", { name: /^Persona de contacto/ })
+    .getByLabel("Nombre");
+  await contact.fill("Ana Ñ Contacto");
+  const send = page.getByRole("button", { name: "Guardar cambios" });
+  await send.click();
+  await expect(pair(page, "Es")).toContainText("Persona");
+  await expect(pair(page, "Es")).toContainText("Empresa");
+  await expect(pair(page, "Persona de contacto")).toContainText(
+    "Ana Ñ Contacto",
+  );
+  const now = async () => {
+    const { rows } = await db.db.query(
+      "SELECT kind, contact_name, id_number FROM customers WHERE id = $1",
+      [id],
+    );
+    return rows[0];
+  };
+  return { company, contact, send, now };
+}
+for (const scripts of [true, false])
+  test(`a company's contact typed while someone else makes it a person, ${scripts ? "with" : "without"} scripts: the company goes with it, said, and nothing is lost`, async ({
+    browser,
+  }) => {
+    const page = await as(browser, "admin", scripts);
+    const it = await madeAPerson(page, scripts);
+    if (scripts)
+      await page.getByRole("button", { name: "Guardar lo mío" }).click();
+    else {
+      await expect(it.contact).toHaveValue("Ana Ñ Contacto");
+      await it.send.click();
+    }
+    await expect.poll(it.now).toEqual({
+      kind: "company",
+      contact_name: "Ana Ñ Contacto",
+      id_number: it.company,
+    });
+  });
+
+test("the same by reception, who never saw the company's cédula: said as gone, and asked at its field, the contact still there", async ({
+  browser,
+}) => {
+  const page = await as(browser, "reception");
+  const it = await madeAPerson(page, true);
+  await expect(pair(page, "Identificación")).toContainText("Nada");
+  await page.getByRole("button", { name: "Guardar lo mío" }).click();
+  await expect(page.getByLabel(/^Cédula jurídica/)).toHaveAttribute(
+    "aria-invalid",
+    "true",
+  );
+  await expect(it.contact).toHaveValue("Ana Ñ Contacto");
+  expect((await it.now()).kind).toBe("person");
+});
 
 test("the conflict closed, the focus is back on the button that saves, sent by a tap or by Enter", async ({
   browser,
@@ -483,3 +543,58 @@ test("«Cambiar dueño», without scripts: refused, the page says whose it is no
   await change.click();
   await expect.poll(() => ownerOf(it.car)).toBe(it.ana);
 });
+
+// The choice made on the page, so its address says over whose owner it was.
+for (const where of ["la página del vehículo", "el paso 2"] as const)
+  for (const scripts of [true, false])
+    test(`«Cambiar dueño» in ${where}, ${scripts ? "with" : "without"} scripts: reloaded after someone else passed it on, the old choice is said and never goes over theirs unasked`, async ({
+      browser,
+    }) => {
+      const page = await as(browser, "reception", scripts);
+      const [marta, ana, beto] = ["Marta", "Ana", "Beto"].map(
+        (n) => `${n} Ñ ${stamp()}`,
+      );
+      const [owner, chosen, passedTo] = await Promise.all(
+        [marta, ana, beto].map((n) => db.customer(t, n)),
+      );
+      const car = await db.vehicle(t, owner, plateOf("GR"));
+      const draft = await db.written(
+        t.reception,
+        "INSERT INTO receptions (shop_id, vehicle_id) VALUES ($1, $2) RETURNING id",
+        [t.shopId, car],
+      );
+      await page.goto(
+        where === "el paso 2"
+          ? `/app/recibir?recepcion=${draft}&paso=2&cambiar=1`
+          : `/app/vehiculos/${car}/dueno`,
+      );
+      if (scripts) await running(page);
+      await page.getByLabel("Buscar al nuevo dueño").fill(ana);
+      await page.getByRole("button", { name: "Buscar" }).click();
+      await page
+        .getByRole(scripts ? "button" : "link", { name: new RegExp(ana) })
+        .click();
+      await expect(page).toHaveURL(new RegExp(`dueno=${chosen}&de=${owner}$`));
+      await db.written(
+        t.owner,
+        "UPDATE vehicles SET customer_id = $2 WHERE id = $1 RETURNING id",
+        [car, passedTo],
+      );
+      await page.reload();
+      const main = page.getByRole("main");
+      await expect(main).toContainText(`Ahora es de ${beto}`);
+      const change = page.getByRole("button", { name: "Cambiar dueño" });
+      await change.click();
+      if (scripts) {
+        await expect(pair(page, "Dueño")).toContainText(beto);
+        await expect(pair(page, "Dueño")).toContainText(ana);
+      } else {
+        await expect(page).toHaveURL(/respuesta=/);
+        await expect(main).toContainText(`Ahora es de ${beto}`);
+      }
+      expect(await ownerOf(car)).toBe(passedTo);
+      await (
+        scripts ? page.getByRole("button", { name: "Guardar lo mío" }) : change
+      ).click();
+      await expect.poll(() => ownerOf(car)).toBe(chosen);
+    });

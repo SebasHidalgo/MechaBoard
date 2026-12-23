@@ -24,6 +24,10 @@ export const ownerFrom = (c: {
   vehicleCount: 0,
 });
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** The owner a choice in the address was made over (`de`, src/app/(app)/app/vehiculos/OwnerFlow.tsx); null when it does not say. */
+export const overIn = (de: string) => (UUID.test(de) ? de : null);
+
 const ownerOf = (c: Owner): Owner => ({
   id: c.id,
   kind: c.kind,

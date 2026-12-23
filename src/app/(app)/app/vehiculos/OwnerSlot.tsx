@@ -302,7 +302,7 @@ export function OwnerSlot({
                       </button>
                     ) : (
                       <a
-                        href={flow.link({ [flow.param]: r.id })}
+                        href={flow.chooseHref(r.id)}
                         className={cn(row, picks)}
                       >
                         <Who owner={r} />

@@ -56,6 +56,9 @@ const PREFIX = "mechaboard:borrador:";
 const KEPT_TYPES =
   /^(text|tel|email|search|url|number|radio|checkbox|select-one|textarea)$/;
 
+// The button that saves: the focus on it is on no field, and stays on it.
+const SAVES = "[type=submit]:not([hidden], [aria-hidden=true])";
+
 type Field = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 type Draft = [name: string, value: string, checked?: boolean][];
 // A draft stored for a reload: what was typed, and the save it was typed over.
@@ -238,7 +241,7 @@ export function KeptForm({
   });
   const [typed, setTyped] = useState<Typed>();
   const [from, setFrom] = useState<Typed>();
-  // The draft that waits for the form drawn from its own save.
+  // The draft on its way back into the form drawn from its own save; the newer one is told once it is there.
   const resumed = useRef<Draft | null>(null);
   const [waiting, setWaiting] = useState(false);
   // What this drawing is for once it is on screen: sent at once, or only focused.
@@ -249,6 +252,7 @@ export function KeptForm({
   const built = useRef(stamp);
   const redraw = useEffectEvent((over?: Typed) => {
     built.current = stamp;
+    resumed.current = null;
     setWaiting(false);
     setTyped(over);
     setFrom(undefined);
@@ -258,7 +262,6 @@ export function KeptForm({
   const resume = useEffectEvent((draft: Stored) => {
     resumed.current = draft.typed;
     built.current = "";
-    setWaiting(true);
     setFrom(draft.from);
     setRound((r) => r + 1);
   });
@@ -266,14 +269,19 @@ export function KeptForm({
   const adopt = useEffectEvent(() => {
     built.current = stamp;
     setWaiting(false);
+    setFrom(undefined);
   });
-  // Never over what the person typed, a draft brought back included: then it waits, said; in one of its fields with nothing typed, until they leave it.
+  // Never over what the person typed or sent, a draft brought back included: then it waits, said; in one of its fields with nothing typed, until they leave it.
   const follow = useEffectEvent(() => {
     if (resumed.current) return;
     const form = box.current?.querySelector("form:not([role=search])");
     if (built.current === stamp) return setWaiting(false);
     if (live.current.touched || live.current.dirty) return setWaiting(true);
-    if (form?.contains(document.activeElement)) return;
+    const at = document.activeElement;
+    if (form?.contains(at)) {
+      if (!at?.matches(SAVES)) return;
+      next.current = "focus";
+    }
     redraw();
   });
   const holding = useEffectEvent(() =>
@@ -337,19 +345,22 @@ export function KeptForm({
     const carriedKey = carry && `${owner}:${carry}:${name}`;
     let base = print(form, true);
     let later: ReturnType<typeof setTimeout> | undefined;
-    const restore = (draft: Draft) => {
+    const restore = (draft: Draft, done = () => {}) => {
       const again = (n: number) => {
         if (write(form, draft) && n > 0)
           later = setTimeout(() => again(n - 1), 0);
+        else done();
       };
       again(ROUNDS);
     };
     const back = carriedKey ? carried.get(carriedKey) : undefined;
     const older = round > 0 ? resumed.current : null;
     if (older) {
-      resumed.current = null;
       live.current.touched = true;
-      restore(older);
+      restore(older, () => {
+        resumed.current = null;
+        follow();
+      });
     } else if (carriedKey && back) {
       carried.delete(carriedKey);
       restore(back);
@@ -424,20 +435,21 @@ export function KeptForm({
       changed(e);
       follow();
     };
+    // Sent as it is on screen, typed or not: what it was drawn from stays until the answer.
+    const sent = () => {
+      live.current.touched = true;
+    };
     form.addEventListener("input", typing);
     form.addEventListener("change", typing);
+    form.addEventListener("submit", sent);
     form.addEventListener("focusout", left);
     document.addEventListener("click", onClick, true);
     // Typed before the scripts arrived: already a change.
     changed();
     follow();
-    // The dialog that chose this went with the form it was in: the focus comes to the one drawn, its first field where nothing is left to save.
+    // The dialog that chose this, or the button it was on, went with the form before: the focus comes to the one drawn.
     if (next.current)
-      (
-        form.querySelector<HTMLElement>(
-          "[type=submit]:not([hidden], :disabled, [aria-disabled=true])",
-        ) ?? fieldsOf(form)[0]
-      )?.focus({ preventScroll: true });
+      form.querySelector<HTMLElement>(SAVES)?.focus({ preventScroll: true });
     if (next.current === "send") form.requestSubmit();
     next.current = null;
     return () => {
@@ -445,6 +457,7 @@ export function KeptForm({
       clearTimeout(later);
       form.removeEventListener("input", typing);
       form.removeEventListener("change", typing);
+      form.removeEventListener("submit", sent);
       form.removeEventListener("focusout", left);
       document.removeEventListener("click", onClick, true);
       onPage.delete(me);

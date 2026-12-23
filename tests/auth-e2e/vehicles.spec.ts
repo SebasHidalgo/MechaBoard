@@ -1050,7 +1050,9 @@ test("without scripts: a new vehicle with make and model chosen, a repeated plat
   await expect(page).toHaveURL(`/app/vehiculos/${id}/dueno?q=luis&buscar=1`);
   await page.getByRole("link", { name: /Luis Ñ Sin Guion/ }).click();
   await expect(page).toHaveURL(
-    new RegExp(`/app/vehiculos/${id}/dueno\\?dueno=[0-9a-f-]{36}$`),
+    new RegExp(
+      `/app/vehiculos/${id}/dueno\\?dueno=[0-9a-f-]{36}&de=[0-9a-f-]{36}$`,
+    ),
   );
   await page.getByRole("button", { name: "Cambiar dueño" }).click();
   await expect(page).toHaveURL(`/app/vehiculos/${id}?aviso=dueno-cambiado`);

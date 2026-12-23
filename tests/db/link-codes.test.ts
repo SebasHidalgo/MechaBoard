@@ -1032,7 +1032,8 @@ describe("codes and sessions, for the shop", () => {
         await sessionOn(live.token, { remember: true }),
       ];
       const was = await end(ended, gone);
-      expect(typeof was === "string" && /^MB|^\d/.test(was)).toBe(false);
+      // A refusal is its five-character code; a new link answers with its token, which may start with a digit.
+      expect(was).not.toEqual(expect.stringMatching(/^[0-9A-Z]{5}$/));
       await deleteOldLinkTries();
       const { rows } = await owner.query<{ token_hash: string }>(
         "SELECT token_hash FROM link_sessions WHERE token_hash = ANY($1)",

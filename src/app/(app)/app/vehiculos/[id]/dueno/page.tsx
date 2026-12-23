@@ -16,7 +16,7 @@ import { vehicleById } from "@/server/modules/customers/vehicles";
 import { liveSince, topics } from "@/shared/live";
 import { can } from "@/shared/permissions";
 import { NoAccess } from "../../../clientes/NoAccess";
-import { foundOf, ownerFrom } from "../../owner";
+import { foundOf, overIn, ownerFrom } from "../../owner";
 import { OwnerFlow } from "../../OwnerFlow";
 import { OwnerChange } from "./OwnerChange";
 import { NotFoundHere } from "@/components/page-answers";
@@ -94,6 +94,7 @@ export default async function Page({
             label="Buscar al nuevo dueño"
             current={v.owner.id}
             chosen={chosen}
+            over={overIn(text("de"))}
             gone={gone}
             query={query}
             asked={asked}

@@ -562,18 +562,21 @@ describe("a vehicle's owner, chosen in its form (F2-F2)", () => {
       data: { kind: "person", name: "Ñ En Sitio", phone: `+506${phone}` },
     });
     const vehicle = "0b9c6a3e-5f1d-4c2b-8a7e-2d4f6b8c0e1a";
+    const before = "1b9c6a3e-5f1d-4c2b-8a7e-2d4f6b8c0e1a";
     const thrown = await createCustomerAction(
       form({
         kind: "person",
         name: "Ñ Por Dirección",
         phone: shown(mobile()),
         paraVehiculo: vehicle,
+        // Whose it was when the form was drawn: the choice is made over that owner (F2-K2).
+        de: before,
         volver: "https://example.com/x",
       }),
     ).catch((e: unknown) => e);
     expect(landing(thrown)).toMatch(
       new RegExp(
-        `^/app/vehiculos/${vehicle}/dueno\\?dueno=[0-9a-f-]{36}&aviso=cliente-agregado$`,
+        `^/app/vehiculos/${vehicle}/dueno\\?dueno=[0-9a-f-]{36}&de=${before}&aviso=cliente-agregado$`,
       ),
     );
   });

@@ -8,6 +8,8 @@ export type FormPart<V extends FormValues> = {
   rows: readonly { label: string; shown: (v: V) => string | null }[];
   // Mine as it is saved over theirs, where that is not mine as typed.
   over?: (mine: V, theirs: V) => V;
+  // Changed by me, a field of another part it can't be saved without: mine of that part goes with it.
+  takes?: (mine: V, theirs: V) => (keyof V & string) | null;
 };
 /** A field as it is saved now, next to how this person left it; `untouched`, the other person never changed it. */
 export type Compared = {
@@ -43,27 +45,42 @@ export function compareForms<V extends FormValues>(
   mine: V,
 ) {
   const merged = { ...theirs };
-  const read = parts.map(({ fields, rows, over }) => {
-    const words = (v: V) => rows.map((r) => said(r.shown(v)));
-    const drawn = words(base);
-    const own = words(mine).some((w, i) => w !== drawn[i])
-      ? (over?.(mine, theirs) ?? mine)
-      : null;
-    if (own) for (const f of fields) merged[f] = own[f];
-    return { rows, words, drawn, own };
+  const wordsOf =
+    ({ rows }: FormPart<V>) =>
+    (v: V) =>
+      rows.map((r) => said(r.shown(v)));
+  const changed = parts.map((p) => {
+    const [drawn, typed] = [base, mine].map(wordsOf(p));
+    return typed.some((w, i) => w !== drawn[i]);
+  });
+  const taken = parts.map((p, i) => changed[i] && p.takes?.(mine, theirs));
+  const read = parts.map((p, i) => {
+    const words = wordsOf(p);
+    const own =
+      changed[i] || p.fields.some((f) => taken.includes(f))
+        ? (p.over?.(mine, theirs) ?? mine)
+        : null;
+    if (own) for (const f of p.fields) merged[f] = own[f];
+    return { rows: p.rows, words, own };
   });
   const rows: Compared[] = [];
-  // Theirs alone: kept whichever is chosen.
+  // Theirs alone: it stays whichever is chosen.
   const also: { label: string; value: string }[] = [];
-  for (const { rows: labels, words, drawn, own } of read) {
-    const [saved, kept] = [words(theirs), words(own ?? merged)];
+  for (const { rows: labels, words, own } of read) {
+    const [drawn, typed, saved, kept] = [
+      words(base),
+      words(mine),
+      words(theirs),
+      words(own ?? merged),
+    ];
     labels.forEach(({ label }, i) => {
-      const [base, theirs, mine] = [drawn[i], saved[i], kept[i]];
+      const [theirs, mine] = [saved[i], kept[i]];
       if (theirs === null || mine === null) return;
-      const untouched = theirs === base;
+      const untouched = theirs === drawn[i];
       if (theirs !== mine && (own || !untouched))
         rows.push({ label, theirs, mine, ...(untouched && { untouched }) });
-      else if (!own && !untouched) also.push({ label, value: theirs });
+      else if (!untouched && typed[i] === drawn[i])
+        also.push({ label, value: theirs });
     });
   }
   return { merged, rows, also };

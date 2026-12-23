@@ -81,11 +81,10 @@ export function useSavedElsewhere<V extends FormValues>({
     const sent = state?.ok === false ? state.values : undefined;
     const older = sent && baseIn<V>(sent, names);
     if (!older || !changedSince(parts, older, now.values)) return null;
-    return {
-      state,
-      other: otherOf(now.by, me),
-      ...compareForms(parts, older, now.values, values(sent)),
-    };
+    const both = compareForms(parts, older, now.values, values(sent));
+    // Both wrote the same: nothing to choose, nothing said.
+    if (!both.rows.length && !both.also.length) return null;
+    return { state, other: otherOf(now.by, me), ...both };
   });
   const came = back?.state === state ? back : null;
   const [seen, setSeen] = useState(state);
@@ -210,7 +209,7 @@ export function useSavedElsewhere<V extends FormValues>({
             also={compared.also}
             opener={() =>
               form.current?.querySelector<HTMLElement>(
-                "[type=submit]:not([hidden])",
+                "[type=submit]:not([hidden], [aria-hidden=true])",
               )
             }
             onTheirs={() => kept.again()}

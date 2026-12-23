@@ -81,6 +81,21 @@ async function draft(customerId: string, t: Team = shop) {
   );
   return r.rows[0].id;
 }
+/** A vehicle of theirs whose reception in progress began with who had it before. */
+async function passedWithDraft(customerId: string, t: Team = shop) {
+  const { id: before } = await customer("1 day", null, t);
+  const open = await draft(before, t);
+  await owner.query(
+    "UPDATE vehicles SET customer_id = $2 WHERE id = (SELECT vehicle_id FROM receptions WHERE id = $1)",
+    [open, customerId],
+  );
+  const { rows } = await owner.query(
+    "SELECT customer_id FROM receptions WHERE id = $1",
+    [open],
+  );
+  expect(rows[0].customer_id).toBe(before);
+  return open;
+}
 async function visit(customerId: string, ago: string, t: Team = shop) {
   const id = await draft(customerId, t);
   await owner.query(
@@ -163,7 +178,26 @@ describe("a customer becomes due", () => {
     expect(of(none.id).createdAt).toEqual((await person(none.id)).created_at);
   });
 
-  it("never with a reception in progress, on their name or on a vehicle of theirs; a voided one counts as a visit", async () => {
+  it("never with a reception in progress on a vehicle passed to them, though it began with who had it: no notice, and no erasure if it came after one", async () => {
+    const [due, noticed] = [
+      await customer("9 years", "6 years"),
+      await customer("9 years", "6 years"),
+    ];
+    await passedWithDraft(due.id);
+    await eraseDueCustomers();
+    expect(await row(due.id)).toBeUndefined();
+    await noticedAgo(noticed.id, "31 days");
+    const open = await passedWithDraft(noticed.id);
+    await eraseDueCustomers();
+    expect((await person(noticed.id)).name).toBe(NAME);
+    const { rowCount } = await owner.query(
+      "SELECT 1 FROM receptions WHERE id = $1",
+      [open],
+    );
+    expect(rowCount).toBe(1);
+  });
+
+  it("never with a reception in progress on their name; a voided one counts as a visit", async () => {
     const [open, voided] = [
       await customer("9 years", "6 years"),
       await customer("9 years", "4 years"),
@@ -337,16 +371,18 @@ describe("erased", () => {
 });
 
 describe("many at once, and what cannot be erased", () => {
-  it("over a hundred notices and erasures in one run; the owner's list shows ten and how many there are", async () => {
+  it("over a hundred notices and erasures in one run, one with a reception in progress among them; the owner's list shows ten and how many there are", async () => {
     const t = await teamShop("vencen muchos");
     try {
+      // Older than all of them, so in the first batch: not due, and it ends no run early.
+      await passedWithDraft((await customer("20 years", null, t)).id, t);
       await owner.query(
         "INSERT INTO customers (shop_id, kind, name, phone) SELECT $1, 'person', 'Ñ Muchos ' || n, '+5068' || (1000000 + n) FROM generate_series(1, 101) n",
         [t.shopId],
       );
       await dated(
         "customers",
-        "UPDATE customers SET created_at = now() - interval '6 years' WHERE shop_id = $1",
+        "UPDATE customers SET created_at = now() - interval '6 years' WHERE shop_id = $1 AND name LIKE 'Ñ Muchos %'",
         [t.shopId],
       );
       const { noticed } = await eraseDueCustomers();
@@ -361,7 +397,7 @@ describe("many at once, and what cannot be erased", () => {
       );
       expect((await eraseDueCustomers()).erased).toBeGreaterThanOrEqual(101);
       const { rows } = await owner.query(
-        "SELECT count(*)::int AS named FROM customers WHERE shop_id = $1 AND name IS NOT NULL",
+        "SELECT count(*)::int AS named FROM customers WHERE shop_id = $1 AND name LIKE 'Ñ Muchos %'",
         [t.shopId],
       );
       expect(rows[0].named).toBe(0);
@@ -406,6 +442,48 @@ describe("many at once, and what cannot be erased", () => {
     // The next day takes it, once nothing stops it.
     await runRetention(new Date());
     expect((await person(stuck.id)).name).toBeNull();
+  });
+});
+
+describe("a run whose erasures and notices both fail", () => {
+  it("says both, and how many it did erase", async () => {
+    const [stuck, gone] = [
+      await customer("9 years", "6 years"),
+      await customer("9 years", "6 years"),
+    ];
+    await eraseDueCustomers();
+    await noticedAgo(stuck.id, "32 days");
+    await noticedAgo(gone.id, "31 days");
+    await customer("9 years", "6 years");
+    const said: { event: string }[] = [];
+    const logs = (["info", "error"] as const).map((level) =>
+      vi
+        .spyOn(console, level)
+        .mockImplementation((line: string) => void said.push(JSON.parse(line))),
+    );
+    await owner.query(
+      `CREATE FUNCTION public.prueba_doble() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION '%', TG_ARGV[0] USING ERRCODE = TG_ARGV[1]; END $$;
+       CREATE TRIGGER prueba_doble BEFORE UPDATE ON public.customers FOR EACH ROW WHEN (OLD.id = '${stuck.id}') EXECUTE FUNCTION public.prueba_doble('atascada', 'ZZ001');
+       CREATE TRIGGER prueba_doble BEFORE INSERT ON public.customer_retention FOR EACH ROW EXECUTE FUNCTION public.prueba_doble('sin aviso', 'ZZ002')`,
+    );
+    try {
+      await expect(runRetention(new Date())).rejects.toThrow(/customers/);
+    } finally {
+      await owner.query("DROP FUNCTION public.prueba_doble() CASCADE");
+      for (const l of logs) l.mockRestore();
+    }
+    expect((await person(gone.id)).name).toBeNull();
+    expect(said).toContainEqual(
+      expect.objectContaining({
+        event: "job.customer_retention",
+        erased: 1,
+        noticed: 0,
+        failed: 1,
+      }),
+    );
+    const all = JSON.stringify(said.filter((l) => l.event.includes("failed")));
+    expect(all).toContain("ZZ001");
+    expect(all).toContain("ZZ002");
   });
 });
 
@@ -463,6 +541,15 @@ describe("the job against someone at work at the same moment", () => {
         )
       ).rowCount,
     ).toBe(1);
+  });
+
+  it("a photo on its way to a reception of theirs is waited for", async () => {
+    const c = await expiredNotice();
+    const { erased } = await meanwhile((tx) =>
+      tx.query("SELECT app.hold_reception($1)", [c.reception]),
+    );
+    expect(erased).toBe(1);
+    expect((await person(c.id)).name).toBeNull();
   });
 
   it("«Conservar» or an erasure, whichever came first, and never an error", async () => {

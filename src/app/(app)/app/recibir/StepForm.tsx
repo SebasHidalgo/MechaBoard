@@ -184,6 +184,7 @@ export function StepForm({
   const router = useRouter();
   // The button that sent the step last (a step of the list, «Atrás», «Seguir»): «Guardar lo mío» sends it again.
   const last = useRef<HTMLElement | null>(null);
+  const onward = useRef<HTMLButtonElement>(null);
   // «Guardar y salir» (KeptForm's prompt, F2-I3): the step saves as a move, then the page goes there.
   const leaveTo = useRef<string | null>(null);
   const leaveButton = useRef<HTMLButtonElement>(null);
@@ -286,16 +287,28 @@ export function StepForm({
   // Someone is on the step's fields: the cursor in them, or a zone's editor open beside the drawing.
   const editing = (el: Element | null) =>
     within(el) || !!fields.current?.querySelector("[data-zone-editor]");
+  // What someone saved is what is here: the newer revision, and nothing to choose or save.
+  const settled = (newer: { revision: number; initial: StepValues }) => {
+    if (!sameStep(step, valuesIn(form.current), newer.initial)) return false;
+    setBase(newer);
+    setWaiting(null);
+    setComparing(null);
+    kept.saved();
+    return true;
+  };
+  // A draft typed over an older save is back in its fields.
+  const returned = useEffectEvent(() => {
+    if (kept.waiting && waiting) settled(waiting);
+  });
+  useLayoutEffect(() => returned(), [kept.waiting]);
   // Another save of this draft reached the page (a live update, or a refused one).
   const arrived = useEffectEvent(() => {
     if (revision === base.revision || revision === waiting?.revision) return;
     const mine = valuesIn(form.current);
     const other = otherOf(updatedBy, me);
-    if (
-      sameStep(step, initial, base.initial) ||
-      sameStep(step, mine, initial)
-    ) {
-      // Nothing of this step changed, or it is what is here: the same fields, the newer revision.
+    if (settled({ revision, initial })) return;
+    if (sameStep(step, initial, base.initial)) {
+      // Nothing of this step changed: the same fields, the newer revision.
       setBase({ revision, initial });
       setWaiting(null);
       setComparing(null);
@@ -311,6 +324,7 @@ export function StepForm({
     setUpdated(null);
     setWaiting({ revision, initial, other, quiet });
   });
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- read off the fields, before the notice is painted
   useLayoutEffect(() => arrived(), [revision]);
   // A save refused because another came first: the choice, at once, with what was sent.
   const [answer, setAnswer] = useState(state);
@@ -433,7 +447,7 @@ export function StepForm({
         tabIndex={-1}
       />
       <div role="status" className="empty:hidden">
-        {waiting && !waiting.quiet ? (
+        {waiting && !waiting.quiet && (!kept.from || kept.waiting) ? (
           <Notice
             tone="warning"
             title={`${waiting.other.name} guardó este paso mientras usted escribía`}
@@ -468,7 +482,12 @@ export function StepForm({
             comparing,
           )}
           saving={pending}
-          opener={() => last.current}
+          opener={() =>
+            // Never the hidden ones: «Guardar y salir»'s, Enter's.
+            last.current?.closest("[hidden], [aria-hidden=true]")
+              ? onward.current
+              : (last.current ?? onward.current)
+          }
           onTheirs={theirs}
           onMine={mineOver}
         />
@@ -512,6 +531,7 @@ export function StepForm({
           Atrás
         </Button>
         <Button
+          ref={onward}
           type="submit"
           size="lg"
           disabled={pending}

@@ -288,6 +288,19 @@ export const EDIT_FORMS: EditForm[] = [
   },
 ];
 
+/** A draft is written a moment after the last change (docs/forms.md, "What's kept when you leave"). */
+export const drafted = (page: Page, text: string) =>
+  expect
+    .poll(() =>
+      page.evaluate(() =>
+        Object.entries(sessionStorage)
+          .filter(([k]) => k.startsWith("mechaboard:borrador:"))
+          .map(([, v]) => v)
+          .join(),
+      ),
+    )
+    .toContain(text);
+
 /** The form with its scripts running: React rewrites a textarea's value as it takes over. */
 export const running = (page: Page) =>
   expect

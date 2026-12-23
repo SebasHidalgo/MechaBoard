@@ -164,6 +164,29 @@ for (const name of ["Ajustes", "«Mi perfil»"])
     await expect(field).toHaveValue(f.mine);
   });
 
+for (const name of ["Ajustes", "«Mi perfil»"])
+  test(`${name}: saved in place, the focus still on the button, the next save of someone else's is drawn, the focus where it was`, async ({
+    browser,
+  }) => {
+    const f = EDIT_FORMS.find((e) => e.name === name)!;
+    context = await browser.newContext({ storageState: signed[f.me] });
+    page = await context.newPage();
+    const it = await f.arrange(db, t);
+    await page.goto(it.href);
+    await running(page);
+    const send = page.getByRole("button", { name: f.save, exact: true });
+    await f.field(page).fill("Guardado Ñ Antes");
+    await send.click();
+    await expect(toast(page, "status", /./)).toBeVisible();
+    await expect(send).toBeFocused();
+    await it.theirs();
+    await expect(f.field(page)).toHaveValue(f.theirsShown);
+    await expect(send).toBeFocused();
+    await expect(page.getByRole("button", { name: "Ver cambios" })).toHaveCount(
+      0,
+    );
+  });
+
 const notesOf = (id: string, notes: string) =>
   db.written(
     t.owner,
@@ -212,4 +235,17 @@ test("both wrote the same: nothing to choose, so nothing is said, and leaving as
   await expect(field).toHaveValue("Lo mismo");
   await page.getByRole("link", { name: "Cancelar" }).click();
   await expect(page).toHaveURL(new RegExp(`/app/clientes/${id}$`));
+});
+
+test("a second save while the comparison is open: «Usar lo de…» ends with the newest in the field", async ({
+  browser,
+}) => {
+  const { id, field } = await editing(browser, "Lo mío");
+  await notesOf(id, "Primera");
+  await page.getByRole("button", { name: "Ver cambios" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Primera");
+  await notesOf(id, "Segunda");
+  await dialog.getByRole("button", { name: /^Usar lo de / }).click();
+  await expect(field).toHaveValue("Segunda");
 });

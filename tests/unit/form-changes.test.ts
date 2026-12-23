@@ -232,6 +232,68 @@ describe("each form's parts cover every field it sends", () => {
     });
   });
 
+  describe("a company's contact typed while the other person makes it a person, which has none", () => {
+    const company = {
+      kind: "company",
+      name: "Fletes S. A.",
+      phone: "2222-3333",
+      landlineWhatsapp: "",
+      email: "",
+      idType: "",
+      idNumber: "",
+      companyId: "3-101-123456",
+      contactName: "Luis",
+      contactPhone: "8888-1111",
+      notes: "",
+      keptId: "",
+      idChange: "",
+    };
+    const person = {
+      ...company,
+      kind: "person",
+      companyId: "",
+      contactName: "",
+      contactPhone: "",
+    };
+
+    it("the company goes with mine, said: the contact is never kept in words and dropped", () => {
+      const got = compareForms(customerParts, company, person, {
+        ...company,
+        contactName: "Ana",
+      });
+      expect(got.merged).toMatchObject({
+        kind: "company",
+        companyId: "3-101-123456",
+        contactName: "Ana",
+      });
+      expect(got.rows).toEqual([
+        { label: "Es", theirs: "Persona", mine: "Empresa" },
+        {
+          label: "Identificación",
+          theirs: "Nada",
+          mine: "Cédula jurídica 3-101-123456",
+        },
+        { label: "Persona de contacto", theirs: "Nada", mine: "Ana" },
+        {
+          label: "Teléfono del contacto",
+          theirs: "Nada",
+          mine: "8888-1111",
+        },
+      ]);
+      expect(got.also).toEqual([]);
+    });
+
+    it("a contact cleared takes nothing with it: theirs stays a person", () => {
+      const got = compareForms(customerParts, company, person, {
+        ...company,
+        contactName: "",
+        contactPhone: "",
+      });
+      expect(got.merged.kind).toBe("person");
+      expect(got.also).toContainEqual({ label: "Es", value: "Persona" });
+    });
+  });
+
   it("an estimated date typed and not read is said, and goes back to its field, as typed", () => {
     const today = "2026-12-23";
     const typed = estimateTyped(

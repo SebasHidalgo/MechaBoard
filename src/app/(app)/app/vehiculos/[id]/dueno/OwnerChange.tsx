@@ -12,6 +12,7 @@ import { BASE } from "@/lib/form-changes";
 import { otherOf } from "@/lib/step-values";
 import { staleSafe } from "@/lib/stale-action";
 import { useFieldErrors } from "@/lib/use-field-errors";
+import { useHydrated } from "@/lib/use-hydrated";
 import type { ActionResult } from "@/shared/result";
 import { changeOwnerAction } from "../../actions";
 import { useOwnerFlow } from "../../OwnerFlow";
@@ -46,14 +47,13 @@ export function OwnerChange({
     answer,
   );
   const { errors, clear } = useFieldErrors(state);
-  // The owner the choice was made over: a live fetch brings another.
-  const [over, setOver] = useState(owner);
   const [seen, setSeen] = useState(state);
   const [comparing, setComparing] = useState(false);
-  const { chosen } = flow;
-  // With no one chosen, or the very one it went to, there is nothing to compare.
-  const moved = owner.id !== over.id && !!chosen && chosen.id !== owner.id;
-  if (owner.id !== over.id && !moved) setOver(owner);
+  const live = useHydrated();
+  // Passed on since the choice was made (a live fetch, a reload); with no one chosen, or the very one it went to, there is nothing to compare.
+  const { chosen, over } = flow;
+  const moved =
+    !!over && over !== owner.id && !!chosen && chosen.id !== owner.id;
   const stale = state?.ok === false && !!state.rowChanged;
   if (state !== seen) {
     setSeen(state);
@@ -74,7 +74,7 @@ export function OwnerChange({
                 Ahora es de {owner.name}. No se cambió nada: lo que usted eligió
                 sigue aquí.
               </span>
-              {moved && (
+              {moved && live && (
                 <Button
                   type="button"
                   variant="outline"
@@ -98,13 +98,12 @@ export function OwnerChange({
             opener={() => form.current?.querySelector("button")}
             onTheirs={() => {
               setComparing(false);
-              setOver(owner);
               flow.choose(null);
             }}
             onMine={() => {
               flushSync(() => {
                 setComparing(false);
-                setOver(owner);
+                flow.stand();
               });
               form.current?.requestSubmit();
             }}
@@ -130,7 +129,11 @@ export function OwnerChange({
         )}
         <input type="hidden" name="shopId" value={shopId} />
         <input type="hidden" name="vehicleId" value={vehicleId} />
-        <input type="hidden" name={`${BASE}ownerId`} value={over.id} />
+        <input
+          type="hidden"
+          name={`${BASE}ownerId`}
+          value={moved ? over : owner.id}
+        />
         <input type="hidden" name="q" value={flow.query} />
         {volver && <input type="hidden" name="volver" value={volver} />}
         <input type="hidden" name="formToken" value={formToken} />

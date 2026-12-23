@@ -2333,10 +2333,13 @@ BEGIN
   IF NEW.year > extract(year FROM app.cr_day(now()))::int + 1 THEN
     RAISE EXCEPTION 'vehicles_year' USING ERRCODE = 'check_violation', CONSTRAINT = 'vehicles_year';
   END IF;
-  IF (TG_OP = 'INSERT' OR NEW.customer_id IS DISTINCT FROM OLD.customer_id)
-     AND EXISTS (SELECT 1 FROM public.customers c
-                 WHERE c.shop_id = NEW.shop_id AND c.id = NEW.customer_id AND c.erased_at IS NOT NULL) THEN
-    RAISE EXCEPTION 'customer_erased' USING ERRCODE = 'MB029';
+  IF TG_OP = 'INSERT' OR NEW.customer_id IS DISTINCT FROM OLD.customer_id THEN
+    -- An erasure under way is waited for, then read: a vehicle never lands on whoever is being erased (F2-K2).
+    PERFORM 1 FROM public.customers c WHERE c.shop_id = NEW.shop_id AND c.id = NEW.customer_id FOR SHARE;
+    IF EXISTS (SELECT 1 FROM public.customers c
+               WHERE c.shop_id = NEW.shop_id AND c.id = NEW.customer_id AND c.erased_at IS NOT NULL) THEN
+      RAISE EXCEPTION 'customer_erased' USING ERRCODE = 'MB029';
+    END IF;
   END IF;
   RETURN NEW;
 END
@@ -3151,7 +3154,7 @@ BEGIN
   DELETE FROM public.customer_retention k WHERE k.noticed_at IS NOT NULL AND NOT app.customer_due(k.shop_id, k.customer_id);
   INSERT INTO public.customer_retention AS k (shop_id, customer_id, noticed_at)
   SELECT x.shop_id, x.id, now() FROM (
-    -- Whoever came lately goes first, in one pass over everyone: app.customer_due, the whole rule, is asked of a hundred at most.
+    -- The rule's own conditions, in one pass over everyone, for speed; app.customer_due, the rule, is then asked of a hundred at most.
     SELECT c.shop_id, c.id FROM public.customers c
     WHERE c.erased_at IS NULL AND c.created_at <= now() - interval '5 years'
       AND NOT EXISTS (SELECT 1 FROM public.customer_retention o
@@ -3159,6 +3162,8 @@ BEGIN
       AND NOT EXISTS (SELECT 1 FROM public.receptions r
                       WHERE r.shop_id = c.shop_id AND r.customer_id = c.id
                         AND (r.status = 'draft' OR r.received_at > now() - interval '5 years'))
+      AND NOT EXISTS (SELECT 1 FROM public.vehicles v JOIN public.receptions r ON r.shop_id = v.shop_id AND r.vehicle_id = v.id
+                      WHERE v.shop_id = c.shop_id AND v.customer_id = c.id AND r.status = 'draft')
     ORDER BY c.created_at, c.id LIMIT most) x
   WHERE app.customer_due(x.shop_id, x.id)
   ON CONFLICT (shop_id, customer_id) DO UPDATE SET noticed_at = now(), kept_until = NULL;

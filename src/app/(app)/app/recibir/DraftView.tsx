@@ -57,7 +57,7 @@ import { withThumbs } from "@/server/modules/receptions/photos";
 import { shopDetails } from "@/server/modules/shops/admin";
 import { Region, RegionTitle } from "@/components/ui/region";
 import { OwnerChange } from "../vehiculos/[id]/dueno/OwnerChange";
-import { foundOf, ownerFrom } from "../vehiculos/owner";
+import { foundOf, overIn, ownerFrom } from "../vehiculos/owner";
 import { OwnerFlow } from "../vehiculos/OwnerFlow";
 import { AcceptanceForm } from "./AcceptanceForm";
 import { ActionBar } from "./ActionBar";
@@ -354,6 +354,7 @@ async function Owner({
         level={3}
         current={d.owner.id}
         chosen={chosen}
+        over={overIn(text("de"))}
         gone={gone}
         query={query}
         asked={asked}
