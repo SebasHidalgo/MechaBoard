@@ -5,6 +5,7 @@ import { flushSync } from "react-dom";
 import { ConflictDialog } from "@/components/conflict-dialog";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
+import { PressButton } from "@/components/ui/press-button";
 import { AnswerToast, ToastGone } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
 import { BASE } from "@/lib/form-changes";
@@ -94,6 +95,7 @@ export function OwnerChange({
             other={otherOf(null, "")}
             title={TITLE}
             rows={[{ label: "Dueño", theirs: owner.name, mine: chosen.name }]}
+            opener={() => form.current?.querySelector("button")}
             onTheirs={() => {
               setComparing(false);
               setOver(owner);
@@ -132,15 +134,14 @@ export function OwnerChange({
         <input type="hidden" name="q" value={flow.query} />
         {volver && <input type="hidden" name="volver" value={volver} />}
         <input type="hidden" name="formToken" value={formToken} />
-        <Button
+        <PressButton
           type="submit"
           size="lg"
-          disabled={pending}
-          aria-busy={pending || undefined}
+          pending={pending}
           className="w-full sm:w-auto"
         >
           {pending ? "Cambiando…" : "Cambiar dueño"}
-        </Button>
+        </PressButton>
       </form>
     </div>
   );

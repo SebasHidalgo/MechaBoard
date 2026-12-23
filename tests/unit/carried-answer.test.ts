@@ -314,6 +314,19 @@ describe("«Ver marcas» and the like, before the scripts (F2-H)", () => {
     });
   });
 
+  it("keeps a long text of many lines, which a browser sends with two characters each, and every field as the form was drawn", async () => {
+    req.user = { id: "persona-a" };
+    const typed = `${"ñ".repeat(1900)}${"\r\n".repeat(100)}`;
+    const drawn = "x".repeat(2001);
+    const to = await reload({ plate: typed, base_damages: drawn });
+    expect(await carriedAnswer({ [RELOAD_PARAM]: nonce(to) })).toMatchObject({
+      values: {
+        plate: typed.replaceAll("\r\n", "\n"),
+        base_damages: drawn,
+      },
+    });
+  });
+
   it("keeps nothing for someone not signed in: the page comes back empty", async () => {
     const to = await reload({ plate: "b", type: "pickup" });
     expect(to).toMatch(/\?recarga=[\w-]{22}$/);

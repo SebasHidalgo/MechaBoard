@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useActionState, useRef } from "react";
 import { useKept } from "@/components/kept-form";
 import { useSavedElsewhere, type Saved } from "@/components/saved-elsewhere";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
+import { PressButton } from "@/components/ui/press-button";
 import { AnswerToast, ToastGone, toast } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
 import { asSent } from "@/lib/as-sent";
@@ -116,15 +117,14 @@ export function CorrectionForm({
       </fieldset>
       {notice}
       <div className="flex flex-col gap-3 border-t-2 border-border-subtle pt-6 sm:flex-row sm:items-center">
-        <Button
+        <PressButton
           type="submit"
           size="lg"
-          disabled={pending}
-          aria-busy={pending || undefined}
+          pending={pending}
           className="w-full sm:w-auto"
         >
           {pending ? "Guardando…" : "Guardar corrección"}
-        </Button>
+        </PressButton>
         <Link
           href={cancelHref}
           className={buttonVariants({

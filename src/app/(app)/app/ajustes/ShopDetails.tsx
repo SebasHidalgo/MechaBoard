@@ -8,7 +8,7 @@ import { refusalToast } from "@/lib/answer";
 import { asSent } from "@/lib/as-sent";
 import { shopParts, type ShopFormValues } from "@/lib/form-parts";
 import { staleSafe } from "@/lib/stale-action";
-import { Button } from "@/components/ui/button";
+import { PressButton } from "@/components/ui/press-button";
 import { useHydrated } from "@/lib/use-hydrated";
 import {
   SHOP_FIELDS,
@@ -123,15 +123,16 @@ export function ShopDetails({
         />
       </fieldset>
       {elsewhere.notice}
-      <Button
+      <PressButton
         type="submit"
         size="lg"
-        className="w-full sm:w-auto sm:justify-self-start"
+        className="w-full aria-disabled:cursor-default sm:w-auto sm:justify-self-start"
         // Before the scripts run there is no telling a change: the button stays on.
-        disabled={pending || (live && unchanged)}
+        pending={pending || (live && unchanged)}
+        aria-busy={pending || undefined}
       >
         {pending ? "Guardando…" : "Guardar cambios"}
-      </Button>
+      </PressButton>
     </form>
   );
 }

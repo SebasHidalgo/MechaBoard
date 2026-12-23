@@ -486,18 +486,19 @@ export default function Privacidad() {
           </ul>
           <p>
             Mientras usted escribe en un formulario de este sitio, su navegador
-            guarda lo escrito solo en esa pestaña (sessionStorage), para no
-            perderlo si recarga la página. Se borra al salir del formulario, al
-            guardarlo, al cerrar sesión o al cerrar la pestaña, y nunca sale de
-            su navegador.
+            guarda lo escrito, y los datos que el formulario mostraba, solo en
+            esa pestaña (sessionStorage), para no perderlo si recarga la página
+            y avisarle si otra persona cambió algo mientras tanto. Se borra al
+            salir del formulario, al guardarlo, al cerrar sesión o al cerrar la
+            pestaña, y nunca sale de su navegador.
           </p>
           <p>
             Si toca «Ver marcas», «Ver modelos» o «Ver cantones» antes de que la
             página termine de cargar, o si un formulario de la app no se pudo
             guardar en ese momento, la página vuelve con lo que usted escribió
             en ese formulario (nunca un código de verificación): lo guardamos
-            cifrado en el servidor por 10 minutos, solo para usted y en ese
-            taller.
+            cifrado en el servidor, con los datos que el formulario mostraba,
+            por 10 minutos, solo para usted y en ese taller.
           </p>
           <p>
             Sentry y PostHog no usan cookies ni guardan nada en su navegador.

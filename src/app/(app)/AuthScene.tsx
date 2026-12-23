@@ -61,7 +61,7 @@ export function AuthScene({ scene }: { scene: Scene }) {
           <p className={ASKS} style={order(0)}>
             ¿Con quién hablo?
           </p>
-          <p className={cn(ANSWER, "")} style={order(1)}>
+          <p className={ANSWER} style={order(1)}>
             {scene.name.trim() ? `Con ${scene.name.trim()}.` : "Con…"}
           </p>
         </div>

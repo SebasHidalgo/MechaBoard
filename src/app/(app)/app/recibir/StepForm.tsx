@@ -20,6 +20,7 @@ import { AnswerToast, ToastGone, toast } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
 import { asSent } from "@/lib/as-sent";
 import type { Drawing } from "@/lib/damage";
+import { baseIn } from "@/lib/form-changes";
 import {
   LEAVE,
   MOVE,
@@ -31,6 +32,7 @@ import {
 import { staleSafe } from "@/lib/stale-action";
 import {
   differing,
+  NO_VALUES,
   otherOf,
   sameStep,
   STEP_FIELDS,
@@ -202,15 +204,31 @@ export function StepForm({
     } else if (!state.rowChanged) leaveTo.current = null;
   }, [state, kept, router]);
   const fields = useRef<HTMLFieldSetElement>(null);
+  // Typed over an older save than the page's: a draft back from a reload, or a field refused before the scripts (docs/forms.md, "Someone else's save").
+  const [older] = useState(() => {
+    const from =
+      kept.from ?? (state?.ok === false ? state.values : undefined) ?? {};
+    const was = baseIn<StepValues>(from, STEP_FIELDS[step]);
+    return was && !sameStep(step, was, initial)
+      ? { revision: Number(from.revision), initial: { ...NO_VALUES, ...was } }
+      : null;
+  });
   // The saved draft the fields were drawn from; a newer one waits while something here is unsaved.
-  const [base, setBase] = useState({ revision, initial });
+  const [base, setBase] = useState(older ?? { revision, initial });
   // Quiet: nothing typed, the cursor in the fields; drawn once it leaves them, a notice once something is typed.
   const [waiting, setWaiting] = useState<{
     revision: number;
     initial: StepValues;
     other: Other;
     quiet: boolean;
-  } | null>(null);
+  } | null>(
+    older && {
+      revision,
+      initial,
+      other: otherOf(updatedBy, me),
+      quiet: false,
+    },
+  );
   const [updated, setUpdated] = useState<Other | null>(null);
   const [comparing, setComparing] = useState<StepValues | null>(null);
   // «Guardar lo mío»: the revision it saves over, sent with replace and stay.
@@ -422,14 +440,16 @@ export function StepForm({
           >
             <span className="grid justify-items-start gap-3">
               <span>Lo que usted escribió sigue aquí; no se cambió nada.</span>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setComparing(valuesIn(form.current))}
-              >
-                Ver cambios
-              </Button>
+              {live && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setComparing(valuesIn(form.current))}
+                >
+                  Ver cambios
+                </Button>
+              )}
             </span>
           </Notice>
         ) : (
@@ -448,6 +468,7 @@ export function StepForm({
             comparing,
           )}
           saving={pending}
+          opener={() => last.current}
           onTheirs={theirs}
           onMine={mineOver}
         />

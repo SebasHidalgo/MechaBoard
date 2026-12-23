@@ -2,8 +2,11 @@
 
 import { CircleNotch, X } from "@phosphor-icons/react/dist/ssr";
 import { Dialog } from "radix-ui";
+import { useRef } from "react";
+import { useLiveHold } from "@/components/live/context";
 import { Button } from "@/components/ui/button";
 import type { Compared } from "@/lib/form-changes";
+import { returnFocus, sectionsOf } from "@/lib/return-focus";
 import type { Other } from "@/lib/step-values";
 import { CompareList } from "./compare-list";
 
@@ -16,6 +19,7 @@ export function ConflictDialog({
   rows,
   also,
   saving = false,
+  opener,
   onTheirs,
   onMine,
 }: {
@@ -26,10 +30,15 @@ export function ConflictDialog({
   rows: readonly Compared[];
   also?: readonly { label: string; value: string }[];
   saving?: boolean;
+  // The button that saves: a refused save opens this with nothing focused, its field or button held meanwhile.
+  opener: () => HTMLElement | null | undefined;
   onTheirs: () => void;
   onMine: () => void;
 }) {
   const hold = (e: Event) => saving && e.preventDefault();
+  // Open, the two versions stay as the person reads them (docs/realtime.md, rule 6).
+  useLiveHold(open);
+  const from = useRef<Element | null>(null);
   return (
     <Dialog.Root open={open} onOpenChange={(o) => !saving && onOpenChange(o)}>
       <Dialog.Portal>
@@ -38,6 +47,20 @@ export function ConflictDialog({
           onEscapeKeyDown={hold}
           onPointerDownOutside={hold}
           onInteractOutside={hold}
+          onOpenAutoFocus={() => {
+            from.current = document.activeElement;
+          }}
+          onCloseAutoFocus={(e) => {
+            e.preventDefault();
+            // A choice that drew the form again put the focus in it already.
+            if (document.activeElement !== document.body) return;
+            const had = from.current;
+            const to =
+              had instanceof HTMLElement && had !== document.body
+                ? had
+                : (opener() ?? null);
+            returnFocus(to, sectionsOf(to));
+          }}
           className="surface-app fixed inset-x-0 bottom-0 z-popover grid max-h-[calc(100svh-2rem)] w-full gap-5 overflow-y-auto rounded-t-panel border-2 border-border-strong bg-surface-paper px-5 pt-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] text-ink shadow-lifted outline-none data-[state=closed]:animate-sheet-out data-[state=open]:animate-sheet-in sm:inset-0 sm:m-auto sm:h-fit sm:w-[min(40rem,calc(100vw-2rem))] sm:rounded-panel sm:p-7 sm:data-[state=closed]:animate-dialog-out sm:data-[state=open]:animate-dialog-in"
         >
           <div className="flex items-start gap-3">

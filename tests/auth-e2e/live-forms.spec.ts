@@ -1,6 +1,7 @@
-import type { BrowserContext, Page } from "@playwright/test";
+import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { signIn } from "../support/auth";
 import { EDIT_FORMS, running, type EditForm } from "../support/edit-forms";
+import { liveFetches } from "../support/live";
 import { shopDb, type Team } from "../support/team";
 import { expect, test } from "../support/test";
 import { toast } from "../support/toasts";
@@ -116,4 +117,99 @@ test("saved in place, twice in a row: a person's own save is never someone else'
     await page.reload();
     await expect(box).toHaveValue(/^Dos Ñ /);
   }
+});
+
+// Open, the comparison holds still (docs/realtime.md, rule 6): opened again until the fetch is in.
+const comparedWith = (text: string) =>
+  expect(async () => {
+    await page.getByRole("button", { name: "Ver cambios" }).click();
+    const dialog = page.getByRole("dialog");
+    const said = await dialog.textContent();
+    await dialog.getByRole("button", { name: "Decidir después" }).click();
+    expect(said).toContain(text);
+  }).toPass();
+
+for (const name of ["Ajustes", "«Mi perfil»"])
+  test(`${name}: after a save in place, every later save of someone else's is said over what is typed, and none replaces it`, async ({
+    browser,
+  }) => {
+    const f = EDIT_FORMS.find((e) => e.name === name)!;
+    context = await browser.newContext({ storageState: signed[f.me] });
+    page = await context.newPage();
+    const it = await f.arrange(db, t);
+    await page.goto(it.href);
+    await running(page);
+    const field = f.field(page);
+    await field.fill("Guardado Ñ Antes");
+    await page.getByRole("button", { name: f.save, exact: true }).click();
+    await expect
+      .poll(async () => (await it.now()).name)
+      .toBe("Guardado Ñ Antes");
+    await expect(toast(page, "status", /./)).toBeVisible();
+    await field.fill(f.mine);
+    await it.theirs();
+    const notice = page.getByRole("status").filter({ hasText: f.title(t) });
+    await expect(notice).toBeVisible();
+    await expect(field).toHaveValue(f.mine);
+    // Another one: said still, with the newest.
+    const newest = `${f.theirsShown} dos`;
+    await db.written(
+      f.me === "admin" && name === "Ajustes" ? t.owner : t.admin,
+      name === "Ajustes"
+        ? "UPDATE shops SET name = $2 WHERE id = $1 RETURNING id"
+        : "UPDATE profiles SET name = $2 WHERE id = $1 RETURNING id",
+      [name === "Ajustes" ? t.shopId : t.admin.id, newest],
+    );
+    await comparedWith(newest);
+    await expect(field).toHaveValue(f.mine);
+  });
+
+const notesOf = (id: string, notes: string) =>
+  db.written(
+    t.owner,
+    "UPDATE customers SET notes = $2 WHERE id = $1 RETURNING id",
+    [id, notes],
+  );
+async function editing(browser: Browser, notes: string) {
+  context = await browser.newContext({ storageState: signed.reception });
+  page = await context.newPage();
+  const id = (await db.customer(t, "Marta Ñ Viva"))!;
+  await page.goto(`/app/clientes/${id}/editar`);
+  await running(page);
+  const field = page.getByRole("textbox", { name: /^Notas/ });
+  await field.fill(notes);
+  return { id, field };
+}
+
+test("the comparison open, it stays as the person reads it; closed, the newest is there", async ({
+  browser,
+}) => {
+  const { id, field } = await editing(browser, "Lo mío");
+  await notesOf(id, "Primera");
+  const see = page.getByRole("button", { name: "Ver cambios" });
+  await see.click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Primera");
+  const fetched = liveFetches(page);
+  await notesOf(id, "Segunda");
+  // Time for a live fetch to have come and gone, were it not held.
+  await page.waitForTimeout(3000);
+  expect(fetched()).toBe(0);
+  await expect(dialog).toContainText("Primera");
+  await dialog.getByRole("button", { name: "Decidir después" }).click();
+  await expect.poll(fetched).toBeGreaterThan(0);
+  await comparedWith("Segunda");
+  await expect(field).toHaveValue("Lo mío");
+});
+
+test("both wrote the same: nothing to choose, so nothing is said, and leaving asks nothing", async ({
+  browser,
+}) => {
+  const { id, field } = await editing(browser, "Lo mismo");
+  const fetched = liveFetches(page);
+  await notesOf(id, "Lo mismo");
+  await expect.poll(fetched).toBeGreaterThan(0);
+  await expect(field).toHaveValue("Lo mismo");
+  await page.getByRole("link", { name: "Cancelar" }).click();
+  await expect(page).toHaveURL(new RegExp(`/app/clientes/${id}$`));
 });

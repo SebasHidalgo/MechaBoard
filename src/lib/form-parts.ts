@@ -8,11 +8,11 @@ import {
   plateShown,
   VEHICLE_TYPE_LABEL,
 } from "./customer-display";
-import { dayLong } from "./calendar";
+import { dayLong, realDay } from "./calendar";
 import type { IdType, VehicleType } from "./customers";
 import type { FormPart } from "./form-changes";
 import { idNumberKey, phoneE164, plateKey } from "./normalize";
-import { timeShown } from "./time-of-day";
+import { HOUR, timeShown } from "./time-of-day";
 import { chosenText } from "./vehicle-form";
 
 // Each edit form's fields in words, for its conflict (docs/forms.md, "Someone else's save"); a reception's steps have theirs in step-values.ts.
@@ -58,6 +58,11 @@ function identification(v: CustomerFormValues) {
   const id = idShown(type, idNumberKey(type, number) ?? number.trim());
   return `${ID_TYPE_LABEL[type]} ${id}`;
 }
+// Not changed, it is whatever is stored now; typed where none was, it changes the one stored since.
+function overStored(mine: CustomerFormValues, theirs: CustomerFormValues) {
+  if (mine.keptId && !mine.idChange) return { ...mine, keptId: theirs.keptId };
+  return theirs.keptId ? { ...mine, idChange: "on" } : mine;
+}
 const ofCompany = (v: CustomerFormValues, value: string) =>
   v.kind === "company" ? value : "";
 export const customerParts: readonly FormPart<CustomerFormValues>[] = [
@@ -65,22 +70,19 @@ export const customerParts: readonly FormPart<CustomerFormValues>[] = [
   { fields: ["phone", "landlineWhatsapp"], rows: PHONE_ROWS },
   { fields: ["email"], rows: [{ label: "Correo", shown: (v) => v.email }] },
   {
-    fields: [
-      "kind",
-      "idType",
-      "idNumber",
-      "companyId",
-      "idChange",
-      "keptId",
-      "contactName",
-      "contactPhone",
-    ],
+    fields: ["kind", "idType", "idNumber", "companyId", "idChange", "keptId"],
+    over: overStored,
     rows: [
       {
         label: "Es",
         shown: (v) => (v.kind === "company" ? "Empresa" : "Persona"),
       },
       { label: "Identificación", shown: identification },
+    ],
+  },
+  {
+    fields: ["contactName", "contactPhone"],
+    rows: [
       {
         label: "Persona de contacto",
         shown: (v) => ofCompany(v, v.contactName),
@@ -208,8 +210,12 @@ export const estimateParts: readonly FormPart<EstimateFormValues>[] = [
     rows: [
       {
         label: "Fecha estimada",
+        // One typed and not read is shown as typed.
         shown: (v) =>
-          [v.date && dayLong(v.date), v.time && timeShown(v.time)]
+          [
+            realDay(v.date) ? dayLong(v.date) : v.date,
+            HOUR.test(v.time) ? timeShown(v.time) : v.time,
+          ]
             .filter(Boolean)
             .join(", "),
       },

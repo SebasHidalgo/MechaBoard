@@ -8,7 +8,7 @@ import { AnswerToast, ToastGone } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
 import { asSent } from "@/lib/as-sent";
 import { profileParts, type ProfileFormValues } from "@/lib/form-parts";
-import { Button } from "@/components/ui/button";
+import { PressButton } from "@/components/ui/press-button";
 import { FieldError } from "@/components/ui/field-error";
 import { staleSafe } from "@/lib/stale-action";
 import { useFieldErrors } from "@/lib/use-field-errors";
@@ -149,14 +149,14 @@ export function ProfileForm({
       </fieldset>
       {elsewhere.notice}
       <div className="flex flex-wrap items-center gap-3">
-        <Button
+        <PressButton
           type="submit"
           size="lg"
-          disabled={pending}
+          pending={pending}
           className="w-full sm:w-auto"
         >
           {pending ? "Guardando…" : "Guardar"}
-        </Button>
+        </PressButton>
       </div>
     </form>
   );

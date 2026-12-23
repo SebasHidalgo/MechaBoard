@@ -16,6 +16,7 @@ import {
   type FormCatalog,
   type TypeMakes,
 } from "@/lib/vehicle-form";
+import { BASE } from "@/lib/form-changes";
 import { withCatalog, withShop, type ShopContext } from "@/server/db";
 import type { ActionResult } from "@/shared/result";
 
@@ -126,6 +127,21 @@ async function formCatalog(
 const same = (a: string | null, b: CatalogEntry | null | undefined) =>
   !!a && !!b && fold(a) === fold(b.name);
 
+// What was sent, its make and model by name, without what only tells how they were chosen.
+function chosenValues(sent: Record<string, string>) {
+  const values = { ...sent };
+  for (const f of ["make", "model"] as const)
+    values[f] = chosenText(sent, f)?.trim() ?? "";
+  for (const k of [
+    otherField("make"),
+    otherField("model"),
+    LISTED_TYPE,
+    LISTED_MAKE,
+  ])
+    delete values[k];
+  return values;
+}
+
 /** A form «Ver marcas» or «Ver modelos» sent back before the scripts (F2-H): the lists of its type and make, and a make or model of another list cleared, said as a type change says it. */
 async function reloadedForm(
   ctx: ShopContext,
@@ -133,8 +149,8 @@ async function reloadedForm(
   saved: Saved,
 ) {
   const type = isVehicleType(sent.type) ? sent.type : null;
-  const make = chosenText(sent, "make")?.trim() ?? "";
-  const model = chosenText(sent, "model")?.trim() ?? "";
+  const values = chosenValues(sent);
+  const { make, model } = values;
   // Chosen from the page's list, not written beside «Otra» or «Otro».
   const listed = (f: keyof typeof OTHER_CHOICE) =>
     !!sent[f] && sent[f] !== OTHER_CHOICE[f];
@@ -145,14 +161,6 @@ async function reloadedForm(
     (same(make, kept?.make) ? kept!.make : null);
   const list = known && type ? await modelsFor(known.id, type) : null;
   const label = type ? VEHICLE_TYPE_LABEL[type] : "";
-  const values: Record<string, string> = { ...sent, make, model };
-  for (const k of [
-    otherField("make"),
-    otherField("model"),
-    LISTED_TYPE,
-    LISTED_MAKE,
-  ])
-    delete values[k];
   let notice: string | null = null;
   if (type && make && listed("make") && !known) {
     notice = makeDropped(make, model, label);
@@ -244,7 +252,16 @@ export async function vehicleFormStart(
       v && isVehicleType(v.type)
         ? { type: v.type, make: v.make, model: v.model }
         : null;
-    const r = await reloadedForm(ctx, answer.values, saved);
+    const values = chosenValues(answer.values);
+    // Left as the page showed them: someone else's since are the form's (docs/forms.md, "Someone else's save"), so the lists are the saved vehicle's.
+    const untouched =
+      !!saved &&
+      (["type", "make", "model"] as const).every(
+        (k) => values[k] === values[`${BASE}${k}`],
+      );
+    const r = untouched
+      ? { catalog: await formCatalog(ctx, v), values, notice: null }
+      : await reloadedForm(ctx, answer.values, saved);
     return {
       catalog: r.catalog,
       answer: {

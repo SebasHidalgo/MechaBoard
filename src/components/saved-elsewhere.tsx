@@ -1,6 +1,11 @@
 "use client";
 
-import { useState, type RefObject } from "react";
+import {
+  useEffectEvent,
+  useLayoutEffect,
+  useState,
+  type RefObject,
+} from "react";
 import { CompareList } from "@/components/compare-list";
 import { ConflictDialog } from "@/components/conflict-dialog";
 import { useKept } from "@/components/kept-form";
@@ -9,6 +14,7 @@ import { Notice } from "@/components/ui/notice";
 import {
   BASE,
   baseIn,
+  changedSince,
   compareForms,
   type FormPart,
   type FormValues,
@@ -59,8 +65,29 @@ export function useSavedElsewhere<V extends FormValues>({
   fields?: (v: V) => Record<string, string>;
 }) {
   const kept = useKept();
-  // As the form was drawn: the page's live fetches re-render it, and change no field (docs/realtime.md, rule 6).
-  const [drawn, setDrawn] = useState(now);
+  const names = parts.flatMap((p) => p.fields);
+  // As the form was drawn: the page's live fetches re-render it, and change no field (docs/realtime.md, rule 6). A draft back from a reload is drawn from the save it was typed over.
+  const [drawn, setDrawn] = useState(() => {
+    const older = kept.from && baseIn<V>(kept.from, names);
+    if (!older) return now;
+    return {
+      ...now,
+      values: { ...now.values, ...older },
+      revision: Number(kept.from?.revision) || undefined,
+    };
+  });
+  // Sent before the scripts from a page someone saved since, whatever refused it («Ver marcas» too): it came back drawn from theirs, with this person's changes over it.
+  const [back] = useState(() => {
+    const sent = state?.ok === false ? state.values : undefined;
+    const older = sent && baseIn<V>(sent, names);
+    if (!older || !changedSince(parts, older, now.values)) return null;
+    return {
+      state,
+      other: otherOf(now.by, me),
+      ...compareForms(parts, older, now.values, values(sent)),
+    };
+  });
+  const came = back?.state === state ? back : null;
   const [seen, setSeen] = useState(state);
   const [mine, setMine] = useState<Sent | null>(null);
   const refused = state?.ok === false && !!state.rowChanged;
@@ -71,35 +98,44 @@ export function useSavedElsewhere<V extends FormValues>({
     if (state?.ok) setDrawn((at = now));
     setMine(refused ? (state.values ?? {}) : null);
   }
-  const names = parts.flatMap((p) => p.fields);
-  const moved =
-    compareForms(parts, at.values, now.values, at.values).also.length > 0;
+  const moved = changedSince(parts, at.values, now.values);
   const other = otherOf(now.by, me);
-  const title = `${other.name} guardó ${what} mientras usted escribía`;
-
-  // Refused before the scripts: the page came back with theirs, and says inline what the form still holds of this person's.
-  const sent = state?.ok === false ? state.values : undefined;
-  const back =
-    refused && state.carried && sent
-      ? compareForms(
-          parts,
-          baseIn<V>(sent, names) ?? at.values,
-          at.values,
-          values(sent),
-        )
-      : null;
-  const compared =
-    mine && moved
-      ? compareForms(parts, at.values, now.values, values(mine))
-      : null;
+  const title = (by: typeof other) =>
+    `${by.name} guardó ${what} mientras usted escribía`;
+  const versus = (typed: Sent) =>
+    compareForms(parts, at.values, now.values, values(typed));
+  const typedNow = (): Sent =>
+    Object.fromEntries(
+      [...new FormData(form.current ?? undefined)].map(([name, v]) => [
+        name,
+        String(v),
+      ]),
+    );
+  // Both saved the same: what is on screen is what is saved, and there is nothing to choose.
+  const settled = (typed: Sent) => {
+    const { rows, also } = versus(typed);
+    if (rows.length || also.length) return false;
+    setDrawn(now);
+    kept.saved();
+    return true;
+  };
+  const arrived = useEffectEvent(() => {
+    if (moved && kept.waiting && !pending) settled(typedNow());
+  });
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- read off the fields, before the notice is painted
+  useLayoutEffect(() => arrived(), [moved, kept.waiting, now.revision]);
+  const compared = mine && moved ? versus(mine) : null;
+  // Sent and refused; drawn over the newer save by «Guardar lo mío», until it is answered.
+  const sent =
+    state?.ok === false ? state.values : state ? undefined : kept.typed;
 
   return {
     /** The fields' values as drawn. */
     drawn: at.values,
     /** What the form shows over them: what was sent, or this person's changes over the newer save. */
-    sent: back ? fields(back.merged) : (sent ?? kept.typed),
+    sent: came ? fields(came.merged) : sent,
     /** The refusal is said here, never in a toast too. */
-    said: !!back || (refused && moved),
+    said: refused && (!!came || moved),
     /** Sent with the form: what it was drawn from. */
     hidden: names.length > 0 && (
       <>
@@ -118,14 +154,14 @@ export function useSavedElsewhere<V extends FormValues>({
         ))}
       </>
     ),
-    /** Before the scripts, at the form's top: the two versions, once refused. */
-    comparison: back && (
+    /** Before the scripts, at the form's top: the two versions. */
+    comparison: came && (
       <div role="status" className="grid gap-4">
-        <Notice tone="warning" title={title}>
+        <Notice tone="warning" title={title(came.other)}>
           No se guardó nada todavía. Lo que usted escribió sigue en el
           formulario: guárdelo de nuevo si se queda con lo suyo.
         </Notice>
-        <CompareList other={other} rows={back.rows} also={back.also} />
+        <CompareList other={came.other} rows={came.rows} also={came.also} />
         <a
           href={page}
           data-leaves-form
@@ -135,7 +171,7 @@ export function useSavedElsewhere<V extends FormValues>({
             className: "justify-self-start",
           })}
         >
-          Usar lo de {other.of}
+          Usar lo de {came.other.of}
         </a>
       </div>
     ),
@@ -143,7 +179,7 @@ export function useSavedElsewhere<V extends FormValues>({
     notice: (
       <div role="status" className="empty:hidden">
         {moved && (kept.waiting || refused) && (
-          <Notice tone="warning" title={title}>
+          <Notice tone="warning" title={title(other)}>
             <span className="grid justify-items-start gap-3">
               <span>Lo que usted escribió sigue aquí; no se cambió nada.</span>
               <Button
@@ -152,15 +188,12 @@ export function useSavedElsewhere<V extends FormValues>({
                 size="sm"
                 // A save on its way holds the fields: what they say can't be read.
                 disabled={pending}
-                onClick={() =>
-                  setMine(
-                    Object.fromEntries(
-                      [...new FormData(form.current ?? undefined)].map(
-                        ([name, v]) => [name, String(v)],
-                      ),
-                    ),
-                  )
-                }
+                // The field keeps the focus: its problem, said as it is left, would move this button from under the tap.
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  const typed = typedNow();
+                  if (!settled(typed)) setMine(typed);
+                }}
               >
                 Ver cambios
               </Button>
@@ -172,9 +205,14 @@ export function useSavedElsewhere<V extends FormValues>({
             open
             onOpenChange={(open) => !open && setMine(null)}
             other={other}
-            title={title}
+            title={title(other)}
             rows={compared.rows}
             also={compared.also}
+            opener={() =>
+              form.current?.querySelector<HTMLElement>(
+                "[type=submit]:not([hidden])",
+              )
+            }
             onTheirs={() => kept.again()}
             onMine={() => kept.again(fields(compared.merged))}
           />

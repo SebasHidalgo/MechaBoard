@@ -1,7 +1,7 @@
 import type { Compared } from "@/lib/form-changes";
 import type { Other } from "@/lib/step-values";
 
-// Two versions of a form, field by field: the other person's, then this person's (the dialog, and its page without scripts); what only the other person changed stays with either.
+// Two versions of a form, field by field: the saved one, then this person's (the dialog, and its page without scripts); what only the other person changed stays with either.
 export function CompareList({
   other,
   rows,
@@ -13,7 +13,7 @@ export function CompareList({
 }) {
   return (
     <dl className="grid gap-3">
-      {rows.map(({ label, theirs, mine }) => (
+      {rows.map(({ label, theirs, mine, untouched }) => (
         <div
           key={label}
           className="grid gap-2 rounded-control border-2 border-border-strong bg-surface-raised p-3.5"
@@ -24,7 +24,7 @@ export function CompareList({
           <dd className="grid gap-2 sm:grid-cols-2 sm:gap-4">
             <div className="grid content-start gap-0.5">
               <span className="text-app-label text-ink-muted">
-                Lo de {other.of}
+                {untouched ? "Como estaba" : `Lo de ${other.of}`}
               </span>
               <span className="whitespace-pre-line">{theirs}</span>
             </div>

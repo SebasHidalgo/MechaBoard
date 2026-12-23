@@ -82,15 +82,17 @@ type Action<T> = {
 const formOf = (args: unknown[]) =>
   (args[1] ?? args[0]) as FormData | undefined;
 
-// The text fields a person sent, without React's own ($ACTION_…) or the form's token.
+// The text fields a person sent, without React's own ($ACTION_…) or the form's token; a line break is one character, as its field counts it.
 const sentValues = (form: FormData) =>
   Object.fromEntries(
-    [...form].filter(
-      (e): e is [string, string] =>
-        typeof e[1] === "string" &&
-        !e[0].startsWith("$ACTION_") &&
-        e[0] !== FORM_TOKEN,
-    ),
+    [...form]
+      .filter(
+        (e): e is [string, string] =>
+          typeof e[1] === "string" &&
+          !e[0].startsWith("$ACTION_") &&
+          e[0] !== FORM_TOKEN,
+      )
+      .map(([name, value]) => [name, value.replace(/\r\n/g, "\n")]),
   );
 const onceName = <I>(
   spec: string | { name: string; when?: (input: I) => boolean } | undefined,

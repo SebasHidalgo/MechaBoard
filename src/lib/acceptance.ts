@@ -70,15 +70,27 @@ export const lastEstimateDay = (receivedAt: Date) =>
 export const estimateFields = (at: Date | null) =>
   at ? { date: crDay(at), time: crTime(at) } : { date: "", time: "" };
 
-/** What the pickers sent as those fields; a day or an hour typed and not read is empty. */
+/** What the pickers sent as those fields; a day or an hour typed and not read stays as typed. */
 export function estimateTyped(form: Form, today: string) {
   const day = dayIn(form, today);
   const time = timeIn(form);
   return {
-    date: "day" in day ? day.day : "",
-    time: "time" in time ? time.time : "",
+    date: "day" in day ? day.day : (form.dateText ?? "").trim(),
+    time: "time" in time ? time.time : (form.timeText ?? "").trim(),
   };
 }
+/** The other way: those values as the pickers take them. */
+export const estimateSent = (v: {
+  date: string;
+  time: string;
+}): Record<string, string> => ({
+  ...(realDay(v.date) || !v.date
+    ? { date: v.date }
+    : { date: "", dateText: v.date }),
+  ...(HOUR.test(v.time) || !v.time
+    ? { time: v.time }
+    : { time: "", timeText: v.time }),
+});
 
 /** The estimated moment as the form chose it, or the codes of what is missing or wrong; up to lastEstimateDay of `from`, the receipt. */
 export function estimateOf(

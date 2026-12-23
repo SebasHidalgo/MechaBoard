@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BASE, baseIn, compareForms, type FormPart } from "@/lib/form-changes";
+import { estimateSent, estimateTyped } from "@/lib/acceptance";
 import {
   customerParts,
   estimateParts,
@@ -36,8 +37,9 @@ describe("compareForms", () => {
       { ...base, name: "Ana Ñ" },
     );
     expect(got.merged).toEqual({ ...base, phone: "8888-9999", name: "Ana Ñ" });
+    // The name is as it was: the other person never touched it.
     expect(got.rows).toEqual([
-      { label: "Nombre", theirs: "Ana", mine: "Ana Ñ" },
+      { label: "Nombre", theirs: "Ana", mine: "Ana Ñ", untouched: true },
     ]);
     expect(got.also).toEqual([{ label: "Teléfono", value: "88889999" }]);
   });
@@ -77,7 +79,7 @@ describe("compareForms", () => {
   it("an empty value is said, never blank", () => {
     const got = compareForms(PARTS, base, base, { ...base, name: "  " });
     expect(got.rows).toEqual([
-      { label: "Nombre", theirs: "Ana", mine: "Nada" },
+      { label: "Nombre", theirs: "Ana", mine: "Nada", untouched: true },
     ]);
   });
 });
@@ -118,11 +120,17 @@ describe("each form's parts cover every field it sends", () => {
       landlineWhatsapp: "on",
     });
     expect(shown.rows).toEqual([
-      { label: "WhatsApp en el fijo", theirs: "No", mine: "Sí" },
+      {
+        label: "WhatsApp en el fijo",
+        theirs: "No",
+        mine: "Sí",
+        untouched: true,
+      },
       {
         label: "Identificación",
         theirs: "Cédula física •••1234",
         mine: "Cédula física 1-0234-0567",
+        untouched: true,
       },
     ]);
     expect(customerParts.flatMap((p) => p.fields).sort()).toEqual(
@@ -132,6 +140,120 @@ describe("each form's parts cover every field it sends", () => {
     expect(
       compareForms(customerParts, v, v, { ...v, idNumber: "9" }).rows,
     ).toEqual([]);
+  });
+
+  describe("a stored identification, seen by reception only in part", () => {
+    const v = {
+      kind: "person",
+      name: "Ana",
+      phone: "8888-1234",
+      landlineWhatsapp: "",
+      email: "",
+      idType: "",
+      idNumber: "",
+      companyId: "",
+      contactName: "",
+      contactPhone: "",
+      notes: "",
+      keptId: "",
+      idChange: "",
+    };
+    const stored = { ...v, keptId: "Cédula física •••1234" };
+
+    it("both added one: mine is a change of theirs, never dropped", () => {
+      const got = compareForms(customerParts, v, stored, {
+        ...v,
+        idType: "cedula_fisica",
+        idNumber: "1-0234-0567",
+      });
+      expect(got.rows).toEqual([
+        {
+          label: "Identificación",
+          theirs: "Cédula física •••1234",
+          mine: "Cédula física 1-0234-0567",
+        },
+      ]);
+      expect(got.merged).toMatchObject({
+        idChange: "on",
+        idType: "cedula_fisica",
+        idNumber: "1-0234-0567",
+      });
+    });
+
+    it("theirs changed, mine not: the new one is theirs whatever else of mine changed", () => {
+      const theirs = { ...stored, keptId: "Cédula física •••9999" };
+      const mine = { ...stored, kind: "company", name: "Taller S. A." };
+      const got = compareForms(customerParts, stored, theirs, mine);
+      expect(got.merged.keptId).toBe("Cédula física •••9999");
+      expect(JSON.stringify(got.rows)).not.toContain("1234");
+    });
+  });
+
+  it("a company's contact is its own part: changed by one, it takes no identification with it", () => {
+    const v = {
+      kind: "company",
+      name: "Fletes S. A.",
+      phone: "2222-3333",
+      landlineWhatsapp: "",
+      email: "",
+      idType: "",
+      idNumber: "",
+      companyId: "3-101-123456",
+      contactName: "Luis",
+      contactPhone: "8888-1111",
+      notes: "",
+      keptId: "",
+      idChange: "",
+    };
+    const got = compareForms(
+      customerParts,
+      v,
+      { ...v, companyId: "3-101-654321" },
+      { ...v, contactName: "Ana" },
+    );
+    expect(got.merged).toMatchObject({
+      companyId: "3-101-654321",
+      contactName: "Ana",
+    });
+    expect(got.rows.map((x) => x.label)).toEqual(["Persona de contacto"]);
+    expect(got.also.map((x) => x.label)).toEqual(["Identificación"]);
+    // Theirs changed the contact while mine made it a person, which has none: never «queda así».
+    const person = compareForms(
+      customerParts,
+      v,
+      { ...v, contactName: "Ana" },
+      { ...v, kind: "person", companyId: "" },
+    );
+    expect(person.also).toEqual([]);
+    expect(person.rows).toContainEqual({
+      label: "Persona de contacto",
+      theirs: "Ana",
+      mine: "Nada",
+    });
+  });
+
+  it("an estimated date typed and not read is said, and goes back to its field, as typed", () => {
+    const today = "2026-12-23";
+    const typed = estimateTyped(
+      { date: "", dateText: "31/02/2027", time: "10:00", timeText: "10:00" },
+      today,
+    );
+    const saved = { date: "2026-12-24", time: "10:00" };
+    const got = compareForms(
+      estimateParts,
+      saved,
+      { date: "2026-12-26", time: "16:30" },
+      typed,
+    );
+    expect(got.rows[0].mine).toBe("31/02/2027, 10:00 a. m.");
+    expect(estimateSent(got.merged)).toEqual({
+      date: "",
+      dateText: "31/02/2027",
+      time: "10:00",
+    });
+    expect(
+      estimateTyped({ dateText: "24/12/2026", timeText: "9" }, today),
+    ).toMatchObject({ date: "2026-12-24" });
   });
 
   it("the vehicle's, its make and model with its type", () => {
@@ -161,8 +283,8 @@ describe("each form's parts cover every field it sends", () => {
     expect(got.merged).toMatchObject({ color: "blue", make: "Honda" });
     expect(got.also).toEqual([{ label: "Color", value: "Azul" }]);
     expect(got.rows).toEqual([
-      { label: "Marca", theirs: "Kia", mine: "Honda" },
-      { label: "Modelo", theirs: "Rio", mine: "Fit" },
+      { label: "Marca", theirs: "Kia", mine: "Honda", untouched: true },
+      { label: "Modelo", theirs: "Rio", mine: "Fit", untouched: true },
     ]);
   });
 
@@ -174,7 +296,9 @@ describe("each form's parts cover every field it sends", () => {
         phone: "88881234",
         roleForm: "feminine",
       }).rows,
-    ).toEqual([{ label: "Su puesto", theirs: "Nada", mine: "Dueña" }]);
+    ).toEqual([
+      { label: "Su puesto", theirs: "Nada", mine: "Dueña", untouched: true },
+    ]);
     const shop = {
       name: "Taller Ñ",
       province: "1",

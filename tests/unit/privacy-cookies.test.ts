@@ -89,7 +89,7 @@ describe("/privacidad", () => {
   // F2-H: «Ver marcas» and the like keep what was typed on the server, briefly, for the person who typed it; F2-I: a refusal before the scripts too.
   it("says what a reload or a refusal before the scripts keeps on the server, for whom and how long", () => {
     expect(html).toContain(
-      "Si toca «Ver marcas», «Ver modelos» o «Ver cantones» antes de que la página termine de cargar, o si un formulario de la app no se pudo guardar en ese momento, la página vuelve con lo que usted escribió en ese formulario (nunca un código de verificación): lo guardamos cifrado en el servidor por 10 minutos, solo para usted y en ese taller.",
+      "Si toca «Ver marcas», «Ver modelos» o «Ver cantones» antes de que la página termine de cargar, o si un formulario de la app no se pudo guardar en ese momento, la página vuelve con lo que usted escribió en ese formulario (nunca un código de verificación): lo guardamos cifrado en el servidor, con los datos que el formulario mostraba, por 10 minutos, solo para usted y en ese taller.",
     );
   });
 
@@ -110,7 +110,7 @@ describe("/privacidad", () => {
       /\b(localStorage|indexedDB)\b/,
     );
     expect(html).toContain(
-      "Mientras usted escribe en un formulario de este sitio, su navegador guarda lo escrito solo en esa pestaña (sessionStorage), para no perderlo si recarga la página. Se borra al salir del formulario, al guardarlo, al cerrar sesión o al cerrar la pestaña, y nunca sale de su navegador.",
+      "Mientras usted escribe en un formulario de este sitio, su navegador guarda lo escrito, y los datos que el formulario mostraba, solo en esa pestaña (sessionStorage), para no perderlo si recarga la página y avisarle si otra persona cambió algo mientras tanto. Se borra al salir del formulario, al guardarlo, al cerrar sesión o al cerrar la pestaña, y nunca sale de su navegador.",
     );
     expect(html).not.toContain("mb-persiana");
     expect(html).not.toContain("animación de carga");

@@ -4,9 +4,10 @@ import Link from "next/link";
 import { useActionState, useRef } from "react";
 import { useKept } from "@/components/kept-form";
 import { useSavedElsewhere, type Saved } from "@/components/saved-elsewhere";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
+import { PressButton } from "@/components/ui/press-button";
 import { AnswerToast, ToastGone } from "@/components/ui/toast";
-import { estimateTyped } from "@/lib/acceptance";
+import { estimateSent, estimateTyped } from "@/lib/acceptance";
 import { refusalToast } from "@/lib/answer";
 import { estimateParts, type EstimateFormValues } from "@/lib/form-parts";
 import { estimateHref } from "@/lib/reception";
@@ -57,6 +58,7 @@ export function EstimateForm({
     state,
     pending,
     values: (typed) => estimateTyped(typed, today),
+    fields: estimateSent,
   });
   const refused = said ? null : refusalToast(state, ["date", "time"]);
   return (
@@ -90,15 +92,14 @@ export function EstimateForm({
       />
       {notice}
       <div className="flex flex-col gap-3 border-t-2 border-border-subtle pt-6 sm:flex-row sm:items-center">
-        <Button
+        <PressButton
           type="submit"
           size="lg"
-          disabled={pending}
-          aria-busy={pending || undefined}
+          pending={pending}
           className="w-full sm:w-auto"
         >
           {pending ? "Guardando…" : "Guardar fecha estimada"}
-        </Button>
+        </PressButton>
         <Link
           href={cancelHref}
           className={buttonVariants({

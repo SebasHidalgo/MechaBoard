@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useEffectEvent,
@@ -12,6 +13,7 @@ import {
   type ReactNode,
 } from "react";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { BASE } from "@/lib/form-changes";
 import type { ActionResult } from "@/shared/result";
 
 // What a form keeps (docs/forms.md, "What's kept when you leave"): its values across a reload, nothing once the person leaves; unsaved changes ask first.
@@ -26,6 +28,7 @@ const Kept = createContext<{
   dirty: () => boolean;
   saveFirst: (save: SaveFirst | null) => void;
   waiting: boolean;
+  from?: Typed;
   typed?: Typed;
   again: (typed?: Typed) => void;
 }>({
@@ -37,7 +40,7 @@ const Kept = createContext<{
   again: () => {},
 });
 
-/** The answer the page carried here (src/server/actions/carry.ts) until the person leaves, `saved` for an answer in place, `dirty` for a way out that is not a link, and `saveFirst` for a form the leave prompt can save. Someone else's save (docs/forms.md): `waiting` while it can't be drawn over what is typed, `again` to draw it, with `typed` over it and sent. */
+/** The answer the page carried here (src/server/actions/carry.ts) until the person leaves, `saved` for an answer in place, `dirty` for a way out that is not a link, and `saveFirst` for a form the leave prompt can save. Someone else's save (docs/forms.md): `waiting` while it can't be drawn over what is typed, `from` the older save a draft was typed over, `again` to draw the newest, with `typed` over it and sent. */
 export const useKept = () => useContext(Kept);
 
 // A form's values carried to another address of the same flow (`carry`), until it shows again or the flow is left.
@@ -55,6 +58,8 @@ const KEPT_TYPES =
 
 type Field = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 type Draft = [name: string, value: string, checked?: boolean][];
+// A draft stored for a reload: what was typed, and the save it was typed over.
+type Stored = { typed: Draft; from: Typed };
 
 // all: a field disabled too, as one waiting for another is after the scripts and not before.
 const fieldsOf = (form: HTMLFormElement, all = false) =>
@@ -74,6 +79,20 @@ const read = (form: HTMLFormElement): Draft =>
   fieldsOf(form).map((f) =>
     isToggle(f) ? [f.name, f.value, f.checked] : [f.name, f.value],
   );
+
+// The save the form was drawn from, as it sends it (docs/forms.md, "Someone else's save"); empty for one that edits nothing saved.
+const fromOf = (form: HTMLFormElement): Typed =>
+  Object.fromEntries(
+    [...form.elements].flatMap((e) =>
+      e instanceof HTMLInputElement &&
+      e.type === "hidden" &&
+      (e.name === "revision" || e.name.startsWith(BASE))
+        ? [[e.name, e.value.replace(/\r\n/g, "\n")]]
+        : [],
+    ),
+  );
+const sameSave = (a: Typed, b: Typed) =>
+  Object.keys(b).every((k) => !k.startsWith(BASE) || a[k] === b[k]);
 
 // What the page rendered, whenever its scripts arrived: a change is measured from it.
 const given = (f: Field) =>
@@ -163,6 +182,14 @@ const storage = {
       else sessionStorage.setItem(key, value);
     } catch {}
   },
+  draft: (key: string): Stored | null => {
+    try {
+      const kept = JSON.parse(storage.get(key) ?? "null") as Stored | null;
+      return Array.isArray(kept?.typed) && kept.from ? kept : null;
+    } catch {
+      return null;
+    }
+  },
   // Every draft but this page's own: left behind by a full load (a plain link, signing out).
   others: (mine: string) => {
     try {
@@ -210,6 +237,9 @@ export function KeptForm({
     again: (typed?: Typed) => void typed,
   });
   const [typed, setTyped] = useState<Typed>();
+  const [from, setFrom] = useState<Typed>();
+  // The draft that waits for the form drawn from its own save.
+  const resumed = useRef<Draft | null>(null);
   const [waiting, setWaiting] = useState(false);
   // What this drawing is for once it is on screen: sent at once, or only focused.
   const next = useRef<"send" | "focus" | null>(null);
@@ -221,6 +251,15 @@ export function KeptForm({
     built.current = stamp;
     setWaiting(false);
     setTyped(over);
+    setFrom(undefined);
+    setRound((r) => r + 1);
+  });
+  // A draft typed over an older save than the page's: the form as it was, the newer one waiting.
+  const resume = useEffectEvent((draft: Stored) => {
+    resumed.current = draft.typed;
+    built.current = "";
+    setWaiting(true);
+    setFrom(draft.from);
     setRound((r) => r + 1);
   });
   // Its own save: what is on screen is what was saved.
@@ -230,6 +269,7 @@ export function KeptForm({
   });
   // Never over what the person typed, a draft brought back included: then it waits, said; in one of its fields with nothing typed, until they leave it.
   const follow = useEffectEvent(() => {
+    if (resumed.current) return;
     const form = box.current?.querySelector("form:not([role=search])");
     if (built.current === stamp) return setWaiting(false);
     if (live.current.touched || live.current.dirty) return setWaiting(true);
@@ -245,20 +285,36 @@ export function KeptForm({
   const router = useRouter();
   const saveFirst = useRef<SaveFirst | null>(null);
   const [savesFirst, setSavesFirst] = useState(false);
+  // The same functions all along: a form's effect that names one never runs again for a newer save.
+  const doSaved = useCallback(() => live.current.saved(), []);
+  const isDirty = useCallback(() => live.current.dirty, []);
+  const again = useCallback((over?: Typed) => live.current.again(over), []);
+  const setSaveFirst = useCallback((save: SaveFirst | null) => {
+    saveFirst.current = save;
+    setSavesFirst(save !== null);
+  }, []);
   const kept = useMemo(
     () => ({
       answer: round === 0 ? answer : null,
-      saved: () => live.current.saved(),
-      dirty: () => live.current.dirty,
-      saveFirst: (save: SaveFirst | null) => {
-        saveFirst.current = save;
-        setSavesFirst(save !== null);
-      },
+      saved: doSaved,
+      dirty: isDirty,
+      saveFirst: setSaveFirst,
       waiting,
+      from,
       typed,
-      again: (over?: Typed) => live.current.again(over),
+      again,
     }),
-    [round, answer, waiting, typed],
+    [
+      round,
+      answer,
+      waiting,
+      from,
+      typed,
+      doSaved,
+      isDirty,
+      setSaveFirst,
+      again,
+    ],
   );
 
   useEffect(() => {
@@ -289,15 +345,19 @@ export function KeptForm({
       again(ROUNDS);
     };
     const back = carriedKey ? carried.get(carriedKey) : undefined;
-    if (carriedKey && back) {
+    const older = round > 0 ? resumed.current : null;
+    if (older) {
+      resumed.current = null;
+      live.current.touched = true;
+      restore(older);
+    } else if (carriedKey && back) {
       carried.delete(carriedKey);
       restore(back);
     } else if (keep && round === 0 && reloaded() && print(form) === base) {
       // Typed or chosen before the scripts arrived: what is on screen wins over the draft.
-      try {
-        const draft: unknown = JSON.parse(storage.get(key) ?? "null");
-        if (Array.isArray(draft)) restore(draft as Draft);
-      } catch {}
+      const draft = storage.draft(key);
+      if (draft && !sameSave(draft.from, fromOf(form))) return resume(draft);
+      if (draft) restore(draft.typed);
     } else storage.set(key, null);
     let timer: ReturnType<typeof setTimeout> | undefined;
     const changed = (e?: Event) => {
@@ -305,8 +365,11 @@ export function KeptForm({
       live.current.dirty = live.current.holds || print(form) !== base;
       clearTimeout(timer);
       timer = setTimeout(() => {
-        const values = JSON.stringify(read(form));
-        storage.set(key, keep && live.current.dirty ? values : null);
+        const draft: Stored = { typed: read(form), from: fromOf(form) };
+        storage.set(
+          key,
+          keep && live.current.dirty ? JSON.stringify(draft) : null,
+        );
       }, 250);
     };
     live.current.saved = () => {
@@ -372,7 +435,7 @@ export function KeptForm({
     if (next.current)
       (
         form.querySelector<HTMLElement>(
-          "[type=submit]:not([hidden], :disabled)",
+          "[type=submit]:not([hidden], :disabled, [aria-disabled=true])",
         ) ?? fieldsOf(form)[0]
       )?.focus({ preventScroll: true });
     if (next.current === "send") form.requestSubmit();

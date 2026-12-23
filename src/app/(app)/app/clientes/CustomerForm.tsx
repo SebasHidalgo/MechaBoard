@@ -19,6 +19,7 @@ import { groupLegendClass, legendClass } from "@/components/ui/field";
 import { FieldError } from "@/components/ui/field-error";
 import { Input } from "@/components/ui/input";
 import { MaskedInput } from "@/components/ui/masked-input";
+import { PressButton } from "@/components/ui/press-button";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { AnswerToast, ToastGone } from "@/components/ui/toast";
@@ -668,11 +669,10 @@ export function CustomerForm({
       {elsewhere.notice}
 
       <div className="flex flex-col gap-3 border-t-2 border-border-subtle pt-6 sm:flex-row sm:items-center">
-        <Button
+        <PressButton
           type="submit"
           size="lg"
-          disabled={pending}
-          aria-busy={pending || undefined}
+          pending={pending}
           className="w-full sm:w-auto"
         >
           {pending
@@ -680,7 +680,7 @@ export function CustomerForm({
             : customerId
               ? "Guardar cambios"
               : "Guardar cliente"}
-        </Button>
+        </PressButton>
         {inPlace ? (
           <Button
             type="button"

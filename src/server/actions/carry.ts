@@ -3,6 +3,7 @@ import { createHmac, randomBytes } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { z } from "zod";
 import { ANSWER_PARAM } from "@/lib/answer";
+import { BASE } from "@/lib/form-changes";
 import { requestOrigin, SHOP_COOKIE } from "@/server/auth/rules";
 import { seal, unseal } from "@/server/auth/sealed";
 import { currentUser } from "@/server/auth/session";
@@ -15,7 +16,7 @@ export const ANSWER_COOKIE = "mechaboard_respuesta";
 // A reload's values, sealed in their own store under the address's nonce (F2-H, F2-H2): never in the address or a cookie.
 const RELOAD_PARAM = "recarga";
 const NONCE = /^[\w-]{22}$/;
-// Longer than any field takes: left out, as the field would refuse it.
+// Longer than any field takes: left out, as the field would refuse it; never how the form was drawn (a step's marks as one value).
 const VALUE_MAX = 2000;
 // In bytes: sealed and in base64, it stays under the store's 48 000 (form_reloads_sealed).
 const VALUES_MAX = 32_000;
@@ -97,7 +98,9 @@ export const RELOADS_FULL =
 async function kept(values: Record<string, string>, w: string) {
   const n = randomBytes(16).toString("base64url");
   const v = Object.fromEntries(
-    Object.entries(values).filter(([, value]) => value.length <= VALUE_MAX),
+    Object.entries(values).filter(
+      ([name, value]) => name.startsWith(BASE) || value.length <= VALUE_MAX,
+    ),
   );
   const user = await currentUser();
   const text = JSON.stringify({ w, v });
