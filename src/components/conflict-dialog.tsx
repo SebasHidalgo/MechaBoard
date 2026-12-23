@@ -3,28 +3,29 @@
 import { CircleNotch, X } from "@phosphor-icons/react/dist/ssr";
 import { Dialog } from "radix-ui";
 import { Button } from "@/components/ui/button";
-import { type Other, type StepField, type StepValues } from "@/lib/step-values";
-import { CompareList } from "./CompareList";
+import type { Compared } from "@/lib/form-changes";
+import type { Other } from "@/lib/step-values";
+import { CompareList } from "./compare-list";
 
-// Two saves of one step (F2-F2): field by field, theirs next to what this person typed; closing keeps both on screen.
+// Two saves of one form (F2-F2, F2-K2): field by field, theirs next to what this person typed; closing keeps both on screen.
 export function ConflictDialog({
   open,
   onOpenChange,
   other,
-  fields,
-  theirs,
-  mine,
-  saving,
+  title,
+  rows,
+  also,
+  saving = false,
   onTheirs,
   onMine,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   other: Other;
-  fields: StepField[];
-  theirs: StepValues;
-  mine: StepValues;
-  saving: boolean;
+  title: string;
+  rows: readonly Compared[];
+  also?: readonly { label: string; value: string }[];
+  saving?: boolean;
   onTheirs: () => void;
   onMine: () => void;
 }) {
@@ -45,7 +46,7 @@ export function ConflictDialog({
                 Elija con cuál se queda
               </p>
               <Dialog.Title className="font-display text-app-title font-extrabold text-balance">
-                {other.name} guardó este paso mientras usted escribía
+                {title}
               </Dialog.Title>
               <Dialog.Description className="text-ink-muted">
                 Lo que usted escribió sigue aquí. Nada cambia hasta que elija.
@@ -64,12 +65,7 @@ export function ConflictDialog({
               </Button>
             </Dialog.Close>
           </div>
-          <CompareList
-            other={other}
-            fields={fields}
-            theirs={theirs}
-            mine={mine}
-          />
+          <CompareList other={other} rows={rows} also={also} />
           <div className="flex flex-col-reverse gap-2 border-t-2 border-border-subtle pt-4 sm:flex-row sm:justify-end">
             <Button
               type="button"
@@ -80,23 +76,26 @@ export function ConflictDialog({
             >
               Usar lo de {other.of}
             </Button>
-            <Button
-              type="button"
-              size="md"
-              disabled={saving}
-              aria-busy={saving || undefined}
-              onClick={onMine}
-              className="disabled:border-border-strong disabled:bg-primary disabled:text-primary-foreground"
-            >
-              {saving && (
-                <CircleNotch
-                  aria-hidden="true"
-                  weight="bold"
-                  className="animate-spin motion-reduce:animate-none"
-                />
-              )}
-              {saving ? "Guardando…" : "Guardar lo mío"}
-            </Button>
+            {/* Nothing of this person's differs: only theirs is left to load. */}
+            {rows.length > 0 && (
+              <Button
+                type="button"
+                size="md"
+                disabled={saving}
+                aria-busy={saving || undefined}
+                onClick={onMine}
+                className="disabled:border-border-strong disabled:bg-primary disabled:text-primary-foreground"
+              >
+                {saving && (
+                  <CircleNotch
+                    aria-hidden="true"
+                    weight="bold"
+                    className="animate-spin motion-reduce:animate-none"
+                  />
+                )}
+                {saving ? "Guardando…" : "Guardar lo mío"}
+              </Button>
+            )}
           </div>
         </Dialog.Content>
       </Dialog.Portal>

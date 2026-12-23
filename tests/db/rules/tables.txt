@@ -4,6 +4,7 @@ cantons: rls on, not forced
 code_requests: rls on, forced
 customer_events: rls on, forced
 customer_id_checks: rls on, forced
+customer_retention: rls on, forced
 customers: rls on, forced
 form_reloads: rls on, forced
 form_submissions: rls on, not forced

@@ -159,15 +159,16 @@ export async function emailTwin(
   });
 }
 
-// This shop's customer, still with their data: an erased one changes no more (the database's MB029).
+/** This shop's customer, still with their data, and their revision: an erased one changes no more (the database's MB029). */
 export async function liveCustomer(db: Prisma.TransactionClient, id: string) {
   if (!uuid.safeParse(id).success) throw new NotFoundError("customer");
   const c = await db.customer.findFirst({
     where: { id },
-    select: { erasedAt: true },
+    select: { erasedAt: true, revision: true },
   });
   if (!c) throw new NotFoundError("customer");
   if (c.erasedAt) throw new CustomerErasedError("customer_erased");
+  return c.revision;
 }
 
 export async function createCustomer(ctx: ShopContext, input: CustomerInput) {
@@ -198,6 +199,8 @@ export async function customerById(ctx: ShopContext, id: string) {
         createdAt: true,
         updatedAt: true,
         erasedAt: true,
+        revision: true,
+        updatedBy: true,
       },
     });
     if (!c) return null;
@@ -217,37 +220,44 @@ export async function customerById(ctx: ShopContext, id: string) {
               can(me.role, { action: "viewFullIdNumber" }),
             )
           ).get(id) ?? null);
-    return { ...c, contacts, notice: first };
+    const updatedBy = await savedBy(db, c.updatedBy);
+    return { ...c, updatedBy, contacts, notice: first };
   });
 }
 
-// The whole form: a field left out is cleared, but for the identification (customerEditSchema).
+/** The whole form as its page showed it (`seen`, its revision): a field left out is cleared, but for the identification (customerEditSchema). */
 export async function updateCustomer(
   ctx: ShopContext,
   id: string,
   input: CustomerEditInput,
+  seen: number,
 ) {
   const { keepsId, ...data } = customerEditSchema.parse(input);
   return withShop(ctx, async (db, me) => {
     assertCan(me.role, { action: "editCustomers" });
-    await liveCustomer(db, id);
-    if (keepsId) {
-      const stored = (await contactsOf(db, [id], false)).get(id);
-      if (!stored) throw new CustomerErasedError("customer_erased");
-      if (!fitsKind(data.kind, stored.idType)) throw fieldError("idType");
+    // Saved by someone since: the database takes only what changes nothing (MB051), before any field is judged.
+    if ((await liveCustomer(db, id)) === seen) {
+      if (keepsId) {
+        const stored = (await contactsOf(db, [id], false)).get(id);
+        if (!stored) throw new CustomerErasedError("customer_erased");
+        if (!fitsKind(data.kind, stored.idType)) throw fieldError("idType");
+      }
+      await refuseRepeats(
+        db,
+        me,
+        ctx.shopId,
+        {
+          phone: data.phone,
+          idType: data.idType ?? null,
+          idNumber: data.idNumber ?? null,
+        },
+        id,
+      );
     }
-    await refuseRepeats(
-      db,
-      me,
-      ctx.shopId,
-      {
-        phone: data.phone,
-        idType: data.idType ?? null,
-        idNumber: data.idNumber ?? null,
-      },
-      id,
-    );
-    await db.customer.updateMany({ where: { id }, data });
+    await db.customer.updateMany({
+      where: { id },
+      data: { ...data, revision: seen },
+    });
   });
 }
 
@@ -262,6 +272,11 @@ export async function namesOf(
     select: { id: true, name: true },
   });
   return new Map(rows.map((p) => [p.id, p.name]));
+}
+
+/** Who saved a row last, as a conflict names them (docs/forms.md, "Someone else's save"); no name once they left. */
+export async function savedBy(db: Prisma.TransactionClient, id: string | null) {
+  return id ? { id, name: (await namesOf(db, [id])).get(id) ?? null } : null;
 }
 
 // A customer's own lines (F2-H3): created, edited or erased, a vehicle added or passed, a reception received.

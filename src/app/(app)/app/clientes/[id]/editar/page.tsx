@@ -80,7 +80,7 @@ export default async function Page({
   return (
     <div className="grid gap-8 md:gap-10">
       <ShopShown shopId={ctx.shopId} />
-      {/* Erased by another: the form goes, whatever was typed in it (F2-K). */}
+      {/* Saved by another: the form says so (docs/forms.md); erased, it goes, whatever was typed in it (F2-K). */}
       <LiveRefresh
         topic={topics.customers(ctx.shopId)}
         since={since}
@@ -99,6 +99,11 @@ export default async function Page({
               customerId={c.id}
               initial={initial}
               keptId={keptId}
+              saved={{
+                revision: c.revision,
+                by: c.updatedBy,
+                me: ctx.profileId,
+              }}
               cancelHref={back.href}
             />
           </KeptForm>

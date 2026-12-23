@@ -1,11 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { useActionState, useRef } from "react";
 import { useKept } from "@/components/kept-form";
+import { useSavedElsewhere, type Saved } from "@/components/saved-elsewhere";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { AnswerToast, ToastGone } from "@/components/ui/toast";
+import { estimateTyped } from "@/lib/acceptance";
 import { refusalToast } from "@/lib/answer";
+import { estimateParts, type EstimateFormValues } from "@/lib/form-parts";
+import { estimateHref } from "@/lib/reception";
 import { staleSafe } from "@/lib/stale-action";
 import { useFieldErrors } from "@/lib/use-field-errors";
 import { setEstimateAction } from "./actions";
@@ -16,18 +20,23 @@ export function EstimateForm({
   shopId,
   receptionId,
   formToken,
-  pickers,
+  today,
+  max,
+  now,
+  me,
   cancelHref,
 }: {
   shopId: string;
   receptionId: string;
   formToken: string;
-  // Today and the last day, in Costa Rica, and the date as it is (empty until set).
-  pickers: { today: string; max: string; date: string; time: string };
+  // Today and the last day, in Costa Rica.
+  today: string;
+  max: string;
+  // The date as it is (empty until set), and who set it.
+  now: Saved<EstimateFormValues>;
+  me: string;
   cancelHref: string;
 }) {
-  // As first shown: a live fetch re-renders the page, and the fields keep what is typed.
-  const [shown] = useState(pickers);
   const kept = useKept();
   const [state, submit, pending] = useActionState(
     staleSafe(setEstimateAction),
@@ -37,10 +46,22 @@ export function EstimateForm({
     state,
     ESTIMATE_LINKED,
   );
-  const sent = state?.ok === false ? state.values : undefined;
-  const refused = refusalToast(state, ["date", "time"]);
+  const form = useRef<HTMLFormElement>(null);
+  const { drawn, sent, said, hidden, comparison, notice } = useSavedElsewhere({
+    form,
+    parts: estimateParts,
+    what: "la fecha estimada",
+    now,
+    me,
+    page: estimateHref(receptionId),
+    state,
+    pending,
+    values: (typed) => estimateTyped(typed, today),
+  });
+  const refused = said ? null : refusalToast(state, ["date", "time"]);
   return (
     <form
+      ref={form}
       action={submit}
       onInput={onChange}
       onChange={onChange}
@@ -55,16 +76,19 @@ export function EstimateForm({
       <input type="hidden" name="shopId" value={shopId} />
       <input type="hidden" name="receptionId" value={receptionId} />
       <input type="hidden" name="formToken" value={formToken} />
+      {hidden}
+      {comparison}
       <EstimateFields
         legend="Fecha estimada"
-        today={shown.today}
-        max={shown.max}
+        today={today}
+        max={max}
         sent={sent}
-        initial={shown.date ? shown : undefined}
+        initial={drawn.date ? drawn : undefined}
         errors={errors}
         setProblem={setProblem}
         disabled={pending}
       />
+      {notice}
       <div className="flex flex-col gap-3 border-t-2 border-border-subtle pt-6 sm:flex-row sm:items-center">
         <Button
           type="submit"

@@ -33,6 +33,15 @@ export const PART_TITLE: Record<Part, string> = {
   belongings: "Pertenencias",
 };
 
+/** The part each step corrects. */
+export const PART_OF: Record<Correctable, Part> = {
+  2: "brought_by",
+  3: "reported",
+  4: "reading",
+  5: "damages",
+  6: "belongings",
+};
+
 /** Each correction page's title. */
 export const CORRECT_TITLE: Record<Correctable, string> = {
   2: "Corregir quién lo trae",

@@ -10,6 +10,7 @@ import {
 import type { Role } from "@/shared/permissions";
 import { eraseCustomer } from "./support/erase";
 import { teamShop } from "./support/team";
+import { drawnNow } from "./support/open-page";
 import { fisica, juridica, landline, mobile, serial } from "../support/unique";
 
 // The customer form's actions (F2-D), called directly: each rule the screen shows, the server holds (docs/tenancy.md).
@@ -55,6 +56,9 @@ const form = (fields: Record<string, string>, s = shop) => {
   for (const [k, v] of Object.entries(fields)) f.set(k, v);
   return f;
 };
+// An edit form opened now, and what it sends.
+const opened = async (fields: Record<string, string>, s = shop) =>
+  form({ ...(await drawnNow(fields)), ...fields }, s);
 // The redirect a success (or a refusal without scripts) ends in.
 const landing = (e: unknown) =>
   String((e as { digest?: string }).digest ?? "").split(";")[2];
@@ -287,7 +291,7 @@ describe("editing a customer", () => {
     });
     const phone = mobile();
     const thrown = await updateCustomerAction(
-      form({
+      await opened({
         customerId: id,
         kind: "person",
         name: "Ñora Nueva",
@@ -309,9 +313,14 @@ describe("editing a customer", () => {
       name: "Ñico Fijo",
       phone: mobile(),
     });
-    const save = (fields: Record<string, string>) =>
+    const save = async (fields: Record<string, string>) =>
       updateCustomerAction(
-        form({ customerId: id, kind: "person", name: "Ñico Fijo", ...fields }),
+        await opened({
+          customerId: id,
+          kind: "person",
+          name: "Ñico Fijo",
+          ...fields,
+        }),
       ).catch((e: unknown) => e);
     const line = () => customerById(shop.ctx.owner, id);
     const fixed = () => landline();
@@ -346,7 +355,7 @@ describe("editing a customer", () => {
     as("reception");
     const phone = mobile();
     const kept = await updateCustomerAction(
-      form({
+      await opened({
         customerId: id,
         kind: "person",
         name: "Ñeco",
@@ -363,7 +372,7 @@ describe("editing a customer", () => {
     });
     expect(
       await updateCustomerAction(
-        form({
+        await opened({
           customerId: id,
           kind: "company",
           name: "Ñeco S.A.",
@@ -373,7 +382,7 @@ describe("editing a customer", () => {
       ),
     ).toMatchObject({ fieldErrors: { idChange: expect.any(String) } });
     await updateCustomerAction(
-      form({
+      await opened({
         customerId: id,
         kind: "person",
         name: "Ñeco",
@@ -401,7 +410,12 @@ describe("editing a customer", () => {
     });
     expect(
       await updateCustomerAction(
-        form({ customerId: id, kind: "person", name: "Ñ Libre", phone }),
+        await opened({
+          customerId: id,
+          kind: "person",
+          name: "Ñ Libre",
+          phone,
+        }),
       ),
     ).toMatchObject({
       fieldErrors: {
@@ -412,7 +426,7 @@ describe("editing a customer", () => {
     as("owner", other);
     expect(
       await updateCustomerAction(
-        form(
+        await opened(
           { customerId: id, kind: "person", name: "Ñ Ajeno", phone: mobile() },
           other,
         ),
@@ -423,14 +437,14 @@ describe("editing a customer", () => {
     });
     fake.scripts = false;
     const thrown = await updateCustomerAction(
-      form(
+      await opened(
         { customerId: "../../admin", kind: "person", name: "", phone: "" },
         other,
       ),
     ).catch((e: unknown) => e);
     expect(landing(thrown)).toBe("/app/clientes?aviso=cliente-no-esta");
     const gone = await updateCustomerAction(
-      form(
+      await opened(
         { customerId: id, kind: "person", name: "Ñ Ajeno", phone: mobile() },
         other,
       ),
@@ -445,7 +459,9 @@ describe("editing a customer", () => {
       const fields = { kind: "person", name: "Ñ Colado", phone };
       expect(
         await updateCustomerAction(
-          form(customerId === undefined ? fields : { ...fields, customerId }),
+          await opened(
+            customerId === undefined ? fields : { ...fields, customerId },
+          ),
         ),
       ).toMatchObject({
         ok: false,

@@ -96,10 +96,6 @@ const FLASH = {
     variant: "warning",
     text: "Los datos del cliente de esta recepción se borraron: ya no lleva fecha estimada.",
   },
-  "correccion-cambio": {
-    variant: "warning",
-    text: "Alguien más corrigió esta recepción mientras usted la tenía abierta: su corrección no se guardó. Revise cómo quedó y corrija de nuevo.",
-  },
   "correccion-anulada": {
     variant: "warning",
     text: "Esta recepción se anuló mientras usted la corregía: su corrección no se guardó.",

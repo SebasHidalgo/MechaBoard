@@ -3,11 +3,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 import { KeptForm } from "@/components/kept-form";
+import { LiveRefresh } from "@/components/live/live";
 import { CANTONS, cantonLabel } from "@/lib/costa-rica";
 import { roleLabel } from "@/shared/roles";
 import { carriedAnswer } from "@/server/actions/carry";
 import { requireShopSession } from "@/server/auth/session";
 import { shopDetails } from "@/server/modules/shops/admin";
+import { liveSince, topics } from "@/shared/live";
 import { ROLES, can } from "@/shared/permissions";
 import { listTeam } from "@/server/modules/shops/members";
 import { HandOver } from "./equipo/_components/HandOver";
@@ -30,6 +32,7 @@ export default async function Page({
   searchParams,
 }: PageProps<"/app/ajustes">) {
   await connection();
+  const since = liveSince();
   const { ctx, person } = await requireShopSession();
   const answer = await carriedAnswer(await searchParams);
   const role = ctx.role;
@@ -80,7 +83,21 @@ export default async function Page({
                 answer={answer}
                 saved={details}
               >
-                <ShopDetails shopId={ctx.shopId} initial={details} />
+                {/* Saved by another: the form says so (docs/forms.md, "Someone else's save"). */}
+                <LiveRefresh
+                  topic={topics.team(ctx.shopId)}
+                  since={since}
+                  kinds={["shop"]}
+                />
+                <ShopDetails
+                  shopId={ctx.shopId}
+                  now={{
+                    values: details,
+                    revision: shop.revision,
+                    by: shop.updatedBy,
+                  }}
+                  me={ctx.profileId}
+                />
               </KeptForm>
             ) : (
               <div className="grid gap-5">

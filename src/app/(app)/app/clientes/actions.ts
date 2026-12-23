@@ -126,7 +126,13 @@ export const createCustomerAction = shopAction<typeof sent, Owner | undefined>(
 );
 
 export const updateCustomerAction = shopAction<typeof sent, Owner | undefined>(
-  { schema: sent, page: formPage, refused: gone },
+  {
+    schema: sent,
+    page: formPage,
+    refused: gone,
+    // Refused as stale, the page brings what was saved meanwhile.
+    revalidate: [["/app/clientes/[id]/editar", "page"]],
+  },
   async (form, { ctx }) => {
     const id = form.customerId ?? "";
     if (!UUID.test(id))

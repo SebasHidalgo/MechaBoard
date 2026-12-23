@@ -19,19 +19,25 @@ import type { ActionResult } from "@/shared/result";
 type Answer = ActionResult<never> | null;
 // How a form saves before the page leaves («Guardar y salir», F2-I3): it goes to `to` itself once saved.
 type SaveFirst = (to: string) => void;
+type Typed = Record<string, string>;
 const Kept = createContext<{
   answer: Answer;
   saved: () => void;
   dirty: () => boolean;
   saveFirst: (save: SaveFirst | null) => void;
+  waiting: boolean;
+  typed?: Typed;
+  again: (typed?: Typed) => void;
 }>({
   answer: null,
   saved: () => {},
   dirty: () => false,
   saveFirst: () => {},
+  waiting: false,
+  again: () => {},
 });
 
-/** The answer the page carried here (src/server/actions/carry.ts) until the person leaves, `saved` for an answer in place, `dirty` for a way out that is not a link, and `saveFirst` for a form the leave prompt can save. */
+/** The answer the page carried here (src/server/actions/carry.ts) until the person leaves, `saved` for an answer in place, `dirty` for a way out that is not a link, and `saveFirst` for a form the leave prompt can save. Someone else's save (docs/forms.md): `waiting` while it can't be drawn over what is typed, `again` to draw it, with `typed` over it and sent. */
 export const useKept = () => useContext(Kept);
 
 // A form's values carried to another address of the same flow (`carry`), until it shows again or the flow is left.
@@ -195,26 +201,44 @@ export function KeptForm({
   const [round, setRound] = useState(0);
   const [leaving, setLeaving] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
-  const live = useRef({ dirty: false, touched: false, saved: () => {} });
+  // holds: drawn with values not saved yet (a refusal carried here, or this person's over a newer save).
+  const live = useRef({
+    dirty: false,
+    touched: false,
+    holds: false,
+    saved: () => {},
+    again: (typed?: Typed) => void typed,
+  });
+  const [typed, setTyped] = useState<Typed>();
+  const [waiting, setWaiting] = useState(false);
+  // What this drawing is for once it is on screen: sent at once, or only focused.
+  const next = useRef<"send" | "focus" | null>(null);
   const drawn = useRef<HTMLFormElement | null>(null);
   // What the form on screen was drawn from: a form remembers its fields, so a newer save draws it again.
   const stamp = JSON.stringify(saved);
   const built = useRef(stamp);
-  const redraw = useEffectEvent(() => {
+  const redraw = useEffectEvent((over?: Typed) => {
     built.current = stamp;
+    setWaiting(false);
+    setTyped(over);
     setRound((r) => r + 1);
   });
   // Its own save: what is on screen is what was saved.
   const adopt = useEffectEvent(() => {
     built.current = stamp;
+    setWaiting(false);
   });
-  // Unless the person touched it since, or is in one of its fields: then once they leave them.
+  // Never over what the person typed, a draft brought back included: then it waits, said; in one of its fields with nothing typed, until they leave it.
   const follow = useEffectEvent(() => {
     const form = box.current?.querySelector("form:not([role=search])");
-    if (built.current === stamp || live.current.touched) return;
+    if (built.current === stamp) return setWaiting(false);
+    if (live.current.touched || live.current.dirty) return setWaiting(true);
     if (form?.contains(document.activeElement)) return;
     redraw();
   });
+  const holding = useEffectEvent(() =>
+    round === 0 ? answer?.ok === false && !!answer.values : !!typed,
+  );
   const pendingLeave = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
   );
@@ -230,8 +254,11 @@ export function KeptForm({
         saveFirst.current = save;
         setSavesFirst(save !== null);
       },
+      waiting,
+      typed,
+      again: (over?: Typed) => live.current.again(over),
     }),
-    [round, answer],
+    [round, answer, waiting, typed],
   );
 
   useEffect(() => {
@@ -243,7 +270,10 @@ export function KeptForm({
     );
     if (!form) return;
     // A form drawn anew is untouched; one shown again keeps what the person did to it.
-    if (form !== drawn.current) live.current.touched = false;
+    if (form !== drawn.current) {
+      live.current.touched = false;
+      live.current.holds = holding();
+    }
     drawn.current = form;
     const page = `${PREFIX}${owner}:${location.pathname}:`;
     storage.others(page);
@@ -272,7 +302,7 @@ export function KeptForm({
     let timer: ReturnType<typeof setTimeout> | undefined;
     const changed = (e?: Event) => {
       if (e) live.current.touched = true;
-      live.current.dirty = print(form) !== base;
+      live.current.dirty = live.current.holds || print(form) !== base;
       clearTimeout(timer);
       timer = setTimeout(() => {
         const values = JSON.stringify(read(form));
@@ -283,8 +313,13 @@ export function KeptForm({
       base = print(form);
       live.current.dirty = false;
       live.current.touched = false;
+      live.current.holds = false;
       storage.set(key, null);
       adopt();
+    };
+    live.current.again = (over) => {
+      next.current = over ? "send" : "focus";
+      redraw(over);
     };
     const me = { form, dirty: () => ask && live.current.dirty };
     onPage.add(me);
@@ -322,18 +357,31 @@ export function KeptForm({
     };
     // The focus gone from the form: a newer save that waited for it draws it now.
     const left = () => setTimeout(() => follow(), 0);
-    form.addEventListener("input", changed);
-    form.addEventListener("change", changed);
+    const typing = (e: Event) => {
+      changed(e);
+      follow();
+    };
+    form.addEventListener("input", typing);
+    form.addEventListener("change", typing);
     form.addEventListener("focusout", left);
     document.addEventListener("click", onClick, true);
     // Typed before the scripts arrived: already a change.
     changed();
     follow();
+    // The dialog that chose this went with the form it was in: the focus comes to the one drawn, its first field where nothing is left to save.
+    if (next.current)
+      (
+        form.querySelector<HTMLElement>(
+          "[type=submit]:not([hidden], :disabled)",
+        ) ?? fieldsOf(form)[0]
+      )?.focus({ preventScroll: true });
+    if (next.current === "send") form.requestSubmit();
+    next.current = null;
     return () => {
       clearTimeout(timer);
       clearTimeout(later);
-      form.removeEventListener("input", changed);
-      form.removeEventListener("change", changed);
+      form.removeEventListener("input", typing);
+      form.removeEventListener("change", typing);
       form.removeEventListener("focusout", left);
       document.removeEventListener("click", onClick, true);
       onPage.delete(me);

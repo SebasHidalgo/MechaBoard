@@ -154,6 +154,9 @@ model Shop {
   phone                String
   // «¿Este fijo tiene WhatsApp?» (F2-J3): a landline's mark, cleared by the database on any other line.
   landlineWhatsapp     Boolean               @default(false) @map("landline_whatsapp")
+  // Counts the changes its form shows, and who made the last (docs/forms.md, "Someone else's save"); no foreign key, as a reception's.
+  revision             Int                   @default(dbgenerated("1"))
+  updatedBy            String?               @map("updated_by") @db.Uuid
   createdAt            DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt            DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
   memberships          Membership[]
@@ -219,6 +222,8 @@ model Profile {
   roleForm           RoleForm?           @map("role_form")
   // The address the person signed up with, lower case: how an email invitation finds its member.
   email              String?
+  // Counts the changes «Mi perfil» shows (docs/forms.md, "Someone else's save").
+  revision           Int                 @default(dbgenerated("1"))
   createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt          DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
   memberships        Membership[]
@@ -417,37 +422,40 @@ enum VehicleColor {
 
 // A shop's customer. app_user never reads its contact columns: app.customer_contacts() does, by role.
 model Customer {
-  id               String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  shopId           String          @map("shop_id") @db.Uuid
-  kind             CustomerKind    @default(person)
+  id               String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  shopId           String             @map("shop_id") @db.Uuid
+  kind             CustomerKind       @default(person)
   // Null only once erased (customers_erased).
   name             String?
   // E.164, as the database normalizes it.
   phone            String?
   // The database's, from the phone (SUTEL's plan): Prisma never sends it.
-  phoneLine        PhoneLine?      @map("phone_line")
+  phoneLine        PhoneLine?         @map("phone_line")
   // WhatsApp offered, the database's: always but for a landline, which follows its mark (customers_whatsapp_line).
-  hasWhatsapp      Boolean         @default(dbgenerated("false")) @map("has_whatsapp")
+  hasWhatsapp      Boolean            @default(dbgenerated("false")) @map("has_whatsapp")
   // «Este fijo tiene WhatsApp», the person's mark: a landline's only (customers_landline_whatsapp, F2-J2).
-  landlineWhatsapp Boolean         @default(false) @map("landline_whatsapp")
+  landlineWhatsapp Boolean            @default(false) @map("landline_whatsapp")
   email            String?
-  idType           IdType?         @map("id_type")
-  idNumber         String?         @map("id_number")
-  contactName      String?         @map("contact_name")
-  contactPhone     String?         @map("contact_phone")
+  idType           IdType?            @map("id_type")
+  idNumber         String?            @map("id_number")
+  contactName      String?            @map("contact_name")
+  contactPhone     String?            @map("contact_phone")
   notes            String?
   // Both the database's: Prisma sends neither.
-  createdAt        DateTime        @default(dbgenerated("now()")) @map("created_at") @db.Timestamptz(6)
-  updatedAt        DateTime        @default(dbgenerated("now()")) @map("updated_at") @db.Timestamptz(6)
-  erasedAt         DateTime?       @map("erased_at") @db.Timestamptz(6)
+  // Counts the changes its form shows, and who made the last (docs/forms.md, "Someone else's save"); no foreign key, as a reception's.
+  revision         Int                @default(dbgenerated("1"))
+  updatedBy        String?            @map("updated_by") @db.Uuid
+  createdAt        DateTime           @default(dbgenerated("now()")) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime           @default(dbgenerated("now()")) @map("updated_at") @db.Timestamptz(6)
+  erasedAt         DateTime?          @map("erased_at") @db.Timestamptz(6)
   // The search's copies (R11), the database's: the name without accents, the phone's digits (a contact).
-  searchName       String?         @map("search_name")
-  searchPhone      String?         @map("search_phone")
-  shop             Shop            @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  searchName       String?            @map("search_name")
+  searchPhone      String?            @map("search_phone")
+  shop             Shop               @relation(fields: [shopId], references: [id], onDelete: Cascade)
   vehicles         Vehicle[]
   owned            VehicleOwner[]
-  events           CustomerEvent[] @relation("EventCustomer")
-  namedIn          CustomerEvent[] @relation("EventOtherCustomer")
+  events           CustomerEvent[]    @relation("EventCustomer")
+  namedIn          CustomerEvent[]    @relation("EventOtherCustomer")
   receptions       Reception[]
   retention        CustomerRetention?
   staffEvents      MembershipEvent[]
@@ -523,6 +531,9 @@ model Vehicle {
   vin         String?
   fuel        VehicleFuel?
   engine      String?
+  // Counts the changes its form shows, and who made the last (docs/forms.md, "Someone else's save"); no foreign key, as a reception's.
+  revision    Int               @default(dbgenerated("1"))
+  updatedBy   String?           @map("updated_by") @db.Uuid
   createdAt   DateTime          @default(dbgenerated("now()")) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime          @default(dbgenerated("now()")) @map("updated_at") @db.Timestamptz(6)
   // The search's copies (R11), the database's: the plate in one piece, the make and model's names.

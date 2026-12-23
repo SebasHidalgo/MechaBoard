@@ -12,14 +12,14 @@ import {
   useState,
 } from "react";
 import { flushSync } from "react-dom";
+import { ConflictDialog } from "@/components/conflict-dialog";
 import { useKept } from "@/components/kept-form";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { AnswerToast, ToastGone, toast } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
 import { asSent } from "@/lib/as-sent";
-import { belongingsText, typedBelongings } from "@/lib/belongings";
-import { damagesText, type Drawing, typedDamages } from "@/lib/damage";
+import type { Drawing } from "@/lib/damage";
 import {
   LEAVE,
   MOVE,
@@ -31,10 +31,10 @@ import {
 import { staleSafe } from "@/lib/stale-action";
 import {
   differing,
-  NO_VALUES,
   otherOf,
   sameStep,
   STEP_FIELDS,
+  stepRows,
   type FormStep,
   type Other,
   type StepValues,
@@ -44,11 +44,11 @@ import { useHydrated } from "@/lib/use-hydrated";
 import { ActionBar } from "./ActionBar";
 import { saveStepAction } from "./actions";
 import { belongingsIn, putBelongings } from "./BelongingFields";
-import { ConflictDialog } from "./ConflictDialog";
 import { damagesIn, putDamages } from "./DamageFields";
 import {
   BROUGHT,
   LINKED,
+  meant,
   type PhotoStep,
   shownFields,
   StepFields,
@@ -56,14 +56,6 @@ import {
 import { holdTyped, sentTyped, takeTyped } from "./carried";
 import { write } from "./write";
 
-// What a sent step means, as the server reads it: the switch off, no one brings it; the zones' fields are the marks, the items' the list.
-const meant = (values: Record<string, string> | undefined) =>
-  values && {
-    ...values,
-    ...(values[BROUGHT] !== "1" && { broughtByName: "", broughtByPhone: "" }),
-    damages: damagesText(typedDamages(values)),
-    belongings: belongingsText(typedBelongings(values)),
-  };
 const broughtOn = (form: HTMLFormElement | null) => {
   const f = form?.elements.namedItem(BROUGHT);
   return f instanceof HTMLInputElement && f.checked;
@@ -241,7 +233,7 @@ export function StepForm({
     state.rowChanged &&
     (!!waiting ||
       (!sameStep(step, initial, base.initial) &&
-        !sameStep(step, { ...NO_VALUES, ...meant(sent) }, initial)));
+        !sameStep(step, meant(sent ?? {}), initial)));
   const live = useHydrated();
   // The list's fields with a place say their own problems; the zones' only before the scripts (the drawing has no place for them), «Sin daños visibles» always.
   const refused = conflict
@@ -308,7 +300,7 @@ export function StepForm({
     setAnswer(state);
     setReplacing(null);
     if (state?.ok === false && state.rowChanged) {
-      setComparing({ ...NO_VALUES, ...meant(state.values) });
+      setComparing(meant(state.values ?? {}));
       if (waiting?.quiet) setWaiting({ ...waiting, quiet: false });
     }
   }
@@ -449,9 +441,12 @@ export function StepForm({
           open
           onOpenChange={(open) => !open && setComparing(null)}
           other={waiting.other}
-          fields={differing(step, waiting.initial, comparing)}
-          theirs={waiting.initial}
-          mine={comparing}
+          title={`${waiting.other.name} guardó este paso mientras usted escribía`}
+          rows={stepRows(
+            differing(step, waiting.initial, comparing),
+            waiting.initial,
+            comparing,
+          )}
           saving={pending}
           onTheirs={theirs}
           onMine={mineOver}

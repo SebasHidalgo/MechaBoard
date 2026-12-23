@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 import { KeptForm } from "@/components/kept-form";
+import { LiveRefresh } from "@/components/live/live";
 import { NotFoundHere } from "@/components/page-answers";
 import { ShopShown } from "@/components/session-guard";
 import { buttonVariants } from "@/components/ui/button";
@@ -9,13 +10,15 @@ import { HowItWorks } from "@/components/ui/how-it-works";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
 import { receptionNumber } from "@/lib/acceptance";
-import { CORRECT_TITLE, isCorrectable } from "@/lib/corrections";
+import { CORRECT_TITLE, isCorrectable, PART_OF } from "@/lib/corrections";
 import { plateShown } from "@/lib/customer-display";
 import { receptionHref } from "@/lib/reception";
+import { STEP_FIELDS } from "@/lib/step-values";
 import { requireShopSession } from "@/server/auth/session";
 import { carriedAnswer } from "@/server/actions/carry";
 import { newFormToken } from "@/server/actions/once";
 import { receptionById } from "@/server/modules/receptions/receptions";
+import { liveSince, topics } from "@/shared/live";
 import { roleName } from "@/shared/roles";
 import { ownerName, valuesOf } from "../../../recibir/parts";
 import { CorrectionForm } from "../../CorrectionForm";
@@ -58,6 +61,7 @@ export default async function Page({
   searchParams,
 }: PageProps<"/app/recepciones/[id]/corregir">) {
   await connection();
+  const since = liveSince();
   const { ctx } = await requireShopSession();
   const { id } = await params;
   const query = await searchParams;
@@ -103,10 +107,17 @@ export default async function Page({
     );
   }
   const answer = await carriedAnswer(query);
-  const initial = valuesOf(r);
+  const values = valuesOf(r);
+  const last = r.corrections.find((c) => c.part === PART_OF[step]);
   return (
     <div className="grid gap-8 md:gap-10">
       <ShopShown shopId={ctx.shopId} />
+      {/* Corrected by another, voided or erased meanwhile: the page says so (docs/forms.md, "Someone else's save"). */}
+      <LiveRefresh
+        topic={topics.customers(ctx.shopId)}
+        since={since}
+        ids={[r.id, ...(r.owner.id ? [r.owner.id] : [])]}
+      />
       {header}
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-10">
         <div className="grid gap-5 rounded-panel border-2 border-border-strong bg-surface-raised p-4 sm:p-6 lg:p-8">
@@ -120,15 +131,19 @@ export default async function Page({
             owner={`${ctx.profileId}:${ctx.shopId}`}
             name={`correccion-${step}`}
             answer={answer}
-            saved={initial}
+            saved={STEP_FIELDS[step].map((f) => values[f])}
           >
             <CorrectionForm
               shopId={ctx.shopId}
               receptionId={r.id}
               step={step}
-              revision={r.revision}
               formToken={newFormToken()}
-              initial={initial}
+              now={{
+                values,
+                revision: r.revision,
+                by: last ? { id: last.actorId, name: last.by } : null,
+              }}
+              me={ctx.profileId}
               drawing={r.drawing}
               cancelHref={back.href}
             />

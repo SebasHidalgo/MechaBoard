@@ -3,11 +3,17 @@ column public.code_requests.created_at: app_job SELECT
 column public.code_requests.email_hash: app_guest INSERT
 column public.code_requests.id: app_job SELECT
 column public.code_requests.ip_hash: app_guest INSERT
+column public.customer_id_checks.created_at: app_job SELECT
 column public.customer_id_checks.created_at: app_user SELECT
+column public.customer_id_checks.id: app_job SELECT
 column public.customer_id_checks.id: app_user SELECT
 column public.customer_id_checks.id_hash: app_user SELECT
 column public.customer_id_checks.profile_id: app_user SELECT
 column public.customer_id_checks.shop_id: app_user SELECT
+column public.customer_retention.customer_id: app_user SELECT
+column public.customer_retention.kept_until: app_user SELECT, UPDATE
+column public.customer_retention.noticed_at: app_user SELECT
+column public.customer_retention.shop_id: app_user SELECT
 column public.customers.contact_name: app_user INSERT, UPDATE
 column public.customers.contact_phone: app_user INSERT, UPDATE
 column public.customers.created_at: app_user SELECT
@@ -23,8 +29,10 @@ column public.customers.name: app_user INSERT, SELECT, UPDATE
 column public.customers.notes: app_user INSERT, UPDATE
 column public.customers.phone: app_user INSERT, UPDATE
 column public.customers.phone_line: app_user SELECT
+column public.customers.revision: app_user SELECT, UPDATE
 column public.customers.shop_id: app_user INSERT, SELECT
 column public.customers.updated_at: app_user SELECT
+column public.customers.updated_by: app_user SELECT
 column public.form_reloads.expires_at: app_form SELECT
 column public.form_reloads.expires_at: app_job SELECT
 column public.form_reloads.key: app_form INSERT, SELECT
@@ -120,6 +128,7 @@ column public.profiles.name: app_onboarding INSERT
 column public.profiles.name: app_self SELECT, UPDATE
 column public.profiles.name: app_user SELECT
 column public.profiles.phone: app_self SELECT, UPDATE
+column public.profiles.revision: app_self SELECT, UPDATE
 column public.profiles.role_form: app_onboarding INSERT
 column public.profiles.role_form: app_self SELECT, UPDATE
 column public.profiles.role_form: app_user SELECT
@@ -199,6 +208,7 @@ column public.receptions.fuel: app_user SELECT, UPDATE
 column public.receptions.fuel_unreadable: app_user SELECT, UPDATE
 column public.receptions.id: app_job SELECT
 column public.receptions.id: app_user SELECT
+column public.receptions.notice_version: app_user SELECT, UPDATE
 column public.receptions.number: app_user SELECT
 column public.receptions.odometer_km: app_user SELECT, UPDATE
 column public.receptions.odometer_unreadable: app_user SELECT, UPDATE
@@ -259,6 +269,7 @@ column public.shops.name: app_self SELECT
 column public.shops.name: app_user UPDATE
 column public.shops.phone: app_onboarding INSERT
 column public.shops.phone: app_user UPDATE
+column public.shops.revision: app_user UPDATE
 column public.shops.updated_at: app_onboarding INSERT, UPDATE
 column public.shops.updated_at: app_user UPDATE
 column public.vehicle_makes.id: app_catalog SELECT
@@ -276,6 +287,7 @@ column public.vehicles.model_id: app_user INSERT, UPDATE
 column public.vehicles.model_other: app_user INSERT, UPDATE
 column public.vehicles.no_plate: app_user INSERT, UPDATE
 column public.vehicles.plate: app_user INSERT, UPDATE
+column public.vehicles.revision: app_user UPDATE
 column public.vehicles.shop_id: app_user INSERT
 column public.vehicles.type: app_user INSERT, UPDATE
 column public.vehicles.vin: app_user INSERT, UPDATE
@@ -299,6 +311,7 @@ function app.create_profile(text,text,role_form): app_self EXECUTE
 function app.create_shop(text,text,text,text): app_self EXECUTE
 function app.customer_conflicts(text,id_type,text,uuid): app_user EXECUTE
 function app.customer_contacts(uuid[]): app_user EXECUTE
+function app.customer_due(uuid,uuid): app_user EXECUTE
 function app.customer_email_twins(text,uuid): app_user EXECUTE
 function app.customer_export(uuid): app_user EXECUTE
 function app.customer_has_email(uuid,uuid): app_user EXECUTE
@@ -307,6 +320,7 @@ function app.damage_zones(text): app_user EXECUTE
 function app.damages_ok(text,jsonb): app_user EXECUTE
 function app.delete_abandoned_accounts(): app_job EXECUTE
 function app.delete_empty_accounts(uuid): app_job EXECUTE
+function app.erase_due_customers(integer): app_job EXECUTE
 function app.form_key(): app_form EXECUTE
 function app.form_person(): app_form EXECUTE
 function app.has_owner(uuid): app_onboarding EXECUTE
@@ -315,6 +329,8 @@ function app.hold_reception(uuid): app_job EXECUTE
 function app.hold_reception(uuid): app_user EXECUTE
 function app.hold_shop(uuid): app_onboarding EXECUTE
 function app.hold_shop(uuid): app_user EXECUTE
+function app.id_checks_from(): app_job EXECUTE
+function app.id_checks_from(): app_user EXECUTE
 function app.id_number_key(id_type,text): app_user EXECUTE
 function app.invitation_emails_per_hour(): app_user EXECUTE
 function app.invitation_offer(text): app_self EXECUTE
@@ -334,6 +350,9 @@ function app.live_allowed(text,text): authenticated EXECUTE
 function app.manages(role,role): app_user EXECUTE
 function app.member_contacts(): app_user EXECUTE
 function app.next_reception_number(uuid): app_user EXECUTE
+function app.next_revision(integer,integer): app_self EXECUTE
+function app.next_revision(integer,integer): app_user EXECUTE
+function app.notice_due_customers(integer): app_job EXECUTE
 function app.pending_invitations(): app_self EXECUTE
 function app.phone_e164(text): app_user EXECUTE
 function app.phone_line(text): app_user EXECUTE
@@ -352,7 +371,7 @@ function app.profile_id(): app_user EXECUTE
 function app.prune_auth_log(): app_job EXECUTE
 function app.queue_stray_photo_files(): app_job EXECUTE
 function app.rank(role): app_user EXECUTE
-function app.reception_accept(text,text,text,text,text): app_guest EXECUTE
+function app.reception_accept(text,text,text,text,text,text): app_guest EXECUTE
 function app.reception_contacts(uuid[]): app_user EXECUTE
 function app.reception_receipt(text,text,text,text): app_guest EXECUTE
 function app.reception_receipt_photo(text,text,uuid,text,text): app_guest EXECUTE
@@ -395,6 +414,7 @@ schema public: app_user USAGE
 table public.admin_events: app_operator SELECT
 table public.code_requests: app_job DELETE
 table public.customer_events: app_user SELECT
+table public.customer_id_checks: app_job DELETE
 table public.form_reloads: app_job DELETE
 table public.form_submissions: app_form DELETE
 table public.invitation_emails: app_user SELECT

@@ -55,6 +55,8 @@ export default async function Page({ searchParams }: PageProps<"/app/perfil">) {
           <KeptForm owner={ctx.profileId} answer={answer} saved={initial}>
             <ProfileForm
               initial={initial}
+              revision={me?.revision}
+              me={ctx.profileId}
               // Recepción has one form: nothing to choose.
               options={
                 ctx.role === "reception"

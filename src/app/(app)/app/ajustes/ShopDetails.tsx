@@ -2,9 +2,11 @@
 
 import { useActionState, useEffect, useRef, useState } from "react";
 import { useKept } from "@/components/kept-form";
+import { useSavedElsewhere, type Saved } from "@/components/saved-elsewhere";
 import { AnswerToast, ToastGone } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
 import { asSent } from "@/lib/as-sent";
+import { shopParts, type ShopFormValues } from "@/lib/form-parts";
 import { staleSafe } from "@/lib/stale-action";
 import { Button } from "@/components/ui/button";
 import { useHydrated } from "@/lib/use-hydrated";
@@ -13,19 +15,20 @@ import {
   ShopFields,
   useAnswerKey,
   type ShopField,
-  type ShopValues,
 } from "../../ShopFields";
 import { updateShopAction } from "./actions";
 
-type DetailsField = ShopField | "landlineWhatsapp";
+type DetailsField = keyof ShopFormValues;
 
 // Edited in place by owners and admins; the form posts the action itself (docs/tenancy.md).
 export function ShopDetails({
   shopId,
-  initial,
+  now,
+  me,
 }: {
   shopId: string;
-  initial: ShopValues & { landlineWhatsapp: string };
+  now: Saved<ShopFormValues>;
+  me: string;
 }) {
   const kept = useKept();
   const [state, action, pending] = useActionState(
@@ -38,8 +41,19 @@ export function ShopDetails({
   }, [state, saved]);
   const answer = useAnswerKey(state);
   const live = useHydrated();
-  const sent = state?.ok === false ? state.values : undefined;
-  const defaults = asSent(initial, sent);
+  const box = useRef<HTMLFormElement>(null);
+  const elsewhere = useSavedElsewhere({
+    form: box,
+    parts: shopParts,
+    what: "los datos del taller",
+    now,
+    me,
+    page: "/app/ajustes",
+    state,
+    pending,
+  });
+  const initial = elsewhere.drawn;
+  const defaults = asSent(initial, elsewhere.sent);
   // What the fields hold now, to tell a change; and the fields edited since the last answer.
   const [draft, setDraft] = useState({ for: state, ...defaults });
   const [fixed, setFixed] = useState<{
@@ -54,6 +68,7 @@ export function ShopDetails({
   // What was typed before the scripts ran never reached `edit`: read the fields once, on mount.
   const read = useRef(false);
   const readFields = (form: HTMLFormElement | null) => {
+    box.current = form;
     if (!form || read.current) return;
     read.current = true;
     const now = new FormData(form);
@@ -63,7 +78,7 @@ export function ShopDetails({
     }
   };
   // One toast per answer; a field that did not pass says so next to it instead.
-  const refused = refusalToast(state, SHOP_FIELDS);
+  const refused = elsewhere.said ? null : refusalToast(state, SHOP_FIELDS);
   const edit = (k: DetailsField, v: string) => {
     setDraft((d) => ({ ...d, [k]: v }));
     setFixed((f) => ({ ...f, k: [...f.k, k] }));
@@ -92,6 +107,8 @@ export function ShopDetails({
         state?.ok === false && <ToastGone id="taller" stamp={state} />
       )}
       <input type="hidden" name="shopId" value={shopId} />
+      {elsewhere.hidden}
+      {elsewhere.comparison}
       <fieldset disabled={pending} className="grid min-w-0 gap-5">
         <ShopFields
           // A new answer or a new saved place (from another session): fields again from it.
@@ -105,6 +122,7 @@ export function ShopDetails({
           }}
         />
       </fieldset>
+      {elsewhere.notice}
       <Button
         type="submit"
         size="lg"

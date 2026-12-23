@@ -2,6 +2,7 @@ import { ArrowRight, Buildings, User } from "@phosphor-icons/react/dist/ssr";
 import { headers } from "next/headers";
 import Link from "next/link";
 import { moved } from "@/components/page-answers";
+import { CompareList } from "@/components/compare-list";
 import { KeptForm } from "@/components/kept-form";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
@@ -36,6 +37,7 @@ import {
   type FormStep,
   NO_VALUES,
   otherOf,
+  stepRows,
   STEP_FIELDS,
 } from "@/lib/step-values";
 import { vehicleFieldErrors } from "@/lib/vehicle-form";
@@ -64,7 +66,6 @@ import {
   removePhotoAction,
   saveStepAction,
 } from "./actions";
-import { CompareList } from "./CompareList";
 import { Frame } from "./Frame";
 import {
   dayOf,
@@ -370,6 +371,10 @@ async function Owner({
           <OwnerChange
             shopId={ctx.shopId}
             vehicleId={d.vehicle.id}
+            owner={{
+              id: d.owner.id,
+              name: d.owner.erased ? "un cliente borrado" : ownerName(d.owner),
+            }}
             formToken={newFormToken()}
             volver={back}
             answer={params.cambiar === "1" && !adding ? answer : null}
@@ -425,9 +430,11 @@ async function Conflict({
       {said && <AnswerToast {...said} id="conflicto" />}
       <CompareList
         other={other}
-        fields={differ.length ? differ : STEP_FIELDS[step]}
-        theirs={theirs}
-        mine={mine}
+        rows={stepRows(
+          differ.length ? differ : STEP_FIELDS[step],
+          theirs,
+          mine,
+        )}
       />
       <div className="flex flex-col-reverse gap-2 border-t-2 border-border-subtle pt-5 sm:flex-row sm:justify-end">
         <form action={dropConflictAction}>

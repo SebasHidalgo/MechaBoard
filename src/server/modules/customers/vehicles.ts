@@ -4,10 +4,15 @@ import type { Prisma } from "@/generated/prisma/client";
 import type { VehicleType } from "@/lib/customers";
 import { plateKey } from "@/lib/normalize";
 import { vehicleLine } from "@/lib/customer-display";
-import { DuplicatePlateError, withShop, type ShopContext } from "@/server/db";
+import {
+  DuplicatePlateError,
+  StaleSaveError,
+  withShop,
+  type ShopContext,
+} from "@/server/db";
 import { assertCan } from "@/shared/permissions";
 import { openDraft } from "../receptions/receptions";
-import { liveCustomer, namesOf } from "./customers";
+import { liveCustomer, namesOf, savedBy } from "./customers";
 import { fieldError, NotFoundError, SameOwnerError } from "./errors";
 import { vehicleSchema, type VehicleInput } from "./schemas";
 
@@ -186,6 +191,8 @@ export async function vehicleById(ctx: ShopContext, id: string) {
         engine: true,
         createdAt: true,
         updatedAt: true,
+        revision: true,
+        updatedBy: true,
         customer: { select: { id: true, name: true, kind: true } },
         owners: {
           select: { customer: owner, fromAt: true, toAt: true },
@@ -195,7 +202,8 @@ export async function vehicleById(ctx: ShopContext, id: string) {
     });
     if (!v) return null;
     const { customer, ...rest } = v;
-    return { ...rest, owner: customer };
+    const updatedBy = await savedBy(db, rest.updatedBy);
+    return { ...rest, updatedBy, owner: customer };
   });
 }
 
@@ -212,11 +220,12 @@ export async function vehiclesOf(ctx: ShopContext, customerId: string) {
   });
 }
 
-// The whole form: a field left out is cleared. The owner changes only through changeVehicleOwner.
+/** The whole form as its page showed it (`seen`, its revision): a field left out is cleared. The owner changes only through changeVehicleOwner. */
 export async function updateVehicle(
   ctx: ShopContext,
   id: string,
   input: VehicleInput,
+  seen: number,
 ) {
   const data = vehicleSchema.parse(input);
   if (!uuid.safeParse(id).success) throw new NotFoundError("vehicle");
@@ -225,21 +234,28 @@ export async function updateVehicle(
     // Gone first: a vehicle not in this shop says so, whatever its plate.
     const was = await db.vehicle.findFirst({
       where: { id },
-      select: { type: true, makeId: true, modelId: true },
+      select: { type: true, makeId: true, modelId: true, revision: true },
     });
     if (!was) throw new NotFoundError("vehicle");
-    await checkCatalog(db, data, was);
-    await refuseRepeat(db, data, id);
-    const { count } = await db.vehicle.updateMany({ where: { id }, data });
+    // Saved by someone since: the database takes only what changes nothing (MB051), before any field is judged.
+    if (was.revision === seen) {
+      await checkCatalog(db, data, was);
+      await refuseRepeat(db, data, id);
+    }
+    const { count } = await db.vehicle.updateMany({
+      where: { id },
+      data: { ...data, revision: seen },
+    });
     if (!count) throw new NotFoundError("vehicle");
   });
 }
 
-// The database closes the old owner's row, opens the new one and writes both owners' lines (vehicles_log).
+/** Moves the vehicle from the owner its page showed (`seen`); the database closes the old owner's row, opens the new one and writes both owners' lines (vehicles_log). */
 export async function changeVehicleOwner(
   ctx: ShopContext,
   id: string,
   customerId: string,
+  seen: string,
 ) {
   if (!uuid.safeParse(id).success) throw new NotFoundError("vehicle");
   return withShop(ctx, async (db, me) => {
@@ -250,13 +266,14 @@ export async function changeVehicleOwner(
     });
     if (!v) throw new NotFoundError("vehicle");
     if (v.customerId === customerId) throw new SameOwnerError();
+    if (v.customerId !== seen) throw new StaleSaveError("saved_elsewhere");
     await liveCustomer(db, customerId);
-    // Whoever owns it by now hands it over: the trail names them (vehicles_log), so a change meanwhile is no refusal.
     const { count } = await db.vehicle.updateMany({
-      where: { id },
+      where: { id, customerId: seen },
       data: { customerId },
     });
-    if (!count) throw new NotFoundError("vehicle");
+    // Changed or gone between the read above and this write.
+    if (!count) throw new StaleSaveError("saved_elsewhere");
   });
 }
 

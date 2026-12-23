@@ -16,6 +16,7 @@ import type { Role } from "@/shared/permissions";
 import { eraseCustomer } from "./support/erase";
 import { teamShop } from "./support/team";
 import { receiveAsOwner } from "../support/received";
+import { giveVehicle } from "./support/open-page";
 import { mobile, plateOf } from "../support/unique";
 
 // Receiving a vehicle's actions and module (F2-F), called directly: each rule a step shows, the server holds (docs/tenancy.md).
@@ -59,8 +60,7 @@ const {
   restartReceptionAction,
 } = await import("@/app/(app)/app/recibir/actions");
 const { createCustomer } = await import("@/server/modules/customers/customers");
-const { createVehicle, changeVehicleOwner } =
-  await import("@/server/modules/customers/vehicles");
+const { createVehicle } = await import("@/server/modules/customers/vehicles");
 const {
   conflictOf,
   findPlate,
@@ -517,7 +517,7 @@ describe("each step", () => {
         phone: mobile(),
       })
     ).id;
-    await changeVehicleOwner(shop.ctx.reception, c.vehicle, luis);
+    await giveVehicle(shop.ctx.reception, c.vehicle, luis);
     expect(landing(await saved(id, 2, {}))).toBe(
       `/app/recibir?recepcion=${id}&paso=3`,
     );

@@ -66,6 +66,20 @@ function timeIn(form: Form): { time: string } | { code: string } {
 export const lastEstimateDay = (receivedAt: Date) =>
   addDays(addMonths(crDay(receivedAt), 12), -1);
 
+/** The estimated date as its form's fields hold it, in Costa Rica; empty until set. */
+export const estimateFields = (at: Date | null) =>
+  at ? { date: crDay(at), time: crTime(at) } : { date: "", time: "" };
+
+/** What the pickers sent as those fields; a day or an hour typed and not read is empty. */
+export function estimateTyped(form: Form, today: string) {
+  const day = dayIn(form, today);
+  const time = timeIn(form);
+  return {
+    date: "day" in day ? day.day : "",
+    time: "time" in time ? time.time : "",
+  };
+}
+
 /** The estimated moment as the form chose it, or the codes of what is missing or wrong; up to lastEstimateDay of `from`, the receipt. */
 export function estimateOf(
   form: Form,

@@ -11,6 +11,7 @@ import {
   type FormEvent,
 } from "react";
 import { useKept } from "@/components/kept-form";
+import { useSavedElsewhere, type Saved } from "@/components/saved-elsewhere";
 import { Button, buttonVariants, overLabel } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field-error";
 import { Input } from "@/components/ui/input";
@@ -21,6 +22,7 @@ import { YearPicker } from "@/components/ui/year-picker";
 import { DefaultSubmit } from "@/components/ui/default-submit";
 import { refusalToast, RELOAD } from "@/lib/answer";
 import { asSent } from "@/lib/as-sent";
+import { vehicleParts, type VehicleFormValues } from "@/lib/form-parts";
 import { VEHICLE_TYPE_LABEL } from "@/lib/customer-display";
 import { LIMITS } from "@/lib/customers";
 import { plateKey } from "@/lib/normalize";
@@ -69,6 +71,7 @@ const FIELDS = [
 ] as const;
 type Field = (typeof FIELDS)[number];
 export type VehicleValues = Record<Field, string>;
+const NO_PARTS: typeof vehicleParts = [];
 // A change to one field also takes away the errors it decided.
 const LINKED = {
   noPlate: ["plate"],
@@ -99,8 +102,9 @@ export function VehicleForm({
   vehicleId,
   formToken,
   initial,
+  saved,
   receive = false,
-  catalog,
+  catalog: lists,
   lastYear,
   cancelHref,
   withOwner = false,
@@ -113,6 +117,8 @@ export function VehicleForm({
   vehicleId?: string;
   formToken?: string;
   initial: VehicleValues;
+  // Editing: who saved it last, at which revision, and who this is.
+  saved?: Omit<Saved<VehicleFormValues>, "values"> & { me: string };
   // The type's makes and the make's models the page rendered with; editing, what was saved (F2-G3).
   catalog: FormCatalog;
   lastYear: number;
@@ -136,8 +142,24 @@ export function VehicleForm({
     state,
     LINKED,
   );
-  const sent = state?.ok === false ? state.values : undefined;
-  const v = asSent(initial, sent);
+  const form = useRef<HTMLFormElement>(null);
+  const elsewhere = useSavedElsewhere({
+    form,
+    parts: vehicleId ? vehicleParts : NO_PARTS,
+    what: "este vehículo",
+    now: {
+      values: { ...initial, makeOther: "", modelOther: "" },
+      revision: saved?.revision,
+      by: saved?.by ?? null,
+    },
+    me: saved?.me ?? "",
+    page: `/app/vehiculos/${vehicleId}/editar`,
+    state,
+    pending,
+  });
+  // The lists go with the vehicle as drawn: a live fetch brings others.
+  const [catalog] = useState(lists);
+  const v = asSent<VehicleValues>(elsewhere.drawn, elsewhere.sent, FIELDS);
   const [type, setType] = useState(v.type);
   const [noPlate, setNoPlate] = useState(v.noPlate === "on");
   const [make, setMake] = useState(v.make);
@@ -180,10 +202,9 @@ export function VehicleForm({
     (state?.ok === false && state.existing?.field === "plate"
       ? state.existing
       : null);
-  const refused = refusalToast(
-    state,
-    withOwner ? [...FIELDS, "customerId"] : FIELDS,
-  );
+  const refused = elsewhere.said
+    ? null
+    : refusalToast(state, withOwner ? [...FIELDS, "customerId"] : FIELDS);
 
   const checkPlate = (value: string, free: boolean, left: boolean) => {
     clearTimeout(timer.current);
@@ -294,8 +315,9 @@ export function VehicleForm({
   };
   const vinCount = vin.replace(/[^0-9A-Za-z]/g, "").length;
 
-  const form = (
+  const drawnForm = (
     <form
+      ref={form}
       id={withOwner ? formId : undefined}
       action={submit}
       onSubmit={() => setSentToken(token)}
@@ -316,6 +338,8 @@ export function VehicleForm({
       {vehicleId && <input type="hidden" name="vehicleId" value={vehicleId} />}
       {token && <input type="hidden" name="formToken" value={token} />}
       {receive && <input type="hidden" name="recibir" value="on" />}
+      {elsewhere.hidden}
+      {elsewhere.comparison}
       {!live && (
         <>
           <DefaultSubmit />
@@ -667,6 +691,7 @@ export function VehicleForm({
           {err("vin")}
         </div>
       </fieldset>
+      {elsewhere.notice}
 
       {receive ? (
         // Reception's step 1 (F2-F4): «Atrás» to the search and the save at the thumb.
@@ -745,10 +770,10 @@ export function VehicleForm({
         >
           Vehículo
         </RegionTitle>
-        {form}
+        {drawnForm}
       </Region>
     </div>
   ) : (
-    form
+    drawnForm
   );
 }

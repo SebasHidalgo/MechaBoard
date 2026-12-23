@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
+import { LiveRefresh } from "@/components/live/live";
 import { HowItWorks } from "@/components/ui/how-it-works";
 import { PageHeader } from "@/components/ui/page-header";
 import { ShopShown } from "@/components/session-guard";
@@ -12,6 +13,7 @@ import { newFormToken } from "@/server/actions/once";
 import { customerById } from "@/server/modules/customers/customers";
 import { customerList } from "@/server/modules/customers/list";
 import { vehicleById } from "@/server/modules/customers/vehicles";
+import { liveSince, topics } from "@/shared/live";
 import { can } from "@/shared/permissions";
 import { NoAccess } from "../../../clientes/NoAccess";
 import { foundOf, ownerFrom } from "../../owner";
@@ -37,6 +39,7 @@ export default async function Page({
   searchParams,
 }: PageProps<"/app/vehiculos/[id]/dueno">) {
   await connection();
+  const since = liveSince();
   const { ctx } = await requireShopSession();
   if (!can(ctx.role, { action: "editCustomers" }))
     return (
@@ -66,13 +69,20 @@ export default async function Page({
       : null;
   const adding = text("nuevo") === "1" && !chosen;
   const answer = await carriedAnswer(search);
+  const owner = v.owner.name ?? "un cliente borrado";
   return (
     <div className="grid gap-8 md:gap-10">
       <ShopShown shopId={ctx.shopId} />
+      {/* Passed to another meanwhile: the form says so (docs/forms.md, "Someone else's save"). */}
+      <LiveRefresh
+        topic={topics.customers(ctx.shopId)}
+        since={since}
+        ids={[v.id]}
+      />
       <PageHeader
         back={{ href: `/app/vehiculos/${v.id}`, label: "Vehículo" }}
         title="Cambiar dueño"
-        lead={`${plateLine(v.plate, v.noPlate)}, ahora de ${v.owner.name ?? "un cliente borrado"}.`}
+        lead={`${plateLine(v.plate, v.noPlate)}, ahora de ${owner}.`}
       />
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-10">
         <div className="grid gap-6 rounded-panel border-2 border-border-strong bg-surface-raised p-4 sm:p-6 lg:p-8">
@@ -100,6 +110,7 @@ export default async function Page({
             <OwnerChange
               shopId={ctx.shopId}
               vehicleId={v.id}
+              owner={{ id: v.owner.id, name: owner }}
               formToken={newFormToken()}
               volver={null}
               answer={adding ? null : answer}

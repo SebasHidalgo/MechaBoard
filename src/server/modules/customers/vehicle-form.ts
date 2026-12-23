@@ -9,6 +9,7 @@ import {
   withShop,
 } from "@/server/db";
 import type { Existing } from "@/shared/result";
+import { revisionOf } from "../revision";
 import { resolveCatalog } from "./catalog";
 import { NotFoundError, SameOwnerError } from "./errors";
 import type { VehicleInput } from "./schemas";
@@ -87,7 +88,12 @@ export async function saveVehicleForm(
           { receive },
         )),
       };
-    await updateVehicle(ctx, target.vehicleId, input);
+    await updateVehicle(
+      ctx,
+      target.vehicleId,
+      input,
+      revisionOf(form.revision),
+    );
     return { ok: true, id: target.vehicleId };
   } catch (e) {
     if (e instanceof ZodError && input)
@@ -112,15 +118,16 @@ export async function saveVehicleForm(
   }
 }
 
-/** Moves a vehicle to another customer of the shop; the refusals are said at the choice. */
+/** Moves a vehicle to another customer of the shop, from the owner its page showed (`seen`); the refusals are said at the choice. */
 export async function changeOwnerForm(
   ctx: Ctx,
   vehicleId: string,
   ownerId: string,
+  seen: string,
 ): Promise<FormAnswer> {
   if (!ownerId.trim()) return { ok: false, codes: ["ownerId"] };
   try {
-    await changeVehicleOwner(ctx, vehicleId, ownerId);
+    await changeVehicleOwner(ctx, vehicleId, ownerId, seen);
     return { ok: true, id: vehicleId };
   } catch (e) {
     if (e instanceof SameOwnerError)

@@ -5,18 +5,16 @@ import {
   createCustomer,
   customerById,
   customerTrail,
-  updateCustomer,
 } from "@/server/modules/customers/customers";
 import {
-  changeVehicleOwner,
   createVehicle,
-  updateVehicle,
   vehicleById,
 } from "@/server/modules/customers/vehicles";
 import { ForbiddenError, type Role } from "@/shared/permissions";
 import { eraseCustomer } from "./support/erase";
 import { as } from "./support/contexts";
 import { teamShop } from "./support/team";
+import { giveVehicle, saveCustomer, saveVehicle } from "./support/open-page";
 import { fisica, juridica, mobile, plateOf } from "../support/unique";
 
 // R12 for customers and vehicles (docs/f2.md): each role through the server, then the same through SQL as app_user.
@@ -122,12 +120,12 @@ describe("through the server", () => {
       idType: "cedula_juridica",
       idNumber: juridicaNumber,
     });
-    await updateCustomer(shop.ctx.reception, p.id, {
+    await saveCustomer(shop.ctx.reception, p.id, {
       kind: "person",
       name: "Persona editada",
       phone: mobile(),
     });
-    await updateCustomer(shop.ctx.reception, c.id, {
+    await saveCustomer(shop.ctx.reception, c.id, {
       kind: "company",
       name: "Transportes Ñandú",
       phone: mobile(),
@@ -140,7 +138,7 @@ describe("through the server", () => {
       idType: "cedula_juridica",
       idNumber: juridicaNumber,
     });
-    await updateCustomer(shop.ctx.reception, p.id, {
+    await saveCustomer(shop.ctx.reception, p.id, {
       kind: "person",
       name: "Persona sin cédula",
       phone: mobile(),
@@ -163,7 +161,7 @@ describe("through the server", () => {
       idNumber: number,
     });
     for (const half of [{ idNumber: "" }, { idType: null }] as const) {
-      const e = await updateCustomer(shop.ctx.reception, p.id, {
+      const e = await saveCustomer(shop.ctx.reception, p.id, {
         kind: "person",
         name: "Persona a medias",
         phone: mobile(),
@@ -186,7 +184,7 @@ describe("through the server", () => {
       idType: "cedula_fisica",
       idNumber: fisica(),
     });
-    const e = await updateCustomer(shop.ctx.reception, p.id, {
+    const e = await saveCustomer(shop.ctx.reception, p.id, {
       kind: "company",
       name: "Ahora empresa",
       phone: mobile(),
@@ -227,7 +225,7 @@ describe("through the server", () => {
     ).toEqual([["modelId"]]);
     expect(
       await paths(
-        updateVehicle(ctx, vehicle, {
+        saveVehicle(ctx, vehicle, {
           plate: plate(),
           type: "automobile",
           makeId: "toyota",
@@ -269,7 +267,7 @@ describe("through the server", () => {
     ).toEqual([["modelId"]]);
     expect(
       await paths(
-        updateVehicle(ctx, vehicle, {
+        saveVehicle(ctx, vehicle, {
           plate: plate(),
           type: "van",
           makeId: "toyota",
@@ -302,7 +300,7 @@ describe("through the server", () => {
         name: `Cliente de ${role}`,
         phone: mobile(),
       });
-      await updateCustomer(ctx, id, {
+      await saveCustomer(ctx, id, {
         kind: "person",
         name: `Cliente de ${role} editado`,
         phone: mobile(),
@@ -313,12 +311,12 @@ describe("through the server", () => {
         plate: plate(),
         type: "automobile",
       });
-      await updateVehicle(ctx, v.id, {
+      await saveVehicle(ctx, v.id, {
         plate: plate(),
         year: 2018,
         type: "pickup",
       });
-      await changeVehicleOwner(ctx, v.id, known.id);
+      await giveVehicle(ctx, v.id, known.id);
       const read = await vehicleById(ctx, v.id);
       expect(read).toMatchObject({
         year: 2018,
@@ -343,7 +341,7 @@ describe("through the server", () => {
     ).toBe("ForbiddenError");
     expect(
       await refusedBy(
-        updateCustomer(ctx, known.id, {
+        saveCustomer(ctx, known.id, {
           kind: "person",
           name: "No",
           phone: mobile(),
@@ -361,10 +359,10 @@ describe("through the server", () => {
     ).toBe("ForbiddenError");
     expect(
       await refusedBy(
-        updateVehicle(ctx, vehicle, { plate: plate(), type: "automobile" }),
+        saveVehicle(ctx, vehicle, { plate: plate(), type: "automobile" }),
       ),
     ).toBe("ForbiddenError");
-    expect(await refusedBy(changeVehicleOwner(ctx, vehicle, known.id))).toBe(
+    expect(await refusedBy(giveVehicle(ctx, vehicle, known.id))).toBe(
       "ForbiddenError",
     );
   });
@@ -423,7 +421,7 @@ describe("through the server", () => {
     const ctx = shop.ctx.reception;
     expect(
       await refusedBy(
-        updateCustomer(ctx, id, {
+        saveCustomer(ctx, id, {
           kind: "person",
           name: "Vuelve",
           phone: mobile(),
@@ -439,7 +437,7 @@ describe("through the server", () => {
         }),
       ),
     ).toBe("CustomerErasedError");
-    expect(await refusedBy(changeVehicleOwner(ctx, vehicle, id))).toBe(
+    expect(await refusedBy(giveVehicle(ctx, vehicle, id))).toBe(
       "CustomerErasedError",
     );
   });
@@ -493,19 +491,19 @@ describe("through the server", () => {
     expect(await vehicleById(ctx, vehicle)).toBeNull();
     expect(
       await refusedBy(
-        updateCustomer(ctx, known.id, {
+        saveCustomer(ctx, known.id, {
           kind: "person",
           name: "Mía",
           phone: mobile(),
         }),
       ),
     ).toBe("NotFoundError");
-    expect(await refusedBy(changeVehicleOwner(ctx, vehicle, known.id))).toBe(
+    expect(await refusedBy(giveVehicle(ctx, vehicle, known.id))).toBe(
       "NotFoundError",
     );
     expect(
       await refusedBy(
-        updateVehicle(ctx, vehicle, {
+        saveVehicle(ctx, vehicle, {
           plate: plate(),
           type: "automobile",
           year: 2001,
@@ -536,7 +534,7 @@ describe("through the server", () => {
         }),
       ),
     ).toBe("NotFoundError");
-    expect(await refusedBy(changeVehicleOwner(ctx, v.id, known.id))).toBe(
+    expect(await refusedBy(giveVehicle(ctx, v.id, known.id))).toBe(
       "NotFoundError",
     );
     expect((await vehicleById(ctx, v.id))?.owner.id).toBe(mine.id);

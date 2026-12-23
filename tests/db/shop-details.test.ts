@@ -5,7 +5,7 @@ import type { ShopContext } from "@/server/db";
 import { newProfile } from "./support/profiles";
 import { shopWithOwner } from "../support/shops";
 import { ForbiddenError, type Role } from "@/shared/permissions";
-import { updateShop } from "@/server/modules/shops/admin";
+import { saveShop } from "./support/open-page";
 import { rollback } from "./support/rollback";
 
 // The shop's details in Ajustes: owners and admins edit them, every change is in the history.
@@ -63,7 +63,7 @@ describe("the shop's details", () => {
     "are edited by an %s, validated, and recorded with what changed",
     async (role) => {
       const ctx = await shopWith(role);
-      await updateShop(ctx, {
+      await saveShop(ctx, {
         name: "  Taller Ñ Nuevo  ",
         canton: "301",
         phone: "8888 7777",
@@ -74,12 +74,12 @@ describe("the shop's details", () => {
         phone: "8888-7777",
       });
       // Only the phone changes: one record naming only the phone. No change: no record.
-      await updateShop(ctx, {
+      await saveShop(ctx, {
         name: "Taller Ñ Nuevo",
         canton: "301",
         phone: "2551-0000",
       });
-      await updateShop(ctx, {
+      await saveShop(ctx, {
         name: "Taller Ñ Nuevo",
         canton: "301",
         phone: "2551-0000",
@@ -99,7 +99,7 @@ describe("the shop's details", () => {
     "are read-only for %s, at the server and in the database",
     async (role) => {
       const ctx = await shopWith(role);
-      await expect(updateShop(ctx, details)).rejects.toBeInstanceOf(
+      await expect(saveShop(ctx, details)).rejects.toBeInstanceOf(
         ForbiddenError,
       );
       const c = await member.connect();
@@ -154,11 +154,9 @@ describe("the shop's details", () => {
 
   it("refuses a bad phone or canton", async () => {
     const ctx = await shopWith("owner");
+    await expect(saveShop(ctx, { ...details, phone: "123" })).rejects.toThrow();
     await expect(
-      updateShop(ctx, { ...details, phone: "123" }),
-    ).rejects.toThrow();
-    await expect(
-      updateShop(ctx, { ...details, canton: "999" }),
+      saveShop(ctx, { ...details, canton: "999" }),
     ).rejects.toThrow();
     expect(await stored(ctx.shopId)).toEqual(details);
   });
@@ -194,7 +192,7 @@ describe("the shop's landline WhatsApp", () => {
 
   it("keeps the mark on a landline, and records it", async () => {
     const ctx = await shopWith("owner");
-    await updateShop(ctx, { ...details, landlineWhatsapp: true });
+    await saveShop(ctx, { ...details, landlineWhatsapp: true });
     expect(await mark(ctx.shopId)).toEqual({
       phone: "2222-3333",
       landline_whatsapp: true,
@@ -209,7 +207,7 @@ describe("the shop's landline WhatsApp", () => {
     // The database's clearing off, its CHECK alone left: a mark sent with a mobile would be refused.
     await owner.query("ALTER TABLE shops DISABLE TRIGGER shops_line");
     try {
-      await updateShop(ctx, {
+      await saveShop(ctx, {
         ...details,
         phone: "8888-7777",
         landlineWhatsapp: true,

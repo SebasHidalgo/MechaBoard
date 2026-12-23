@@ -1,11 +1,13 @@
 "use client";
 
-import { useActionState, useEffect, useId } from "react";
+import { useActionState, useEffect, useId, useRef } from "react";
 import { useKept } from "@/components/kept-form";
+import { useSavedElsewhere } from "@/components/saved-elsewhere";
 import { MaskedInput } from "@/components/ui/masked-input";
 import { AnswerToast, ToastGone } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
 import { asSent } from "@/lib/as-sent";
+import { profileParts, type ProfileFormValues } from "@/lib/form-parts";
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field-error";
 import { staleSafe } from "@/lib/stale-action";
@@ -19,10 +21,14 @@ const PHONE = { kind: "phone", world: false } as const;
 
 export function ProfileForm({
   initial,
+  revision,
+  me,
   options,
   roleLabel,
 }: {
-  initial: { name: string; phone: string; roleForm: string };
+  initial: ProfileFormValues;
+  revision?: number;
+  me: string;
   options: [string, string] | null;
   roleLabel: string;
 }) {
@@ -37,17 +43,29 @@ export function ProfileForm({
   useEffect(() => {
     if (state?.ok) saved();
   }, [state, saved]);
-  // After a refusal the fields show what was sent; otherwise what is saved.
-  const sent = state?.ok === false ? state.values : undefined;
+  const form = useRef<HTMLFormElement>(null);
+  // Only this person saves it: another save is another tab of theirs.
+  const elsewhere = useSavedElsewhere({
+    form,
+    parts: profileParts(options),
+    what: "su perfil",
+    now: { values: initial, revision, by: { id: me, name: null } },
+    me,
+    page: "/app/perfil",
+    state,
+    pending,
+  });
   // The role's choice is a field only while it shows; then everything else is a toast.
   const fields = options
     ? (["name", "phone", "roleForm"] as const)
     : (["name", "phone"] as const);
-  const v = asSent(initial, sent, fields);
-  const refused = refusalToast(state, fields);
+  // After a refusal the fields show what was sent; otherwise what is saved.
+  const v = asSent(elsewhere.drawn, elsewhere.sent, fields);
+  const refused = elsewhere.said ? null : refusalToast(state, fields);
   return (
     // Posts the action itself (docs/tenancy.md): it works before the page's scripts arrive.
     <form
+      ref={form}
       action={submit}
       onInput={onChange}
       onPaste={onPaste}
@@ -67,6 +85,8 @@ export function ProfileForm({
       ) : (
         state?.ok === false && <ToastGone id="perfil" stamp={state} />
       )}
+      {elsewhere.hidden}
+      {elsewhere.comparison}
       <fieldset disabled={pending} className="grid gap-5">
         <div className="grid gap-1.5">
           <Label htmlFor={id("name")}>Nombre y apellido</Label>
@@ -127,6 +147,7 @@ export function ProfileForm({
           </div>
         )}
       </fieldset>
+      {elsewhere.notice}
       <div className="flex flex-wrap items-center gap-3">
         <Button
           type="submit"

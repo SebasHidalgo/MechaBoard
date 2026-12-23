@@ -1,5 +1,6 @@
 import { belongingsFrom, belongingsKey, belongingsShown } from "./belongings";
 import { damagesFrom, damagesKey, damagesShown } from "./damage";
+import type { Compared, FormPart } from "./form-changes";
 import { FUEL_LEVELS, kmOf, kmShown } from "./reception";
 
 // A reception step's fields compared as saved (F2-F2): live updates never replace typing, a conflict shows what differs.
@@ -42,7 +43,7 @@ export type Other = { name: string; of: string };
 
 /** Who saved last, as the notices and the conflict name them. */
 export function otherOf(
-  by: { id: string; name: string | null } | null,
+  by: { id: string | null; name: string | null } | null,
   me: string,
 ): Other {
   if (by?.id === me)
@@ -89,6 +90,40 @@ export function differing(
     (f) => normal(f, a[f] ?? "") !== normal(f, b[f] ?? ""),
   );
 }
+
+// A step's fields that go together.
+const TOGETHER: Record<FormStep, readonly (readonly StepField[])[]> = {
+  2: [["broughtByName", "broughtByPhone"]],
+  3: [["reported"]],
+  4: [
+    ["odometer", "odometerUnreadable"],
+    ["fuel", "fuelUnreadable"],
+  ],
+  5: [["damages"]],
+  6: [["belongings"], ["belongingsNote"]],
+  7: [["photosNone", "photosNoneReason"]],
+};
+/** A step's fields for its conflict (docs/forms.md, "Someone else's save"): a correction's. */
+export const stepParts = (step: FormStep): readonly FormPart<StepValues>[] =>
+  TOGETHER[step].map((fields) => ({
+    fields,
+    rows: fields.map((f) => ({
+      label: FIELD_NAMES[f],
+      shown: (v) => shownValue(f, v[f]),
+    })),
+  }));
+
+/** Those fields in words, one version next to the other (the drafts' conflict, and a correction's). */
+export const stepRows = (
+  fields: readonly StepField[],
+  theirs: StepValues,
+  mine: StepValues,
+): Compared[] =>
+  fields.map((f) => ({
+    label: FIELD_NAMES[f],
+    theirs: shownValue(f, theirs[f]),
+    mine: shownValue(f, mine[f]),
+  }));
 
 export const sameStep = (
   step: FormStep,

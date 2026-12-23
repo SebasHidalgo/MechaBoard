@@ -33,6 +33,7 @@ const carried = z.object({
     error: z.string(),
     fieldErrors: z.record(z.string(), z.string()).optional(),
     tone: z.enum(["warning", "info"]).optional(),
+    rowChanged: z.boolean().optional(),
     existing: z
       .object({ field: z.string(), id: z.uuid(), name: z.string().nullable() })
       .optional(),
@@ -53,8 +54,8 @@ export async function carryAnswer(
 ) {
   const n = randomBytes(12).toString("base64url");
   const url = new URL(page, "http://page.invalid");
-  const { error, fieldErrors, tone, existing } = answer;
-  const a = { error, fieldErrors, tone, existing };
+  const { error, fieldErrors, tone, rowChanged, existing } = answer;
+  const a = { error, fieldErrors, tone, rowChanged, existing };
   const w = await holder();
   // A full store keeps the answer alone: the fields come back empty, and the toast says to retype.
   const v =
@@ -164,7 +165,7 @@ export async function carriedAnswer(
   try {
     const c = carried.parse(JSON.parse(unseal(USE, sealedAnswer)));
     if (c.n !== n || c.w !== (await holder())) return null;
-    const { error, fieldErrors, tone, existing } = c.a;
+    const { error, fieldErrors, tone, rowChanged, existing } = c.a;
     const values = c.v && NONCE.test(c.v) ? await reloaded(c.v) : null;
     return {
       ok: false,
@@ -172,6 +173,7 @@ export async function carriedAnswer(
       ...(values && { values }),
       ...(fieldErrors && { fieldErrors }),
       ...(tone && { tone }),
+      ...(rowChanged && { rowChanged }),
       ...(existing && { existing }),
       carried: true,
     };

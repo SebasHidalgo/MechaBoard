@@ -136,7 +136,7 @@ REVOKE ALL ON ALL SEQUENCES IN SCHEMA public
   FROM app_user, app_self, app_pilot, app_form, app_job, app_operator, app_guest, app_catalog, app_onboarding,
     mechaboard_runtime;
 GRANT SELECT ON public.shops TO app_user;
-GRANT UPDATE (name, canton, phone, landline_whatsapp, updated_at) ON public.shops TO app_user;
+GRANT UPDATE (name, canton, phone, landline_whatsapp, revision, updated_at) ON public.shops TO app_user;
 -- Names and how a role reads; never a contact (phone, email): those go through app.member_contacts().
 GRANT SELECT (id, name, role_form) ON public.profiles TO app_user;
 GRANT SELECT, DELETE ON public.memberships TO app_user;
@@ -587,12 +587,32 @@ END
 $$;
 CREATE OR REPLACE TRIGGER shops_guard AFTER UPDATE ON public.shops
   FOR EACH ROW EXECUTE FUNCTION app.shops_guard();
--- «¿Este fijo tiene WhatsApp?» (F2-J3): only a landline keeps its mark, whoever writes the phone (shops_landline_whatsapp).
+-- A row's next revision (docs/forms.md, "Someone else's save"): a statement names the one its form showed, and one another save left behind is refused; none named is the row's own.
+CREATE OR REPLACE FUNCTION app.next_revision(seen int, held int) RETURNS int
+  LANGUAGE plpgsql IMMUTABLE SET search_path = ''
+  AS $$
+BEGIN
+  IF seen <> held THEN
+    RAISE EXCEPTION 'saved_elsewhere' USING ERRCODE = 'MB051';
+  END IF;
+  RETURN held + 1;
+END
+$$;
+
+-- «¿Este fijo tiene WhatsApp?» (F2-J3): only a landline keeps its mark, whoever writes the phone (shops_landline_whatsapp). A change of the details counts a revision and says who made it.
 CREATE OR REPLACE FUNCTION app.shops_line() RETURNS trigger
   LANGUAGE plpgsql SET search_path = ''
   AS $$
 BEGIN
   NEW.landline_whatsapp := coalesce(NEW.phone ~ '^[24]', false) AND NEW.landline_whatsapp;
+  IF TG_OP = 'INSERT' THEN RETURN NEW; END IF;
+  IF (NEW.name, NEW.canton, NEW.phone, NEW.landline_whatsapp)
+     IS DISTINCT FROM (OLD.name, OLD.canton, OLD.phone, OLD.landline_whatsapp) THEN
+    NEW.revision := app.next_revision(NEW.revision, OLD.revision);
+    NEW.updated_by := app.profile_id();
+  ELSE
+    NEW.revision := OLD.revision;
+  END IF;
   RETURN NEW;
 END
 $$;
@@ -606,9 +626,24 @@ CREATE POLICY membership_events_owner ON public.membership_events
   USING (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) = 'owner');
 
 -- 8. A person before any shop (as app_self): their own profile, memberships and those shops' names.
-GRANT SELECT (id, name, phone, role_form, email) ON public.profiles TO app_self;
+GRANT SELECT (id, name, phone, role_form, email, revision) ON public.profiles TO app_self;
 -- No INSERT on profiles: a profile comes only from app.create_profile (F2-C's follow-up, docs/f2.md).
-GRANT UPDATE (name, phone, role_form, email, updated_at) ON public.profiles TO app_self;
+GRANT UPDATE (name, phone, role_form, email, revision, updated_at) ON public.profiles TO app_self;
+-- «Mi perfil»'s changes count a revision, as a shop's: another tab of the same person is another save; a sign-in's address is not one.
+CREATE OR REPLACE FUNCTION app.profiles_revision() RETURNS trigger
+  LANGUAGE plpgsql SET search_path = ''
+  AS $$
+BEGIN
+  IF (NEW.name, NEW.phone, NEW.role_form) IS DISTINCT FROM (OLD.name, OLD.phone, OLD.role_form) THEN
+    NEW.revision := app.next_revision(NEW.revision, OLD.revision);
+  ELSE
+    NEW.revision := OLD.revision;
+  END IF;
+  RETURN NEW;
+END
+$$;
+CREATE OR REPLACE TRIGGER profiles_revision BEFORE UPDATE ON public.profiles
+  FOR EACH ROW EXECUTE FUNCTION app.profiles_revision();
 GRANT SELECT (shop_id, profile_id, role) ON public.memberships TO app_self;
 GRANT SELECT (id, name) ON public.shops TO app_self;
 DROP POLICY IF EXISTS profiles_own_read ON public.profiles;
@@ -1861,17 +1896,17 @@ CREATE OR REPLACE FUNCTION app.search_key(input text) RETURNS text
            lower(extensions.unaccent('extensions.unaccent'::regdictionary, input)), '[^a-z0-9]+', ' ', 'g')), '') $$;
 
 -- Every member reads a customer's name; contacts only through app.customer_contacts(). Mechanics write nothing (R12).
-GRANT SELECT (id, shop_id, kind, name, phone_line, has_whatsapp, landline_whatsapp, created_at, updated_at, erased_at)
+GRANT SELECT (id, shop_id, kind, name, phone_line, has_whatsapp, landline_whatsapp, revision, updated_by, created_at, updated_at, erased_at)
   ON public.customers TO app_user;
 GRANT INSERT (shop_id, kind, name, phone, landline_whatsapp, email, id_type, id_number, contact_name, contact_phone, notes)
   ON public.customers TO app_user;
-GRANT UPDATE (kind, name, phone, landline_whatsapp, email, id_type, id_number, contact_name, contact_phone, notes, erased_at)
+GRANT UPDATE (kind, name, phone, landline_whatsapp, email, id_type, id_number, contact_name, contact_phone, notes, revision, erased_at)
   ON public.customers TO app_user;
 GRANT SELECT ON public.vehicles TO app_user;
 GRANT INSERT (shop_id, customer_id, plate, no_plate, type, make_id, make_other, model_id, model_other, year, color,
               vin, fuel, engine) ON public.vehicles TO app_user;
 GRANT UPDATE (customer_id, plate, no_plate, type, make_id, make_other, model_id, model_other, year, color, vin, fuel,
-              engine) ON public.vehicles TO app_user;
+              engine, revision) ON public.vehicles TO app_user;
 GRANT SELECT ON public.vehicle_owners, public.customer_events, public.vehicle_makes, public.vehicle_models,
   public.vehicle_model_types TO app_user;
 
@@ -2105,13 +2140,23 @@ BEGIN
   NEW.has_whatsapp := coalesce(NEW.phone_line <> 'landline', false) OR NEW.landline_whatsapp;
   NEW.contact_phone := coalesce(app.phone_e164(NEW.contact_phone), NEW.contact_phone);
   NEW.id_number := coalesce(app.id_number_key(NEW.id_type, NEW.id_number), NEW.id_number);
+  NEW.email := lower(btrim(NEW.email, E' \t\r\n'));
+  -- What the edit form shows, changed: one more revision, and whose (F2-K2); from a page another save left behind, refused (MB051).
+  IF TG_OP = 'UPDATE' THEN
+    IF (NEW.kind, NEW.name, NEW.phone, NEW.landline_whatsapp, NEW.email, NEW.id_type, NEW.id_number, NEW.contact_name, NEW.contact_phone, NEW.notes)
+       IS DISTINCT FROM (OLD.kind, OLD.name, OLD.phone, OLD.landline_whatsapp, OLD.email, OLD.id_type, OLD.id_number, OLD.contact_name, OLD.contact_phone, OLD.notes) THEN
+      NEW.revision := app.next_revision(NEW.revision, OLD.revision);
+      NEW.updated_by := app.profile_id();
+    ELSE
+      NEW.revision := OLD.revision;
+    END IF;
+  END IF;
   -- A new identification is reception's check: past the limit it is refused before its uniqueness can answer (MB031).
   IF TG_OP = 'INSERT' THEN
     PERFORM app.record_id_check(NEW.id_type, app.id_number_key(NEW.id_type, NEW.id_number));
   ELSIF (NEW.id_type, NEW.id_number) IS DISTINCT FROM (OLD.id_type, OLD.id_number) THEN
     PERFORM app.record_id_check(NEW.id_type, app.id_number_key(NEW.id_type, NEW.id_number));
   END IF;
-  NEW.email := lower(btrim(NEW.email, E' \t\r\n'));
   -- The search's copies (R11), whatever the write sent.
   NEW.search_name := app.search_key(NEW.name);
   NEW.search_phone := nullif(regexp_replace(NEW.phone, '[^0-9]', '', 'g'), '');
@@ -2253,6 +2298,19 @@ BEGIN
   END IF;
   NEW.updated_at := now();
   NEW.plate := coalesce(app.plate_key(NEW.plate, NEW.no_plate), NEW.plate);
+  NEW.vin := app.strip_separators(NEW.vin);
+  -- ASCII only, as the server: upper() would make S of ſ, and the CHECK would take it.
+  IF NEW.vin ~ '^[A-Za-z0-9]+$' THEN NEW.vin := upper(NEW.vin); END IF;
+  -- What the edit form shows, changed: as a customer's (customers_guard); its owner is not in that form.
+  IF TG_OP = 'UPDATE' THEN
+    IF (NEW.plate, NEW.no_plate, NEW.type, NEW.make_id, NEW.make_other, NEW.model_id, NEW.model_other, NEW.year, NEW.color, NEW.vin, NEW.fuel, NEW.engine)
+       IS DISTINCT FROM (OLD.plate, OLD.no_plate, OLD.type, OLD.make_id, OLD.make_other, OLD.model_id, OLD.model_other, OLD.year, OLD.color, OLD.vin, OLD.fuel, OLD.engine) THEN
+      NEW.revision := app.next_revision(NEW.revision, OLD.revision);
+      NEW.updated_by := app.profile_id();
+    ELSE
+      NEW.revision := OLD.revision;
+    END IF;
+  END IF;
   -- A catalog make has a model of the type, a catalog model is of it (F2-G3, MB032); each checked when it or the type changes.
   IF NEW.make_id IS NOT NULL
      AND (TG_OP = 'INSERT' OR NEW.type IS DISTINCT FROM OLD.type OR NEW.make_id IS DISTINCT FROM OLD.make_id)
@@ -2267,9 +2325,6 @@ BEGIN
                      WHERE t.model_id = NEW.model_id AND t.type = NEW.type) THEN
     RAISE EXCEPTION 'vehicle_catalog_type' USING ERRCODE = 'MB032';
   END IF;
-  NEW.vin := app.strip_separators(NEW.vin);
-  -- ASCII only, as the server: upper() would make S of ſ, and the CHECK would take it.
-  IF NEW.vin ~ '^[A-Za-z0-9]+$' THEN NEW.vin := upper(NEW.vin); END IF;
   -- The search's copies (R11): the plate in one piece, the make and model by their names.
   NEW.search_plate := replace(app.search_key(NEW.plate), ' ', '');
   NEW.search_car := app.search_key(concat_ws(' ',
@@ -4358,9 +4413,19 @@ CREATE OR REPLACE FUNCTION app.live_signal() RETURNS trigger
   LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
   AS $$
 DECLARE
-  shop text := CASE WHEN TG_OP = 'DELETE' THEN OLD.shop_id ELSE NEW.shop_id END;
-  people text := 'shop:' || shop || ':customers';
+  shop text;
+  people text;
 BEGIN
+  -- Ajustes and «Mi perfil» open elsewhere (F2-K2): who edits the shop, and the person's own tabs.
+  IF TG_TABLE_NAME = 'shops' THEN
+    PERFORM app.live_send('shop:' || NEW.id || ':team', 'shop', NEW.id);
+    RETURN NULL;
+  ELSIF TG_TABLE_NAME = 'profiles' THEN
+    PERFORM app.live_send('person:' || NEW.id, 'profile', NEW.id);
+    RETURN NULL;
+  END IF;
+  shop := CASE WHEN TG_OP = 'DELETE' THEN OLD.shop_id ELSE NEW.shop_id END;
+  people := 'shop:' || shop || ':customers';
   IF TG_TABLE_NAME = 'customers' THEN
     PERFORM app.live_send(people, 'customer', CASE WHEN TG_OP = 'DELETE' THEN OLD.id ELSE NEW.id END);
   ELSIF TG_TABLE_NAME = 'vehicles' THEN
@@ -4437,6 +4502,10 @@ CREATE OR REPLACE TRIGGER live_signal_made AFTER INSERT ON public.reception_link
   FOR EACH ROW EXECUTE FUNCTION app.live_signal();
 CREATE OR REPLACE TRIGGER live_signal AFTER INSERT OR UPDATE OR DELETE ON public.customer_retention
   FOR EACH ROW EXECUTE FUNCTION app.live_signal();
+CREATE OR REPLACE TRIGGER live_signal AFTER UPDATE ON public.shops
+  FOR EACH ROW WHEN (OLD.revision <> NEW.revision) EXECUTE FUNCTION app.live_signal();
+CREATE OR REPLACE TRIGGER live_signal AFTER UPDATE ON public.profiles
+  FOR EACH ROW WHEN (OLD.revision <> NEW.revision) EXECUTE FUNCTION app.live_signal();
 CREATE OR REPLACE TRIGGER live_signal AFTER INSERT OR UPDATE OR DELETE ON public.memberships
   FOR EACH ROW EXECUTE FUNCTION app.live_signal();
 CREATE OR REPLACE TRIGGER live_signal AFTER INSERT OR UPDATE OR DELETE ON public.invitations
@@ -4479,12 +4548,12 @@ REVOKE ALL ON ALL FUNCTIONS IN SCHEMA app
     mechaboard_runtime;
 GRANT EXECUTE ON FUNCTION app.shop_id(), app.profile_id(), app.rank(public.role),
   app.manages(public.role, public.role), app.actor_role(), app.is_member(), app.hold_shop(uuid),
-  app.has_owner(uuid), app.invitation_emails_per_hour(), app.member_contacts(),
+  app.has_owner(uuid), app.invitation_emails_per_hour(), app.member_contacts(), app.next_revision(int, int),
   app.record_invitation_email(uuid, public.invitation_email_status) TO app_user;
 GRANT EXECUTE ON FUNCTION app.profile_id(), app.invitation_offer(text), app.accept_invitation(text, text),
   app.create_shop(text, text, text, text), app.shop_invitation_offer(text), app.pending_invitations(),
   app.accept_email_invitation(uuid), app.create_profile(text, text, public.role_form), app.was_removed(),
-  app.admin_listed() TO app_self;
+  app.admin_listed(), app.next_revision(int, int) TO app_self;
 GRANT EXECUTE ON FUNCTION app.shop_invitation_offer(text), app.code_requests_since(text, text, timestamptz),
   app.sign_in_allowed(text), app.allow_signup(text, text), app.link_tries_since(text, timestamptz) TO app_guest;
 -- The link's own layer (F2-J4): the page before the code, the code, the session, and what it opens.

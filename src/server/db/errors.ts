@@ -100,6 +100,10 @@ export class DuplicatePlateError extends Error {
     super("plate");
   }
 }
+// The page a save came from showed what someone else has changed since (docs/forms.md, "Someone else's save").
+export class StaleSaveError extends Error {
+  name = "StaleSaveError";
+}
 // An erased customer never changes, and gets no vehicle (amendment 3).
 export class CustomerErasedError extends Error {
   name = "CustomerErasedError";
@@ -198,6 +202,7 @@ const REFUSALS: Record<string, () => Error> = {
   MB047: () => new LinkNotAllowedError("reception_link_not_allowed"),
   // The server asks for the email first (makeLink, receiveReception, which holds the customer); only one removed meanwhile meets this.
   MB050: () => new CustomerEmailMissingError("customer_email_missing"),
+  MB051: () => new StaleSaveError("saved_elsewhere"),
   // The database alone counts a person's reloads (docs/forms.md).
   MB035: () => new ReloadLimitError("form_reload_limit"),
   // lock_timeout and statement_timeout (every context, limits.ts).

@@ -1,22 +1,25 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { useActionState, useRef } from "react";
 import { useKept } from "@/components/kept-form";
+import { useSavedElsewhere, type Saved } from "@/components/saved-elsewhere";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { AnswerToast, ToastGone, toast } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
 import { asSent } from "@/lib/as-sent";
-import type { Correctable } from "@/lib/corrections";
+import { correctHref, type Correctable } from "@/lib/corrections";
 import type { Drawing } from "@/lib/damage";
 import { STEP_PROBLEM } from "@/lib/reception";
-import { isFormStep, STEP_FIELDS, type StepValues } from "@/lib/step-values";
+import { STEP_FIELDS, stepParts, type StepValues } from "@/lib/step-values";
 import { staleSafe } from "@/lib/stale-action";
 import { useFieldErrors } from "@/lib/use-field-errors";
 import { useHydrated } from "@/lib/use-hydrated";
 import {
+  asFields,
   BROUGHT,
   LINKED,
+  meant,
   shownFields,
   StepFields,
 } from "../recibir/StepFields";
@@ -27,24 +30,22 @@ export function CorrectionForm({
   shopId,
   receptionId,
   step,
-  revision,
   formToken,
-  initial,
+  now,
+  me,
   drawing,
   cancelHref,
 }: {
   shopId: string;
   receptionId: string;
   step: Correctable;
-  // The reception as the page showed it: a correction from a page left behind is refused.
-  revision: number;
   formToken: string;
-  initial: StepValues;
+  // The reception as it is, and who corrected this part last.
+  now: Saved<StepValues>;
+  me: string;
   drawing: Drawing;
   cancelHref: string;
 }) {
-  // The page as first shown: the shop's live fetches re-render it, and a save is checked against what it showed.
-  const [shown] = useState(() => ({ revision, initial }));
   const kept = useKept();
   const [state, submit, pending] = useActionState(
     staleSafe(correctReceptionAction),
@@ -61,16 +62,27 @@ export function CorrectionForm({
     onChange(e);
   };
   const live = useHydrated();
-  const sent = state?.ok === false ? state.values : undefined;
-  const v = isFormStep(step)
-    ? asSent(shown.initial, sent, STEP_FIELDS[step])
-    : shown.initial;
+  const form = useRef<HTMLFormElement>(null);
+  const { drawn, sent, said, hidden, comparison, notice } = useSavedElsewhere({
+    form,
+    parts: stepParts(step),
+    what: "esta parte",
+    now,
+    me,
+    page: correctHref(receptionId, step),
+    state,
+    pending,
+    values: meant,
+    fields: asFields,
+  });
+  const v = asSent(drawn, sent, STEP_FIELDS[step]);
   const brought = sent
     ? sent[BROUGHT] === "1"
-    : !!(shown.initial.broughtByName || shown.initial.broughtByPhone);
-  const refused = refusalToast(state, shownFields(state, live));
+    : !!(drawn.broughtByName || drawn.broughtByPhone);
+  const refused = said ? null : refusalToast(state, shownFields(state, live));
   return (
     <form
+      ref={form}
       action={submit}
       onInput={settle}
       onChange={settle}
@@ -85,15 +97,16 @@ export function CorrectionForm({
       <input type="hidden" name="shopId" value={shopId} />
       <input type="hidden" name="receptionId" value={receptionId} />
       <input type="hidden" name="step" value={step} />
-      <input type="hidden" name="revision" value={shown.revision} />
       <input type="hidden" name="formToken" value={formToken} />
+      {hidden}
+      {comparison}
       <fieldset disabled={pending} className="grid gap-6">
         <StepFields
           step={step}
           values={v}
           brought={brought}
           sent={sent}
-          saved={shown.initial}
+          saved={drawn}
           errors={errors}
           setProblem={setProblem}
           drawing={drawing}
@@ -101,6 +114,7 @@ export function CorrectionForm({
           lastReported={null}
         />
       </fieldset>
+      {notice}
       <div className="flex flex-col gap-3 border-t-2 border-border-subtle pt-6 sm:flex-row sm:items-center">
         <Button
           type="submit"

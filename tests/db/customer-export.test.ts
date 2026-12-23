@@ -515,7 +515,7 @@ describe("what it holds", () => {
 
   it("every column that tells of the customer is in it", async () => {
     const LEFT_OUT: Record<string, string[]> = {
-      // Ids, and what the database derives.
+      // Ids, what the database derives, the save's own count and the staff who did it.
       customers: [
         "id",
         "shop_id",
@@ -523,6 +523,8 @@ describe("what it holds", () => {
         "erased_at",
         "phone_line",
         "landline_whatsapp",
+        "revision",
+        "updated_by",
         "search_name",
         "search_phone",
       ],
@@ -531,6 +533,8 @@ describe("what it holds", () => {
         "shop_id",
         "customer_id",
         "updated_at",
+        "revision",
+        "updated_by",
         "make_id",
         "make_other",
         "model_id",

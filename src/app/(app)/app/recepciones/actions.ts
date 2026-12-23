@@ -5,12 +5,14 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { acceptanceErrors } from "@/lib/acceptance";
 import {
+  type Correctable,
   correctHref,
   isCorrectable,
   VOID_REASON_MAX,
   voidHref,
 } from "@/lib/corrections";
 import type { FlashCode } from "@/lib/flash";
+import { baseIn } from "@/lib/form-changes";
 import {
   estimateHref,
   receptionFieldErrors,
@@ -18,6 +20,7 @@ import {
 } from "@/lib/reception";
 import { appUrl } from "@/lib/app-url";
 import { receiptMessage, receiptWhatsApp } from "@/lib/receipt-link";
+import { sameStep, STEP_FIELDS, type StepValues } from "@/lib/step-values";
 import { Refusal, shopAction } from "@/server/actions/build";
 import {
   addLinkEmail,
@@ -26,10 +29,15 @@ import {
 } from "@/server/modules/receptions/links";
 import {
   correctReception,
+  receptionById,
   setEstimate,
   voidReception,
 } from "@/server/modules/receptions/receptions";
-import { COULD_NOT_SAVE } from "@/server/modules/shops/messages";
+import {
+  COULD_NOT_SAVE,
+  SAVED_ELSEWHERE,
+} from "@/server/modules/shops/messages";
+import { valuesOf } from "../recibir/parts";
 
 // A received reception corrected or voided (F2-H2, R12): a field's problem at its field; one that changed meanwhile lands on its page, said.
 
@@ -37,10 +45,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const sent = z.record(z.string(), z.string());
 const PAGE: [string, "page"] = ["/app/recepciones/[id]", "page"];
 
-// What the page showed is no longer so: voided, corrected by someone else, reception's day over, or its customer erased.
+// What the page showed is no longer so: voided, reception's day over, or its customer erased.
 const AWAY: Partial<Record<string, FlashCode>> = {
   "recepcion.anulada": "correccion-anulada",
-  "recepcion.cambio": "correccion-cambio",
   "correccion.plazo": "correccion-plazo",
   "cliente.borrado": "correccion-borrado",
 };
@@ -69,11 +76,20 @@ function refuseFields(
   });
 }
 
+// Saved by someone else since the page showed it (docs/forms.md, "Someone else's save"): drawn again, the form compares.
+const stale = () =>
+  new Refusal(SAVED_ELSEWHERE, {
+    reason: "recepcion.cambio",
+    rowChanged: true,
+    tone: "warning",
+  });
+
 // «Guardar corrección»: one part as its page showed it (the revision), then the reception's page with the correction listed.
 export const correctReceptionAction = shopAction(
   {
     schema: sent,
     once: "receptionCorrect",
+    revalidate: [["/app/recepciones/[id]/corregir", "page"]],
     page: (form) => {
       const id = String(form.get("receptionId") ?? "");
       const n = Number(form.get("step"));
@@ -88,8 +104,19 @@ export const correctReceptionAction = shopAction(
       step === 2 && sentForm.broughtBy !== "1"
         ? { ...sentForm, broughtByName: "", broughtByPhone: "" }
         : sentForm;
-    const answer = await correctReception(ctx, id, step, form);
+    let answer = await correctReception(ctx, id, step, form);
+    if (!answer.ok && answer.codes.includes("recepcion.cambio")) {
+      const r = isCorrectable(step) ? await receptionById(ctx, id) : null;
+      // Another part, or the estimated date: this one is as the page drew it, so it is saved over the newer revision.
+      const base = baseIn<StepValues>(form, STEP_FIELDS[step as Correctable]);
+      if (r && base && sameStep(step as Correctable, valuesOf(r), base))
+        answer = await correctReception(ctx, id, step, {
+          ...form,
+          revision: String(r.revision),
+        });
+    }
     if (!answer.ok) {
+      if (answer.codes.includes("recepcion.cambio")) throw stale();
       const away = answer.codes.map((c) => AWAY[c]).find(Boolean);
       if (away && UUID.test(id)) {
         revalidatePath(...PAGE);
@@ -112,6 +139,7 @@ export const setEstimateAction = shopAction(
   {
     schema: sent,
     once: "receptionEstimate",
+    revalidate: [["/app/recepciones/[id]/fecha", "page"]],
     page: (form) => {
       const id = String(form.get("receptionId") ?? "");
       return UUID.test(id) ? estimateHref(id) : null;
@@ -121,6 +149,7 @@ export const setEstimateAction = shopAction(
     const id = form.receptionId ?? "";
     const answer = await setEstimate(ctx, id, form);
     if (!answer.ok) {
+      if (answer.codes.includes("recepcion.cambio")) throw stale();
       const away = answer.codes.includes("recepcion.anulada")
         ? "fecha-anulada"
         : answer.codes.includes("cliente.borrado")

@@ -3,9 +3,9 @@ import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { NotMemberError, RoleChangedError, withShop } from "@/server/db";
 import { ForbiddenError } from "@/shared/permissions";
-import { updateShop } from "@/server/modules/shops/admin";
 import { changeRole } from "@/server/modules/shops/members";
 import seed from "../../prisma/seed.json";
+import { saveShop } from "./support/open-page";
 import { rollback } from "./support/rollback";
 
 const [A, B] = seed.shops.map((s) => s.id);
@@ -324,7 +324,7 @@ describe("permissions on the server", () => {
   it("a mechanic cannot edit the shop or change roles", async () => {
     const ctx = { profileId: mechanicA, shopId: A, role: "mechanic" } as const;
     await expect(
-      updateShop(ctx, { ...seed.shops[0], name: "Otro nombre" }),
+      saveShop(ctx, { ...seed.shops[0], name: "Otro nombre" }),
     ).rejects.toThrow(ForbiddenError);
     await expect(
       changeRole(ctx, seed.memberships[1].id, "admin"),
@@ -333,7 +333,7 @@ describe("permissions on the server", () => {
 
   it("the owner edits its own shop, never shop B", async () => {
     const before = seed.shops[0].name;
-    await updateShop(ctxA, {
+    await saveShop(ctxA, {
       ...seed.shops[0],
       name: "Taller Ñandú Renombrado",
     });
@@ -341,7 +341,7 @@ describe("permissions on the server", () => {
       (await owner.query("SELECT name FROM shops WHERE id = $1", [A])).rows[0]
         .name,
     ).toBe("Taller Ñandú Renombrado");
-    await updateShop(ctxA, { ...seed.shops[0], name: before });
+    await saveShop(ctxA, { ...seed.shops[0], name: before });
     expect(
       (await owner.query("SELECT name FROM shops WHERE id = $1", [B])).rows[0]
         .name,
