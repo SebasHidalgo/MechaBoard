@@ -13,6 +13,7 @@ import { momentShown } from "@/lib/corrections";
 import { plateShown } from "@/lib/customer-display";
 import type { CustomerData } from "@/lib/customer-export";
 import { type ShopContext, withShop } from "@/server/db";
+import { customerTrail } from "@/server/modules/customers/customers";
 import { listMembershipEvents } from "@/server/modules/shops/members";
 import type { Role } from "@/shared/permissions";
 import { RECEIVED, TO_CUSTOMER } from "../support/received";
@@ -387,6 +388,11 @@ describe("what it holds", () => {
     await download(who.id);
     for (const table of ["membership_events", "customer_events"])
       expect(await lines(table), table).toEqual([line, line]);
+    expect(
+      (await customerTrail(shop.ctx.owner, who.id)).events
+        .slice(0, 2)
+        .map((e) => [e.action, e.actorId]),
+    ).toEqual(Array(2).fill(["customer.exported", line.actor_id]));
     const said = async () =>
       (
         await listMembershipEvents(shop.ctx.owner, { size: "todos" })
@@ -400,6 +406,51 @@ describe("what it holds", () => {
     await eraseCustomer(shop.ctx.owner, who.id);
     expect(await lines("membership_events")).toEqual([]);
     expect(await said()).toHaveLength(before);
+  });
+
+  it("both of who brought it come empty from the database: main's code, until the merge, prints an absent one as «undefined» (docs/deploy.md §5.1)", async () => {
+    const [first] = (await held(shop.ctx.owner))!.receptions;
+    expect(first).toMatchObject({
+      brought_by_name: null,
+      brought_by_phone: null,
+    });
+  });
+
+  it("an erasure at the same moment is waited for: nothing handed over, and no line that says who it was", async () => {
+    const was = await customer(shop, "Simultánea");
+    const c = await owner.connect();
+    try {
+      await c.query("BEGIN");
+      await c.query(
+        "SELECT set_config('app.profile_id', $1, true), set_config('app.shop_id', $2, true)",
+        [shop.ctx.owner.profileId, shop.shopId],
+      );
+      await c.query("UPDATE customers SET erased_at = now() WHERE id = $1", [
+        was.id,
+      ]);
+      const { rows } = await c.query("SELECT pg_backend_pid() AS pid");
+      const data = held(shop.ctx.owner, was.id);
+      await vi.waitFor(
+        async () => {
+          const waiting = await owner.query(
+            "SELECT 1 FROM pg_stat_activity WHERE $1::int = ANY (pg_blocking_pids(pid))",
+            [rows[0].pid],
+          );
+          expect(waiting.rowCount).toBe(1);
+        },
+        { timeout: 1_500, interval: 20 },
+      );
+      await c.query("COMMIT");
+      expect(await data).toBeNull();
+    } finally {
+      await c.query("ROLLBACK");
+      c.release();
+    }
+    const { rowCount } = await owner.query(
+      "SELECT 1 FROM membership_events WHERE customer_id = $1",
+      [was.id],
+    );
+    expect(rowCount).toBe(0);
   });
 
   it("a photo Storage does not hand over is said, and the rest still comes", async () => {

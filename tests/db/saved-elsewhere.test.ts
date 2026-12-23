@@ -155,6 +155,30 @@ describe("the server", () => {
       (e: unknown) => (e instanceof StaleSaveError ? "stale" : String(e)),
     );
 
+  it("two saves over one revision at the same instant: one lands, the other is refused by the row's own count", async () => {
+    for (let i = 0; i < 5; i++) {
+      const c = (await customerById(shop.ctx.owner, customer))!;
+      const base = { kind: "person" as const, phone: c.contacts!.phone! };
+      const names = [`Inés Ñ ${i}`, `Olga Ñ ${i}`];
+      const said = await Promise.all(
+        [shop.ctx.admin, shop.ctx.reception].map((ctx, n) =>
+          outcome(
+            updateCustomer(
+              ctx,
+              customer,
+              { ...base, name: names[n] },
+              c.revision,
+            ),
+          ),
+        ),
+      );
+      expect([...said].sort()).toEqual(["saved", "stale"]);
+      const now = (await customerById(shop.ctx.owner, customer))!;
+      expect(now.name).toBe(names[said.indexOf("saved")]);
+      expect(now.revision).toBe(c.revision + 1);
+    }
+  });
+
   it("a customer: two people save from the same page, and the second is refused with nothing lost", async () => {
     const c = (await customerById(shop.ctx.owner, customer))!;
     const phone = mobile();

@@ -42,7 +42,7 @@ app.delete_account(text) → text: plpgsql, volatile, SECURITY DEFINER, search_p
 app.delete_empty_accounts(uuid) → integer: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.email_hash(text) → text: sql, immutable, invoker, search_path="", owner <owner>
 app.email_key(text) → text: sql, immutable, invoker, search_path="", owner <owner>
-app.erase_due_customers(integer) → record: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
+app.erase_due_customer(uuid,uuid) → boolean: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.forget_auth_log(uuid,text) → void: sql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.form_key() → text: sql, stable, invoker, search_path="", owner <owner>
 app.form_person() → uuid: sql, stable, invoker, search_path="", owner <owner>

@@ -10,9 +10,12 @@ column public.customer_id_checks.id: app_user SELECT
 column public.customer_id_checks.id_hash: app_user SELECT
 column public.customer_id_checks.profile_id: app_user SELECT
 column public.customer_id_checks.shop_id: app_user SELECT
+column public.customer_retention.customer_id: app_job SELECT
 column public.customer_retention.customer_id: app_user SELECT
 column public.customer_retention.kept_until: app_user SELECT, UPDATE
+column public.customer_retention.noticed_at: app_job SELECT
 column public.customer_retention.noticed_at: app_user SELECT
+column public.customer_retention.shop_id: app_job SELECT
 column public.customer_retention.shop_id: app_user SELECT
 column public.customers.contact_name: app_user INSERT, UPDATE
 column public.customers.contact_phone: app_user INSERT, UPDATE
@@ -320,7 +323,7 @@ function app.damage_zones(text): app_user EXECUTE
 function app.damages_ok(text,jsonb): app_user EXECUTE
 function app.delete_abandoned_accounts(): app_job EXECUTE
 function app.delete_empty_accounts(uuid): app_job EXECUTE
-function app.erase_due_customers(integer): app_job EXECUTE
+function app.erase_due_customer(uuid,uuid): app_job EXECUTE
 function app.form_key(): app_form EXECUTE
 function app.form_person(): app_form EXECUTE
 function app.has_owner(uuid): app_onboarding EXECUTE

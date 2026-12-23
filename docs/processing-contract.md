@@ -4,7 +4,7 @@ The draft of what each shop and MechaBoard agree about the shop's customers' dat
 
 Each clause names the rule it stands on. What the lawyer or Guillermo has to settle first is in «Before a shop accepts it», at the end.
 
-## The text (draft 0.1, 22 de diciembre de 2026)
+## The text (draft 0.2, 23 de diciembre de 2026)
 
 **Contrato de encargo de tratamiento de datos personales**
 

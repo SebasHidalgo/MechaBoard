@@ -271,7 +271,7 @@ describe("/privacidad", () => {
     const part = (name: string) =>
       sql.split(`CREATE OR REPLACE FUNCTION app.${name}(`)[1].split("$$;")[0];
     expect(part("customer_due")).toContain("interval '5 years'");
-    expect(part("erase_due_customers")).toContain("interval '30 days'");
+    expect(part("erase_due_customer")).toContain("interval '30 days'");
     expect(part("customer_retention_guard")).toContain("interval '1 year'");
   });
 

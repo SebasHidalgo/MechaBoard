@@ -205,9 +205,10 @@ const REFUSALS: Record<string, () => Error> = {
   MB051: () => new StaleSaveError("saved_elsewhere"),
   // The database alone counts a person's reloads (docs/forms.md).
   MB035: () => new ReloadLimitError("form_reload_limit"),
-  // lock_timeout and statement_timeout (every context, limits.ts).
+  // lock_timeout and statement_timeout (every context, limits.ts), and two saves each waiting for the other.
   "55P03": () => new BusyError("lock_timeout"),
   "57014": () => new BusyError("statement_timeout"),
+  "40P01": () => new BusyError("deadlock"),
 };
 // Unique keys the app relies on.
 const UNIQUE: Record<string, () => Error> = {

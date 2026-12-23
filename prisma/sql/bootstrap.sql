@@ -3009,6 +3009,8 @@ BEGIN
   IF app.actor_role() IS DISTINCT FROM 'owner' THEN
     RAISE EXCEPTION 'customer_contacts_not_allowed' USING ERRCODE = 'MB030';
   END IF;
+  -- An erasure under way ends first: what it took is not handed over, nor its line named.
+  PERFORM 1 FROM public.customers c WHERE c.shop_id = shop AND c.id = customer FOR SHARE;
   held := (
     SELECT jsonb_build_object(
       'customer', jsonb_build_object('kind', c.kind, 'name', c.name, 'phone', c.phone, 'has_whatsapp', c.has_whatsapp,
@@ -3043,7 +3045,8 @@ BEGIN
           'odometer_unreadable', r.odometer_unreadable, 'fuel', r.fuel, 'fuel_unreadable', r.fuel_unreadable,
           'damage_drawing', r.damage_drawing, 'damages', r.damages, 'belongings', r.belongings,
           'belongings_note', r.belongings_note, 'photos_none_reason', r.photos_none_reason)
-          || jsonb_build_object('notice_version', r.notice_version, 'received_at', r.received_at, 'promised_at', r.promised_at, 'accepted_via', r.accepted_via,
+          -- Empty for main's code, which prints an absent one as «undefined»; gone in f2k2-followup (docs/deploy.md §5.1).
+          || jsonb_build_object('brought_by_name', NULL, 'brought_by_phone', NULL, 'notice_version', r.notice_version, 'received_at', r.received_at, 'promised_at', r.promised_at, 'accepted_via', r.accepted_via,
           -- Whoever brought the vehicle is someone else (F2-K2): never named, nor as who accepted.
           'accepted_by', CASE WHEN NOT b.accepted THEN r.accepted_by END, 'accepted_by_bringer', b.accepted, 'accepted_email', r.accepted_email, 'accepted_at', r.accepted_at,
           'terms_version', r.terms_version, 'terms_text', r.terms_text, 'voided_at', r.voided_at, 'void_reason', r.void_reason,
@@ -3147,47 +3150,54 @@ BEGIN
   END IF;
   DELETE FROM public.customer_retention k WHERE k.noticed_at IS NOT NULL AND NOT app.customer_due(k.shop_id, k.customer_id);
   INSERT INTO public.customer_retention AS k (shop_id, customer_id, noticed_at)
-  SELECT c.shop_id, c.id, now() FROM public.customers c
-  WHERE c.erased_at IS NULL AND c.created_at <= now() - interval '5 years'
-    AND NOT EXISTS (SELECT 1 FROM public.customer_retention o
-                    WHERE o.shop_id = c.shop_id AND o.customer_id = c.id AND (o.noticed_at IS NOT NULL OR o.kept_until > now()))
-    AND app.customer_due(c.shop_id, c.id)
-  ORDER BY c.created_at, c.id LIMIT most
+  SELECT x.shop_id, x.id, now() FROM (
+    -- Whoever came lately goes first, in one pass over everyone: app.customer_due, the whole rule, is asked of a hundred at most.
+    SELECT c.shop_id, c.id FROM public.customers c
+    WHERE c.erased_at IS NULL AND c.created_at <= now() - interval '5 years'
+      AND NOT EXISTS (SELECT 1 FROM public.customer_retention o
+                      WHERE o.shop_id = c.shop_id AND o.customer_id = c.id AND (o.noticed_at IS NOT NULL OR o.kept_until > now()))
+      AND NOT EXISTS (SELECT 1 FROM public.receptions r
+                      WHERE r.shop_id = c.shop_id AND r.customer_id = c.id
+                        AND (r.status = 'draft' OR r.received_at > now() - interval '5 years'))
+    ORDER BY c.created_at, c.id LIMIT most) x
+  WHERE app.customer_due(x.shop_id, x.id)
   ON CONFLICT (shop_id, customer_id) DO UPDATE SET noticed_at = now(), kept_until = NULL;
   GET DIAGNOSTICS noticed = ROW_COUNT;
   RETURN noticed;
 END
 $$;
--- 30 days after the notice with no answer, R16's erasure, by no person; still due once their receptions are held, as the owner's own erasure holds them. How many notices it answered.
-CREATE OR REPLACE FUNCTION app.erase_due_customers(most int, OUT answered int, OUT erased int)
+-- 30 days after the notice with no answer, R16's erasure, by no person, one customer a transaction; false once they came back or were kept.
+DROP POLICY IF EXISTS customer_retention_ended ON public.customer_retention;
+GRANT SELECT (shop_id, customer_id, noticed_at) ON public.customer_retention TO app_job;
+CREATE POLICY customer_retention_ended ON public.customer_retention
+  FOR SELECT TO app_job
+  USING ((SELECT app.job_kind()) = 'customer_retention' AND noticed_at <= now() - interval '30 days');
+CREATE OR REPLACE FUNCTION app.erase_due_customer(shop uuid, customer uuid) RETURNS boolean
   LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
   AS $$
-DECLARE
-  k record;
 BEGIN
   IF app.job_kind() IS DISTINCT FROM 'customer_retention' THEN
     RAISE EXCEPTION 'customer_retention_job' USING ERRCODE = 'insufficient_privilege';
   END IF;
-  answered := 0;
-  erased := 0;
-  FOR k IN
-    SELECT o.shop_id, o.customer_id FROM public.customer_retention o
-    WHERE o.noticed_at <= now() - interval '30 days'
-    ORDER BY o.noticed_at, o.customer_id LIMIT most FOR UPDATE SKIP LOCKED
-  LOOP
-    PERFORM app.hold_reception(r.id) FROM (
-      SELECT x.id FROM public.receptions x
-      WHERE x.shop_id = k.shop_id AND (x.customer_id = k.customer_id
-        OR x.vehicle_id IN (SELECT v.id FROM public.vehicles v WHERE v.shop_id = k.shop_id AND v.customer_id = k.customer_id))
-      ORDER BY x.id) r;
-    IF app.customer_due(k.shop_id, k.customer_id) THEN
-      UPDATE public.customers c SET erased_at = now() WHERE c.shop_id = k.shop_id AND c.id = k.customer_id;
-      erased := erased + 1;
-    ELSE
-      DELETE FROM public.customer_retention o WHERE o.shop_id = k.shop_id AND o.customer_id = k.customer_id;
-    END IF;
-    answered := answered + 1;
-  END LOOP;
+  -- Every lock in the owner's own erasure's order, so neither waits for the other in a circle: their receptions, the customer, the notice.
+  PERFORM app.hold_reception(r.id) FROM (
+    SELECT x.id FROM public.receptions x
+    WHERE x.shop_id = shop AND (x.customer_id = customer
+      OR x.vehicle_id IN (SELECT v.id FROM public.vehicles v WHERE v.shop_id = shop AND v.customer_id = customer))
+    ORDER BY x.id) r;
+  -- A reception starting now holds its customer's key: this waits for it, and the check below sees it.
+  PERFORM 1 FROM public.customers c WHERE c.shop_id = shop AND c.id = customer FOR UPDATE;
+  PERFORM 1 FROM public.customer_retention o
+  WHERE o.shop_id = shop AND o.customer_id = customer AND o.noticed_at <= now() - interval '30 days' FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN false;
+  END IF;
+  IF NOT app.customer_due(shop, customer) THEN
+    DELETE FROM public.customer_retention o WHERE o.shop_id = shop AND o.customer_id = customer;
+    RETURN false;
+  END IF;
+  UPDATE public.customers c SET erased_at = now() WHERE c.shop_id = shop AND c.id = customer;
+  RETURN true;
 END
 $$;
 
@@ -4573,7 +4583,7 @@ GRANT EXECUTE ON FUNCTION app.pilot_requests_since(text, timestamptz), app.pilot
 GRANT EXECUTE ON FUNCTION app.form_key(), app.form_person() TO app_form;
 GRANT EXECUTE ON FUNCTION app.job_kind(), app.delete_empty_accounts(uuid), app.delete_abandoned_accounts(),
   app.prune_auth_log(), app.pilot_ip_hashes_due(), app.queue_stray_photo_files(), app.hold_reception(uuid),
-  app.notice_due_customers(int), app.erase_due_customers(int), app.id_checks_from() TO app_job;
+  app.notice_due_customers(int), app.erase_due_customer(uuid, uuid), app.id_checks_from() TO app_job;
 GRANT EXECUTE ON FUNCTION app.invitations_open_per_shop(), app.invitations_per_hour() TO app_user;
 -- Customers and vehicles (section 16): the guards' normalizers and check count run as the writer; the two ways to contacts.
 GRANT EXECUTE ON FUNCTION app.strip_separators(text), app.plate_key(text, boolean), app.phone_e164(text),

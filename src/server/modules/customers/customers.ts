@@ -279,11 +279,14 @@ export async function savedBy(db: Prisma.TransactionClient, id: string | null) {
   return id ? { id, name: (await namesOf(db, [id])).get(id) ?? null } : null;
 }
 
-// A customer's own lines (F2-H3): created, edited or erased, a vehicle added or passed, a reception received.
+// A customer's own lines (F2-H3): created, edited, downloaded, kept or erased, a vehicle added or passed, a reception received.
 const CUSTOMER_LINES = [
   "customer.created",
   "customer.updated",
   "customer.erased",
+  "customer.expired",
+  "customer.kept",
+  "customer.exported",
   "vehicle.created",
   "vehicle.owner_changed",
   "vehicle.owner_left",

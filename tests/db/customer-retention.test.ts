@@ -1,11 +1,16 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type pg from "pg";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { CustomerErasedError } from "@/server/db";
 import type { Role } from "@/shared/permissions";
 import {
   eraseDueCustomers,
   customersDue,
   keepCustomer,
 } from "@/server/modules/customers/retention";
-import { eraseCustomer } from "@/server/modules/customers/customers";
+import {
+  customerTrail,
+  eraseCustomer,
+} from "@/server/modules/customers/customers";
 import { listMembershipEvents } from "@/server/modules/shops/members";
 import { runRetention } from "@/server/modules/retention";
 import { ANSWERED, RECEIVED, TO_CUSTOMER } from "../support/received";
@@ -214,6 +219,11 @@ describe("«Conservar»", () => {
       [c.id],
     );
     expect(own.rows).toEqual([{ actor_id: shop.ctx.owner.profileId }]);
+    expect((await customerTrail(shop.ctx.owner, c.id)).events[0]).toMatchObject(
+      {
+        action: "customer.kept",
+      },
+    );
 
     await dated(
       "customer_retention",
@@ -319,6 +329,173 @@ describe("erased", () => {
       size: 20,
     });
     expect(JSON.stringify(events)).not.toContain(today.id);
+    // The page of who was erased says how, as it says it of an erasure by hand.
+    expect(
+      (await customerTrail(shop.ctx.owner, today.id)).events[0],
+    ).toMatchObject({ action: "customer.expired", actorId: null });
+  });
+});
+
+describe("many at once, and what cannot be erased", () => {
+  it("over a hundred notices and erasures in one run; the owner's list shows ten and how many there are", async () => {
+    const t = await teamShop("vencen muchos");
+    try {
+      await owner.query(
+        "INSERT INTO customers (shop_id, kind, name, phone) SELECT $1, 'person', 'Ñ Muchos ' || n, '+5068' || (1000000 + n) FROM generate_series(1, 101) n",
+        [t.shopId],
+      );
+      await dated(
+        "customers",
+        "UPDATE customers SET created_at = now() - interval '6 years' WHERE shop_id = $1",
+        [t.shopId],
+      );
+      const { noticed } = await eraseDueCustomers();
+      expect(noticed).toBeGreaterThanOrEqual(101);
+      const list = await customersDue(t.ctx.owner);
+      expect(list.total).toBe(101);
+      expect(list.customers).toHaveLength(10);
+      await dated(
+        "customer_retention",
+        "UPDATE customer_retention SET noticed_at = now() - interval '30 days' WHERE shop_id = $1",
+        [t.shopId],
+      );
+      expect((await eraseDueCustomers()).erased).toBeGreaterThanOrEqual(101);
+      const { rows } = await owner.query(
+        "SELECT count(*)::int AS named FROM customers WHERE shop_id = $1 AND name IS NOT NULL",
+        [t.shopId],
+      );
+      expect(rows[0].named).toBe(0);
+    } finally {
+      await t.cleanUp();
+    }
+  }, 30_000);
+
+  it("one whose erasure fails stops no other, nor the notices, nor the day's other deletions; the run still ends in an error", async () => {
+    const [stuck, next, fresh] = [
+      await customer("9 years", "6 years"),
+      await customer("9 years", "6 years"),
+      await customer("5 years -1 days"),
+    ];
+    await eraseDueCustomers();
+    await noticedAgo(stuck.id, "32 days");
+    await noticedAgo(next.id, "31 days");
+    await dated(
+      "customers",
+      "UPDATE customers SET created_at = now() - interval '5 years' WHERE id = $1",
+      [fresh.id],
+    );
+    await owner.query(
+      "INSERT INTO link_tries (ip_hash, created_at) VALUES ('prueba-atascada', now() - interval '2 hours')",
+    );
+    await owner.query(
+      `CREATE FUNCTION public.prueba_atascada() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'atascada'; END $$;
+       CREATE TRIGGER prueba_atascada BEFORE UPDATE ON public.customers FOR EACH ROW WHEN (OLD.id = '${stuck.id}') EXECUTE FUNCTION public.prueba_atascada()`,
+    );
+    try {
+      await expect(runRetention(new Date())).rejects.toThrow(/customers/);
+    } finally {
+      await owner.query("DROP FUNCTION public.prueba_atascada() CASCADE");
+    }
+    expect((await person(stuck.id)).name).toBe(NAME);
+    expect((await person(next.id)).name).toBeNull();
+    expect((await row(fresh.id)).noticed_at).not.toBeNull();
+    const { rowCount } = await owner.query(
+      "SELECT 1 FROM link_tries WHERE ip_hash = 'prueba-atascada'",
+    );
+    expect(rowCount).toBe(0);
+    // The next day takes it, once nothing stops it.
+    await runRetention(new Date());
+    expect((await person(stuck.id)).name).toBeNull();
+  });
+});
+
+describe("the job against someone at work at the same moment", () => {
+  const expiredNotice = async () => {
+    const c = await customer("9 years", "6 years");
+    await eraseDueCustomers();
+    await noticedAgo(c.id, "31 days");
+    return c;
+  };
+  /** Runs the job while `work`'s transaction is open, committed once the job waits for it. */
+  async function meanwhile(work: (c: pg.PoolClient) => Promise<unknown>) {
+    const c = await owner.connect();
+    try {
+      await c.query("BEGIN");
+      await work(c);
+      const { rows } = await c.query("SELECT pg_backend_pid() AS pid");
+      const job = eraseDueCustomers();
+      await vi.waitFor(
+        async () => {
+          const waiting = await owner.query(
+            "SELECT 1 FROM pg_stat_activity WHERE $1::int = ANY (pg_blocking_pids(pid))",
+            [rows[0].pid],
+          );
+          expect(waiting.rowCount).toBe(1);
+        },
+        { timeout: 1_500, interval: 20 },
+      );
+      await c.query("COMMIT");
+      return await job;
+    } finally {
+      await c.query("ROLLBACK");
+      c.release();
+    }
+  }
+
+  it("a reception being started keeps them", async () => {
+    const c = await expiredNotice();
+    const { rows } = await owner.query(
+      "INSERT INTO vehicles (shop_id, customer_id, plate, type) VALUES ($1, $2, $3, 'automobile') RETURNING id",
+      [shop.shopId, c.id, plateOf("VE")],
+    );
+    await meanwhile((tx) =>
+      tx.query(
+        "INSERT INTO receptions (shop_id, vehicle_id, customer_id) VALUES ($1, $2, $3)",
+        [shop.shopId, rows[0].id, c.id],
+      ),
+    );
+    expect((await person(c.id)).name).toBe(NAME);
+    expect(
+      (
+        await owner.query(
+          "SELECT 1 FROM receptions WHERE vehicle_id = $1 AND status = 'draft'",
+          [rows[0].id],
+        )
+      ).rowCount,
+    ).toBe(1);
+  });
+
+  it("«Conservar» or an erasure, whichever came first, and never an error", async () => {
+    const all = [];
+    for (let i = 0; i < 6; i++) all.push(await expiredNotice());
+    const [kept] = await Promise.all([
+      Promise.all(all.map((c) => keepCustomer(shop.ctx.owner, c.id))),
+      eraseDueCustomers(),
+    ]);
+    for (const [i, c] of all.entries()) {
+      expect((await person(c.id)).name).toBe(kept[i] ? NAME : null);
+      expect((await row(c.id))?.kept_until ?? null).toEqual(
+        kept[i] ? expect.any(Date) : null,
+      );
+    }
+  });
+
+  it("«Borrar ahora» at the same moment: erased once, with one line", async () => {
+    const c = await expiredNotice();
+    const before =
+      (await lines("customer.erased")).length +
+      (await lines("customer.expired")).length;
+    const [mine] = await Promise.allSettled([
+      eraseCustomer(shop.ctx.owner, c.id, NAME),
+      eraseDueCustomers(),
+    ]);
+    if (mine.status === "rejected")
+      expect(mine.reason).toBeInstanceOf(CustomerErasedError);
+    expect((await person(c.id)).name).toBeNull();
+    expect(
+      (await lines("customer.erased")).length +
+        (await lines("customer.expired")).length,
+    ).toBe(before + 1);
   });
 });
 
@@ -392,7 +569,7 @@ describe("who may, and only in their shop", () => {
   it("only the daily job's own kind notices and erases", async () => {
     for (const call of [
       "SELECT app.notice_due_customers(100)",
-      "SELECT app.erase_due_customers(100)",
+      "SELECT app.erase_due_customer(gen_random_uuid(), gen_random_uuid())",
     ]) {
       expect(await as("app_user", ctx(shop, "owner"), call)).toBe("42501");
       expect(await as("app_job", { job: "reception_drafts" }, call)).toBe(
@@ -402,5 +579,19 @@ describe("who may, and only in their shop", () => {
         await as("app_job", { job: "customer_retention" }, call),
       ).toBeInstanceOf(Array);
     }
+    // It reads whose 30 days ended, and nothing of a notice still running.
+    const c = await customer("6 years");
+    await eraseDueCustomers();
+    const ended = (job: string) =>
+      as(
+        "app_job",
+        { job },
+        "SELECT customer_id FROM customer_retention WHERE customer_id = $1",
+        [c.id],
+      );
+    expect(await ended("customer_retention")).toEqual([]);
+    await noticedAgo(c.id, "30 days");
+    expect(await ended("customer_retention")).toEqual([{ customer_id: c.id }]);
+    expect(await ended("reception_drafts")).toEqual([]);
   });
 });

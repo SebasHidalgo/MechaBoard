@@ -441,10 +441,10 @@ model Customer {
   contactName      String?            @map("contact_name")
   contactPhone     String?            @map("contact_phone")
   notes            String?
-  // Both the database's: Prisma sends neither.
   // Counts the changes its form shows, and who made the last (docs/forms.md, "Someone else's save"); no foreign key, as a reception's.
   revision         Int                @default(dbgenerated("1"))
   updatedBy        String?            @map("updated_by") @db.Uuid
+  // Both the database's: Prisma sends neither.
   createdAt        DateTime           @default(dbgenerated("now()")) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime           @default(dbgenerated("now()")) @map("updated_at") @db.Timestamptz(6)
   erasedAt         DateTime?          @map("erased_at") @db.Timestamptz(6)

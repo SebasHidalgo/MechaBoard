@@ -191,7 +191,7 @@ export const DEFINER_FUNCTIONS = {
   app_job: [
     // Retention's daily pass (F2-K2): only for the job of that name, and only who is due.
     "app.notice_due_customers(most integer)",
-    "app.erase_due_customers(most integer, OUT answered integer, OUT erased integer)",
+    "app.erase_due_customer(shop uuid, customer uuid)",
     "app.delete_abandoned_accounts()",
     "app.delete_empty_accounts(account uuid)",
     "app.pilot_ip_hashes_due()",

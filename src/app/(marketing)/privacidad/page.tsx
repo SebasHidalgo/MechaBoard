@@ -101,8 +101,8 @@ export default function Privacidad() {
             De cada taller guardamos su nombre, su cantón y su teléfono; quién
             es parte del taller y con qué rol; las invitaciones de equipo (con
             el correo, si se mandó por correo); y el historial del taller: quién
-            entró, quién salió, qué rol cambió, y quién corrigió o anuló una
-            recepción, o descargó, conservó o borró los datos de un cliente.
+            entró, quién salió, qué rol cambió, y quién cambió, anuló o descartó
+            una recepción, o descargó, conservó o borró los datos de un cliente.
           </p>
           <p>
             Dentro de un taller, todas las personas ven el nombre y el rol de
@@ -260,7 +260,7 @@ export default function Privacidad() {
             los correos con códigos los envía Resend: los tres, en Estados
             Unidos. El aviso que cada taller le da a su cliente lo dice.
           </p>
-          {/* R15, F2-K2: app.customer_due, app.erase_due_customers. */}
+          {/* R15, F2-K2: app.customer_due, app.erase_due_customer. */}
           <p>
             Mientras el taller no borre a un cliente, sus datos, sus recepciones
             y sus fotos se conservan, hasta 5 años después de su última
