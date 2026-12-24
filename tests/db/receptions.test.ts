@@ -548,6 +548,7 @@ describe("receiving at the counter (F2-H)", () => {
       `status = 'received', accepted_by = 'Ana Ñ', notice_version = '1.1', ${TEXT}`,
       `status = 'received', accepted_by = 'Ana Ñ', terms_version = '1.1', ${TEXT}`,
       `status = 'received', accepted_by = 'Ana Ñ', terms_version = '1.1', notice_version = '9.9', ${TEXT}`,
+      `status = 'received', accepted_by = 'Ana Ñ', terms_version = '1.1', notice_version = '1.0', ${TEXT}`,
       "status = 'received', accepted_by = 'Ana Ñ', terms_version = '1.1', notice_version = '1.1'",
       `status = 'received', accepted_by = 'Ana Ñ', terms_version = '1.1', notice_version = '1.1', terms_text = '${"Ñ".repeat(2001)}'`,
       `status = 'received', accepted_by = 'Ana Ñ', terms_version = '2.0', notice_version = '1.1', ${TEXT}`,

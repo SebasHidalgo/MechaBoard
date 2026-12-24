@@ -3425,7 +3425,7 @@ BEGIN
         RAISE EXCEPTION 'customer_erased' USING ERRCODE = 'MB029';
       END IF;
       -- With the privacy notice they had before them (R14, F2-K2).
-      IF NEW.notice_version IS NULL THEN
+      IF NEW.notice_version IS NULL OR NEW.notice_version = '1.0' THEN
         RAISE EXCEPTION 'reception_notice_version' USING ERRCODE = 'check_violation', CONSTRAINT = 'receptions_notice_version';
       END IF;
       reason := NEW.accepted_by;
@@ -3630,7 +3630,7 @@ BEGIN
     END IF;
     -- At the counter, by the member receiving it on the customer's behalf (amendment 1; the database's owner, no member, names one); or, the customer not there, pending their acceptance through the link (F2-J3), whose name and time are the customer's to write.
     IF NEW.accepted_via IS DISTINCT FROM 'link' THEN
-      IF NEW.notice_version IS NULL THEN
+      IF NEW.notice_version IS NULL OR NEW.notice_version = '1.0' THEN
         RAISE EXCEPTION 'reception_notice_version' USING ERRCODE = 'check_violation', CONSTRAINT = 'receptions_notice_version';
       END IF;
       NEW.accepted_via := 'counter';

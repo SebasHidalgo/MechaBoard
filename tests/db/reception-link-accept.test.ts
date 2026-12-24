@@ -223,7 +223,7 @@ describe("app.reception_accept", () => {
     expect((await receipt(link)).pending).toBe(false);
   });
 
-  it("keeps the notice's version with the acceptance (F2-K2): none while it waits, never without one or with an unknown one, and no member changes it after", async () => {
+  it("keeps the notice's version with the acceptance (F2-K2): none while it waits, never without one, with an unknown one or with the 1.0 before it, and no member changes it after", async () => {
     const [waiting, wrong] = [
       await receivedAs(PENDING),
       await receivedAs(PENDING),
@@ -231,8 +231,16 @@ describe("app.reception_accept", () => {
     expect((await row(waiting.id)).notice_version).toBeNull();
     const third = await linkTo(wrong.id);
     const shown = (await receipt(third)).seen as string;
-    expect(await accept(third, "Ana Ñ", shown, ip(), null)).toBe("23514");
-    expect(await accept(third, "Ana Ñ", shown, ip(), "9.9")).toBe("23514");
+    for (const notice of [null, "9.9", "1.0"])
+      expect(await accept(third, "Ana Ñ", shown, ip(), notice)).toBe("23514");
+    expect(
+      await as(
+        "app_guest",
+        {},
+        "SELECT app.reception_accept($1, $2, $3, 'Ana Ñ', $4)",
+        [hash(third.token), ip(), hash(third.session), shown],
+      ),
+    ).toBe("42883");
     expect((await row(wrong.id)).accepted_at).toBeNull();
     expect(await accept(third, "Ana Ñ", shown)).toBe("aceptada");
     await as(
