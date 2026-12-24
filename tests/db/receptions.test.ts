@@ -102,7 +102,7 @@ const receive = (id: string, db: pg.Pool | pg.PoolClient = owner) =>
   });
 // As the counter receives it (F2-H, F2-J3): the status, who accepted and the text; the database sets the rest.
 const ACCEPTED =
-  "status = 'received', accepted_by = $2, terms_version = '1.1', terms_text = 'El cliente revisó y está de acuerdo.'";
+  "status = 'received', accepted_by = $2, terms_version = '1.1', notice_version = '1.1', terms_text = 'El cliente revisó y está de acuerdo.'";
 const counter = (
   id: string,
   name = "Ana Ñ Acepta",
@@ -539,24 +539,27 @@ describe("receiving at the counter (F2-H)", () => {
     expect((await row(d.id)).status).toBe("draft");
   });
 
-  it("needs a name, the text and its version, 1.1 since F2-J3; never a date", async () => {
+  it("needs a name, the text and its version, 1.1 since F2-J3, and the notice's (R14, F2-K2); never a date", async () => {
     const d = await ready();
     const TEXT = "terms_text = 'El cliente revisó y está de acuerdo.'";
     const sets = [
-      `status = 'received', accepted_by = '   ', terms_version = '1.1', ${TEXT}`,
-      `status = 'received', terms_version = '1.1', ${TEXT}`,
-      `status = 'received', accepted_by = 'Ana Ñ', ${TEXT}`,
-      "status = 'received', accepted_by = 'Ana Ñ', terms_version = '1.1'",
-      `status = 'received', accepted_by = 'Ana Ñ', terms_version = '1.1', terms_text = '${"Ñ".repeat(2001)}'`,
-      `status = 'received', accepted_by = 'Ana Ñ', terms_version = '2.0', ${TEXT}`,
-      `status = 'received', accepted_by = 'Ana Ñ', terms_version = '1.0', ${TEXT}`,
-      `status = 'received', accepted_by = '${"Ñ".repeat(121)}', terms_version = '1.1', ${TEXT}`,
+      `status = 'received', accepted_by = '   ', terms_version = '1.1', notice_version = '1.1', ${TEXT}`,
+      `status = 'received', terms_version = '1.1', notice_version = '1.1', ${TEXT}`,
+      `status = 'received', accepted_by = 'Ana Ñ', notice_version = '1.1', ${TEXT}`,
+      `status = 'received', accepted_by = 'Ana Ñ', terms_version = '1.1', ${TEXT}`,
+      `status = 'received', accepted_by = 'Ana Ñ', terms_version = '1.1', notice_version = '9.9', ${TEXT}`,
+      `status = 'received', accepted_by = 'Ana Ñ', terms_version = '1.1', notice_version = '1.0', ${TEXT}`,
+      "status = 'received', accepted_by = 'Ana Ñ', terms_version = '1.1', notice_version = '1.1'",
+      `status = 'received', accepted_by = 'Ana Ñ', terms_version = '1.1', notice_version = '1.1', terms_text = '${"Ñ".repeat(2001)}'`,
+      `status = 'received', accepted_by = 'Ana Ñ', terms_version = '2.0', notice_version = '1.1', ${TEXT}`,
+      `status = 'received', accepted_by = 'Ana Ñ', terms_version = '1.0', notice_version = '1.1', ${TEXT}`,
+      `status = 'received', accepted_by = '${"Ñ".repeat(121)}', terms_version = '1.1', notice_version = '1.1', ${TEXT}`,
     ];
     for (const set of sets) expect(await save(d.id, set), set).toBe("23514");
     expect(
       await save(
         d.id,
-        `status = 'received', promised_at = now() + interval '1 day', accepted_by = 'Ana Ñ', terms_version = '1.1', ${TEXT}`,
+        `status = 'received', promised_at = now() + interval '1 day', accepted_by = 'Ana Ñ', terms_version = '1.1', notice_version = '1.1', ${TEXT}`,
       ),
     ).toBe("MB049");
     expect((await row(d.id)).status).toBe("draft");

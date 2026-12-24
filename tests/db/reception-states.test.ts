@@ -43,7 +43,8 @@ const run = async (sql: string, params: unknown[], settings?: object) => {
 };
 const row = async (id: string) =>
   (await owner.query("SELECT * FROM receptions WHERE id = $1", [id])).rows[0];
-const TERMS = "terms_version = '1.1', terms_text = 'El cliente aceptó.'";
+const TERMS =
+  "terms_version = '1.1', notice_version = '1.1', terms_text = 'El cliente aceptó.'";
 
 // One reception brought to a state, its customer's link made while it could be.
 async function inState(state: State, { email = true } = {}) {
@@ -223,10 +224,12 @@ const REFUSED: [State, keyof typeof ACTIONS, string | null, string][] = [
   ["voided", "accept", "anulada", "MB048"],
   ["erased", "correct", "cliente.borrado", "MB029"],
   ["erased", "photo", "borrado", "MB029"],
+  ["erased", "estimate", "cliente.borrado", "MB029"],
   ["erased", "void", "cliente.borrado", "MB029"],
   ["erased", "link", "cliente.borrado", "MB029"],
   ["erased", "accept", null, "MB048"],
   ["pending-erased", "accept", null, "MB029"],
+  ["pending-erased", "estimate", "cliente.borrado", "MB029"],
 ];
 
 describe("what each state refuses", () => {
@@ -241,11 +244,9 @@ describe("what each state refuses", () => {
   );
 
   it.each(["erased", "pending-erased"] as const)(
-    "%s: the estimated date, neither put nor changed (F2-K2)",
+    "%s: the page's «Poner fecha estimada» is closed, and says why only to who could (F2-K2)",
     async (state) => {
       const r = await inState(state);
-      expect(await ACTIONS.estimate.server(r)).toBe("cliente.borrado");
-      expect(await row(r.id)).toEqual(r.was);
       for (const role of ["owner", "admin", "reception"] as const)
         expect(await receptionById(shop.ctx[role], r.id)).toMatchObject({
           estimateClosed: "borrado",

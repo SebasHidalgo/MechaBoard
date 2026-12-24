@@ -565,7 +565,7 @@ const CASES: Case[] = [
         [r.rows[0].id],
       );
       return {
-        sql: "UPDATE receptions SET status = 'received', accepted_via = 'link', terms_version = '1.1', terms_text = 'El cliente revisó y está de acuerdo.' WHERE id = $1",
+        sql: "UPDATE receptions SET status = 'received', accepted_via = 'link', terms_version = '1.1', notice_version = '1.1', terms_text = 'El cliente revisó y está de acuerdo.' WHERE id = $1",
         params: [r.rows[0].id],
         as: "reception",
       };

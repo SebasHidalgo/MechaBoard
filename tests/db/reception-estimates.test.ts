@@ -23,7 +23,7 @@ const ctx = (role: Role, settings?: Record<string, string>) => ({
 const ANSWERED =
   "reported = 'Ruido al frenar.', odometer_km = 45200, fuel = 2, damages = '[]', belongings = '[]', photos_none_reason = 'Llovía.'";
 const TERMS =
-  "terms_version = '1.1', terms_text = 'El cliente revisó y está de acuerdo.'";
+  "terms_version = '1.1', notice_version = '1.1', terms_text = 'El cliente revisó y está de acuerdo.'";
 
 async function draft() {
   const c = await owner.query(
@@ -104,7 +104,7 @@ describe("receiving without a date", () => {
 
   it("never under the text 1.0, which named a date: at the counter or through the link", async () => {
     const OLD =
-      "terms_version = '1.0', terms_text = 'El cliente revisó y está de acuerdo.'";
+      "terms_version = '1.0', notice_version = '1.1', terms_text = 'El cliente revisó y está de acuerdo.'";
     for (const set of [
       `accepted_by = 'Ana Ñ Fecha', ${OLD}`,
       `accepted_via = 'link', ${OLD}`,
@@ -224,16 +224,20 @@ describe("setting the estimated date", () => {
     expect(await lines(d.id)).toEqual([]);
   });
 
-  it("is still set once the customer is erased: a date is no one's personal data", async () => {
+  it("is refused once the customer is erased, and a date already set stays (MB029, F2-K2)", async () => {
     const d = await received();
+    expect(await estimate(d.id, "now() + interval '1 day'")).toHaveLength(1);
     await as(
       "app_user",
       ctx("owner"),
       "UPDATE customers SET erased_at = now() WHERE id = $1",
       [d.customer],
     );
-    expect(await estimate(d.id, "now() + interval '2 days'")).toHaveLength(1);
-    expect(await lines(d.id)).toHaveLength(1);
+    const was = [await row(d.id), await lines(d.id)];
+    expect(was[0].promised_at).not.toBeNull();
+    for (const at of ["now() + interval '2 days'", "NULL"])
+      expect(await estimate(d.id, at)).toBe("MB029");
+    expect([await row(d.id), await lines(d.id)]).toEqual(was);
   });
 
   it("is never written when receiving, by a member or the database's owner", async () => {

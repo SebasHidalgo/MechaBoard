@@ -2,7 +2,7 @@
 BEGIN;
 
 -- 0. Deploy forward only: where a newer version ran, this one stops first (bootstrap-versions.txt).
-SELECT set_config('app.bootstrap_version', '20270110140000', true);
+SELECT set_config('app.bootstrap_version', '20270110150000', true);
 CREATE SCHEMA IF NOT EXISTS app;
 CREATE TABLE IF NOT EXISTS app.bootstrap_runs (
   version text PRIMARY KEY,
@@ -3048,8 +3048,7 @@ BEGIN
           'odometer_unreadable', r.odometer_unreadable, 'fuel', r.fuel, 'fuel_unreadable', r.fuel_unreadable,
           'damage_drawing', r.damage_drawing, 'damages', r.damages, 'belongings', r.belongings,
           'belongings_note', r.belongings_note, 'photos_none_reason', r.photos_none_reason)
-          -- Empty for main's code, which prints an absent one as «undefined»; gone in f2k2-followup (docs/deploy.md §5.1).
-          || jsonb_build_object('brought_by_name', NULL, 'brought_by_phone', NULL, 'notice_version', r.notice_version, 'received_at', r.received_at, 'promised_at', r.promised_at, 'accepted_via', r.accepted_via,
+          || jsonb_build_object('notice_version', r.notice_version, 'received_at', r.received_at, 'promised_at', r.promised_at, 'accepted_via', r.accepted_via,
           -- Whoever brought the vehicle is someone else (F2-K2): never named, nor as who accepted.
           'accepted_by', CASE WHEN NOT b.accepted THEN r.accepted_by END, 'accepted_by_bringer', b.accepted, 'accepted_email', r.accepted_email, 'accepted_at', r.accepted_at,
           'terms_version', r.terms_version, 'terms_text', r.terms_text, 'voided_at', r.voided_at, 'void_reason', r.void_reason,
@@ -3354,7 +3353,7 @@ DECLARE
   acting public.role := app.actor_role();
   -- A member's own change of a received or voided reception (F2-H2); the database's owner and an erasure's trigger (R16) only empty words.
   own boolean := TG_OP = 'UPDATE' AND OLD.status <> 'draft' AND pg_trigger_depth() = 1 AND acting IS NOT NULL;
-  -- A member's statement that sets the estimated date and nothing else (F2-J3): any day, after an erasure too.
+  -- A member's statement that sets the estimated date and nothing else (F2-J3): any day.
   estimating boolean := own AND coalesce(current_setting('app.estimating', true), '') = 'on';
   -- The customer's «Acepto» through their link (F2-J3): app.reception_accept alone, no member, no trigger above it.
   accepting boolean := TG_OP = 'UPDATE' AND OLD.status <> 'draft' AND pg_trigger_depth() = 1 AND acting IS NULL
@@ -3425,6 +3424,10 @@ BEGIN
                  WHERE c.shop_id = OLD.shop_id AND c.id = OLD.customer_id AND c.erased_at IS NOT NULL) THEN
         RAISE EXCEPTION 'customer_erased' USING ERRCODE = 'MB029';
       END IF;
+      -- With the privacy notice they had before them (R14, F2-K2).
+      IF NEW.notice_version IS NULL OR NEW.notice_version = '1.0' THEN
+        RAISE EXCEPTION 'reception_notice_version' USING ERRCODE = 'check_violation', CONSTRAINT = 'receptions_notice_version';
+      END IF;
       reason := NEW.accepted_by;
       mail := NEW.accepted_email;
       notice := NEW.notice_version;
@@ -3436,6 +3439,11 @@ BEGIN
       NEW.revision := OLD.revision + 1;
       NEW.updated_at := now();
       RETURN NEW;
+    END IF;
+    -- Nothing new once its customer is erased (R16): no estimated date (F2-K2), no correction, nor a voiding's reason (F2-H3).
+    IF own AND EXISTS (SELECT 1 FROM public.customers c
+                       WHERE c.shop_id = OLD.shop_id AND c.id = OLD.customer_id AND c.erased_at IS NOT NULL) THEN
+      RAISE EXCEPTION 'customer_erased' USING ERRCODE = 'MB029';
     END IF;
     -- The estimated date (F2-J3): set after the diagnosis, changed later, never cleared nor past; nothing else in the same statement.
     IF estimating THEN
@@ -3449,11 +3457,6 @@ BEGIN
       NEW.updated_at := now();
       NEW.updated_by := app.profile_id();
       RETURN NEW;
-    END IF;
-    -- Nothing new once its customer is erased (R16): no correction, nor a voiding's reason (F2-H3).
-    IF own AND EXISTS (SELECT 1 FROM public.customers c
-                       WHERE c.shop_id = OLD.shop_id AND c.id = OLD.customer_id AND c.erased_at IS NOT NULL) THEN
-      RAISE EXCEPTION 'customer_erased' USING ERRCODE = 'MB029';
     END IF;
     -- Voiding changes nothing else: who, when and why are recorded; the number stays, never used again (R18).
     IF own AND NEW.status = 'voided' THEN
@@ -3627,6 +3630,9 @@ BEGIN
     END IF;
     -- At the counter, by the member receiving it on the customer's behalf (amendment 1; the database's owner, no member, names one); or, the customer not there, pending their acceptance through the link (F2-J3), whose name and time are the customer's to write.
     IF NEW.accepted_via IS DISTINCT FROM 'link' THEN
+      IF NEW.notice_version IS NULL OR NEW.notice_version = '1.0' THEN
+        RAISE EXCEPTION 'reception_notice_version' USING ERRCODE = 'check_violation', CONSTRAINT = 'receptions_notice_version';
+      END IF;
       NEW.accepted_via := 'counter';
       NEW.accepted_staff_id := coalesce(app.profile_id(), NEW.accepted_staff_id);
       NEW.accepted_at := now();
@@ -4267,10 +4273,10 @@ BEGIN
   RETURN 'aceptada';
 END
 $$;
--- «Acepto» within this browser's session (F2-J4, as app_guest): an ended one, or one whose code is not of the last 30 minutes (F2-J5), answers so, and the page asks for a new code; a miss counts a try. The privacy notice's version goes with it (R14, F2-K2); a page from before sends none.
+-- «Acepto» within this browser's session (F2-J4, as app_guest): an ended one, or one whose code is not of the last 30 minutes (F2-J5), answers so, and the page asks for a new code; a miss counts a try. The privacy notice's version goes with it (R14, F2-K2).
 DROP FUNCTION IF EXISTS app.reception_accept(text, text, text, text, text);
-CREATE OR REPLACE FUNCTION app.reception_accept(link_hash text, ip text, session_hash text, name text, seen text,
-                                                notice text DEFAULT NULL) RETURNS text
+DROP FUNCTION IF EXISTS app.reception_accept(text, text, text, text, text, text);
+CREATE FUNCTION app.reception_accept(link_hash text, ip text, session_hash text, name text, seen text, notice text) RETURNS text
   LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
   AS $$
 DECLARE

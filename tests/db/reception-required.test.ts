@@ -36,7 +36,7 @@ const correct = (id: string, set: string, role: Role = "owner") =>
     [id],
   );
 const RECEIVE =
-  "status = 'received', accepted_by = 'Ana Ñ Acepta', terms_version = '1.1', terms_text = 'El cliente revisó y está de acuerdo.'";
+  "status = 'received', accepted_by = 'Ana Ñ Acepta', terms_version = '1.1', notice_version = '1.1', terms_text = 'El cliente revisó y está de acuerdo.'";
 const REPORT = "reported = 'Frenos.'";
 const READING = "odometer_km = 48000, fuel = 2";
 const ok = (answer: unknown) => {

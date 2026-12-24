@@ -81,7 +81,7 @@ async function received(t: Team = shop, name = "Ana Ñ Corrige") {
     "step = 2",
     "reported = 'Frenos.', odometer_km = 48000, fuel = 2, step = 4",
     "damages = '[]', belongings = '[]', photos_none_reason = 'Sin cámara.', step = 7",
-    "status = 'received', accepted_by = 'Ana Ñ Acepta', terms_version = '1.1', terms_text = 'El cliente revisó y está de acuerdo.'",
+    "status = 'received', accepted_by = 'Ana Ñ Acepta', terms_version = '1.1', notice_version = '1.1', terms_text = 'El cliente revisó y está de acuerdo.'",
   ]) {
     const done = await update("reception", id, set, [], t);
     if (typeof done === "string") throw new Error(`${set}: ${done}`);
@@ -89,15 +89,13 @@ async function received(t: Team = shop, name = "Ana Ñ Corrige") {
   return { id, customer: c[0].id as string, vehicle: v[0].id as string };
 }
 
-// Received at another moment, as only the database's owner can set it: the guard is off for that one write.
-async function receivedAt(id: string, at: string) {
+// As only the database's owner can write it: the guard is off for that one write.
+async function asBefore(id: string, set: string) {
   const c = await owner.connect();
   try {
     await c.query("BEGIN");
     await c.query("ALTER TABLE receptions DISABLE TRIGGER receptions_guard");
-    await c.query(`UPDATE receptions SET received_at = ${at} WHERE id = $1`, [
-      id,
-    ]);
+    await c.query(`UPDATE receptions SET ${set} WHERE id = $1`, [id]);
     await c.query("ALTER TABLE receptions ENABLE TRIGGER receptions_guard");
     await c.query("COMMIT");
   } catch (e) {
@@ -107,6 +105,9 @@ async function receivedAt(id: string, at: string) {
     c.release();
   }
 }
+// Received at another moment.
+const receivedAt = (id: string, at: string) =>
+  asBefore(id, `received_at = ${at}`);
 // The start of today in Costa Rica.
 const CR_TODAY =
   "(date_trunc('day', now() AT TIME ZONE 'America/Costa_Rica') AT TIME ZONE 'America/Costa_Rica')";
@@ -193,6 +194,33 @@ describe("correcting a received reception (F2-H2)", () => {
         vehicle_id: r.vehicle,
       },
     ]);
+  });
+
+  it("one accepted before the notice's version was kept (F2-K2) is corrected, dated and voided as ever, and keeps none", async () => {
+    const r = await received();
+    await asBefore(r.id, "notice_version = NULL");
+    const done = [
+      await update("owner", r.id, "reported = 'Frenos y ruido.'"),
+      await as(
+        "app_user",
+        { ...ctx(shop, "reception"), settings: { "app.estimating": "on" } },
+        "UPDATE receptions SET promised_at = now() + interval '1 day' WHERE id = $1 RETURNING id",
+        [r.id],
+      ),
+      await update(
+        "owner",
+        r.id,
+        "status = 'voided', void_reason = 'Repetida.'",
+      ),
+    ];
+    for (const d of done) expect(d).toHaveLength(1);
+    const after = await row(r.id);
+    expect(after).toMatchObject({
+      status: "voided",
+      reported: "Frenos y ruido.",
+      notice_version: null,
+    });
+    expect(after.promised_at).not.toBeNull();
   });
 
   it("what the customer accepted never changes: the number, the dates, who accepted, the text and its version, the copies", async () => {

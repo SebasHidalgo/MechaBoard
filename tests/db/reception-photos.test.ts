@@ -114,7 +114,7 @@ const queued = (receptionId: string) =>
     )
     .then((r) => r.rows.map((x) => x.path as string));
 const ACCEPTED =
-  "status = 'received', accepted_by = 'Ana Ñ Acepta', terms_version = '1.1', terms_text = 'El cliente revisó y está de acuerdo.'";
+  "status = 'received', accepted_by = 'Ana Ñ Acepta', terms_version = '1.1', notice_version = '1.1', terms_text = 'El cliente revisó y está de acuerdo.'";
 const seenAs = (t: Team, role: Role, receptionId: string) =>
   as(
     "app_user",

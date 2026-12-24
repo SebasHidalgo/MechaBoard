@@ -25,7 +25,7 @@ const ctx = (t: Team, role: Role, settings?: Record<string, string>) => ({
 const ANSWERED =
   "reported = 'Ruido al frenar.', odometer_km = 45200, fuel = 2, damages = '[]', belongings = '[]', photos_none_reason = 'Llovía.'";
 const TERMS =
-  "terms_version = '1.1', terms_text = 'El cliente revisó lo anotado y está de acuerdo.'";
+  "terms_version = '1.1', notice_version = '1.1', terms_text = 'El cliente revisó lo anotado y está de acuerdo.'";
 const PENDING = `status = 'received', accepted_via = 'link', ${TERMS}`;
 const COUNTER = `status = 'received', accepted_by = 'Ana Ñ Mostrador', ${TERMS}`;
 
@@ -223,22 +223,24 @@ describe("app.reception_accept", () => {
     expect((await receipt(link)).pending).toBe(false);
   });
 
-  it("keeps the notice's version with the acceptance (F2-K2): none while it waits, none from a page of before, never an unknown one, and no member changes it after", async () => {
-    const [waiting, old, wrong] = [
-      await receivedAs(`${PENDING}, notice_version = '1.1'`),
+  it("keeps the notice's version with the acceptance (F2-K2): none while it waits, never without one, with an unknown one or with the 1.0 before it, and no member changes it after", async () => {
+    const [waiting, wrong] = [
       await receivedAs(PENDING),
       await receivedAs(PENDING),
     ];
     expect((await row(waiting.id)).notice_version).toBeNull();
-    const link = await linkTo(old.id);
-    const { seen } = await receipt(link);
-    expect(await accept(link, "Ana Ñ", seen as string, ip(), null)).toBe(
-      "aceptada",
-    );
-    expect((await row(old.id)).notice_version).toBeNull();
     const third = await linkTo(wrong.id);
     const shown = (await receipt(third)).seen as string;
-    expect(await accept(third, "Ana Ñ", shown, ip(), "9.9")).toBe("23514");
+    for (const notice of [null, "9.9", "1.0"])
+      expect(await accept(third, "Ana Ñ", shown, ip(), notice)).toBe("23514");
+    expect(
+      await as(
+        "app_guest",
+        {},
+        "SELECT app.reception_accept($1, $2, $3, 'Ana Ñ', $4)",
+        [hash(third.token), ip(), hash(third.session), shown],
+      ),
+    ).toBe("42883");
     expect((await row(wrong.id)).accepted_at).toBeNull();
     expect(await accept(third, "Ana Ñ", shown)).toBe("aceptada");
     await as(

@@ -24,7 +24,7 @@ const ctx = (t: Team, role: Role) => ({
 const ANSWERED =
   "reported = 'Ruido al frenar.', odometer_km = 45200, fuel = 2, damages = '[]', belongings = '[]', photos_none_reason = 'Llovía mucho.'";
 const ACCEPTED =
-  "status = 'received', accepted_by = 'Ana Ñ Enlace', terms_version = '1.1', terms_text = 'El cliente revisó y está de acuerdo.'";
+  "status = 'received', accepted_by = 'Ana Ñ Enlace', terms_version = '1.1', notice_version = '1.1', terms_text = 'El cliente revisó y está de acuerdo.'";
 
 // A received reception (a draft when not accepted) of a customer with every contact the page must never show.
 async function received(t: Team = shop, accept = true) {
