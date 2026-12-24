@@ -11,18 +11,18 @@ import { asSent } from "@/lib/as-sent";
 import { correctHref, type Correctable } from "@/lib/corrections";
 import type { Drawing } from "@/lib/damage";
 import { STEP_PROBLEM } from "@/lib/reception";
-import { STEP_FIELDS, stepParts, type StepValues } from "@/lib/step-values";
+import {
+  STEP_FIELDS,
+  stepParts,
+  type StepValues,
+  asFields,
+  BROUGHT,
+  meant,
+} from "@/lib/step-values";
 import { staleSafe } from "@/lib/stale-action";
 import { useFieldErrors } from "@/lib/use-field-errors";
 import { useHydrated } from "@/lib/use-hydrated";
-import {
-  asFields,
-  BROUGHT,
-  LINKED,
-  meant,
-  shownFields,
-  StepFields,
-} from "../recibir/StepFields";
+import { LINKED, shownFields, StepFields } from "../recibir/StepFields";
 import { correctReceptionAction } from "./actions";
 
 /** One part of a received reception, corrected (F2-H2, R12): the step's own fields; saved, the reception's page lists it. */

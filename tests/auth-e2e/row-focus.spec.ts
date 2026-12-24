@@ -3,6 +3,7 @@ import type { Page, Route } from "@playwright/test";
 import pg from "pg";
 import { signIn } from "../support/auth";
 import { arranged, stepUrl } from "../support/damages";
+import { running } from "../support/edit-forms";
 import { codeField, linked } from "../support/link-code";
 import { receiveAsOwner } from "../support/received";
 import { choose } from "../support/select";
@@ -141,7 +142,8 @@ test("every button that saves keeps the focus while it waits: signing in, receiv
 }) => {
   const t = await team("focoEspera");
   await page.goto("/entrar");
-  await page.getByLabel("Correo").fill(t.reception.email);
+  // Another person's: an address waits a minute between codes.
+  await page.getByLabel("Correo").fill(t.owner.email);
   await keptWhileItWaits(page, "Enviarme un código");
   await expect(page).toHaveURL(/\/entrar\/codigo/);
 
@@ -150,8 +152,14 @@ test("every button that saves keeps the focus while it waits: signing in, receiv
   await page.goto(stepUrl(d.id, 3));
   await keptWhileItWaits(page, "Seguir");
   await expect(page).toHaveURL(/&paso=4$/);
+  // «Atrás» saves only what changed.
+  await page.goto(stepUrl(d.id, 3));
+  await running(page);
+  await page
+    .getByRole("textbox", { name: "Lo que dice el cliente" })
+    .fill("Suena el freno al bajar.");
   await keptWhileItWaits(page, "Atrás");
-  await expect(page).toHaveURL(/&paso=3$/);
+  await expect(page).toHaveURL(/&paso=2$/);
 
   // Received at the counter, the customer without an email: their link asks for one.
   const counter = await arrange.draft(t);
@@ -183,4 +191,41 @@ test("a dialog's button keeps the focus while it waits (F2-L)", async ({
   await expect(page.getByRole("dialog")).toBeVisible();
   await keptWhileItWaits(page, "Sí, anular");
   await expect(page).toHaveURL(new RegExp(`/app/recepciones/${id}`));
+});
+
+test("Enter in a field: the focus waits at the button and is back in the field, saved, refused or not reached (F2-L)", async ({
+  page,
+}) => {
+  const t = await team("focoEnter");
+  await signIn(page, t.owner.email);
+  await page.goto("/app/perfil");
+  const name = page.getByRole("textbox", { name: "Nombre y apellido" });
+  const save = page.locator("main form button[type=submit]");
+  let answer: "go on" | "fail" = "go on";
+  let held = Promise.resolve();
+  await page.route("**/app/perfil", async (r) => {
+    if (r.request().method() !== "POST") return r.continue();
+    await held;
+    await (answer === "fail" ? r.abort() : r.continue()).catch(() => {});
+  });
+  for (const [typed, then, said] of [
+    [`Ana Ñ ${stamp()}`, "go on", "status"],
+    // Only spaces: past the browser's own check, refused at its field by the server.
+    ["   ", "go on", null],
+    [`Eva Ñ ${stamp()}`, "fail", "alert"],
+  ] as const) {
+    answer = then;
+    let release = () => {};
+    held = new Promise<void>((go) => (release = go));
+    await name.fill(typed);
+    await name.press("Enter");
+    await expect(save).toHaveAttribute("aria-busy", "true");
+    await expect(save).toBeFocused();
+    release();
+    await expect(save).not.toHaveAttribute("aria-busy");
+    if (said) await expect(toast(page, said, /./)).toBeVisible();
+    else await expect(name).toHaveAttribute("aria-invalid", "true");
+    await expect(name).toBeFocused();
+    await expect(name).toHaveValue(typed);
+  }
 });

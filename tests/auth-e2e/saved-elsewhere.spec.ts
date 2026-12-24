@@ -10,7 +10,7 @@ import { withoutLive } from "../support/live";
 import { shopDb, type Team } from "../support/team";
 import { expect, test } from "../support/test";
 import { choose } from "../support/select";
-import { fisica, juridica, plateOf, stamp } from "../support/unique";
+import { fisica, juridica, mobile, plateOf, stamp } from "../support/unique";
 
 // Someone else's save of the same form (F2-K2; docs/forms.md): refused, compared, and never lost. With Realtime out, so the server's refusal is what answers.
 const db = shopDb();
@@ -35,14 +35,19 @@ const opened: BrowserContext[] = [];
 test.afterEach(async () => {
   await Promise.all(opened.splice(0).map((c) => c.close()));
 });
-async function as(browser: Browser, me: EditForm["me"], scripts = true) {
+async function as(
+  browser: Browser,
+  me: EditForm["me"],
+  scripts = true,
+  live = false,
+) {
   const context = await browser.newContext({
     storageState: signed[me],
     javaScriptEnabled: scripts,
   });
   opened.push(context);
   const page = await context.newPage();
-  if (scripts) await withoutLive(page);
+  if (scripts && !live) await withoutLive(page);
   return page;
 }
 const pair = (page: Page, label: string) =>
@@ -385,15 +390,16 @@ test("the same by reception, who never saw the company's cédula: said as gone, 
   expect((await it.now()).kind).toBe("person");
 });
 
-test("the conflict closed, the focus is back on the button that saves, sent by a tap or by Enter", async ({
+test("the conflict closed, the focus is back where the save was sent from: the button tapped, or the field with Enter", async ({
   browser,
 }) => {
   const f = formOf("«Editar cliente»");
   const page = await as(browser, f.me);
-  for (const send of [
-    () => save(page, f).click(),
-    () => page.getByLabel("Nombre completo").press("Enter"),
-  ]) {
+  const name = page.getByLabel("Nombre completo");
+  for (const [send, from] of [
+    [() => save(page, f).click(), save(page, f)],
+    [() => name.press("Enter"), name],
+  ] as const) {
     const it = await f.arrange(db, t);
     await page.goto(it.href);
     await running(page);
@@ -403,7 +409,7 @@ test("the conflict closed, the focus is back on the button that saves, sent by a
     const dialog = page.getByRole("dialog", { name: f.title(t) });
     await dialog.getByRole("button", { name: "Decidir después" }).click();
     await expect(dialog).toBeHidden();
-    await expect(save(page, f)).toBeFocused();
+    await expect(from).toBeFocused();
   }
 });
 
@@ -649,3 +655,67 @@ for (const where of ["la página del vehículo", "el paso 2"] as const)
       ).click();
       await expect.poll(() => ownerOf(car)).toBe(chosen);
     });
+
+// The new customer is written over the owner the page showed as it opened, whatever arrives meanwhile.
+for (const how of [
+  "a live update",
+  "a reload",
+  "a refusal without scripts",
+] as const)
+  test(`«Cambiar dueño», a new customer: passed on while theirs is written, seen by ${how}, it is said and never overwritten unasked (F2-L)`, async ({
+    browser,
+  }) => {
+    const scripts = how !== "a refusal without scripts";
+    const page = await as(
+      browser,
+      "reception",
+      scripts,
+      how === "a live update",
+    );
+    const [marta, ana, beto] = ["Marta", "Ana", "Beto"].map(
+      (n) => `${n} Ñ ${stamp()}`,
+    );
+    const owner = await db.customer(t, marta);
+    const passedTo = await db.customer(t, beto);
+    const car = await db.vehicle(t, owner, plateOf("GN"));
+    await page.goto(`/app/vehiculos/${car}/dueno`);
+    if (scripts) await running(page);
+    await page
+      .getByRole(scripts ? "button" : "link", { name: "Cliente nuevo" })
+      .click();
+    const customer = page.locator("[data-new-owner]");
+    const name = customer.getByRole("textbox", {
+      name: "Nombre completo",
+      exact: true,
+    });
+    await name.fill(ana);
+    if (how === "a reload") await drafted(page, ana);
+    await db.written(
+      t.owner,
+      "UPDATE vehicles SET customer_id = $2 WHERE id = $1 RETURNING id",
+      [car, passedTo],
+    );
+    const main = page.getByRole("main");
+    const phone = customer.getByRole("textbox", {
+      name: "Teléfono",
+      exact: true,
+    });
+    const send = customer.getByRole("button", { name: "Guardar cliente" });
+    if (how === "a reload") await page.reload();
+    else if (!scripts) {
+      // Too short: refused, the form comes back.
+      await phone.fill("2222");
+      await send.click();
+    }
+    await expect(main).toContainText(`ahora de ${beto}`);
+    await expect(name).toHaveValue(ana);
+    if (scripts) await running(page);
+    await phone.fill(mobile());
+    await send.click();
+    await expect(customer).toHaveCount(0);
+    await expect(main).toContainText(ana);
+    if (scripts) await expect(main).toContainText(`Ahora es de ${beto}`);
+    await page.getByRole("button", { name: "Cambiar dueño" }).click();
+    await expect(main).toContainText(`Ahora es de ${beto}`);
+    expect(await ownerOf(car)).toBe(passedTo);
+  });

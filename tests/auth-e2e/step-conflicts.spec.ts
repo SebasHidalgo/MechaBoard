@@ -264,12 +264,12 @@ test("step 3 reloaded with the very words someone else saved: nothing said, and 
 });
 
 // Typed over a page someone saved since, step 3 or 4; the refusal opens the dialog.
-async function stale(page: Page, step: 3 | 4) {
+async function stale(page: Page, step: 3 | 4, scripts = true) {
   const d = await draft(t);
   if (step === 4)
     await theirs(d.id, "odometer_unreadable = false, odometer_km = 90000");
   await page.goto(stepUrl(d.id, step));
-  await running(page);
+  if (scripts) await running(page);
   await theirs(
     d.id,
     step === 4 ? "odometer_km = 95678" : "reported = 'Lo de ella'",
@@ -324,4 +324,30 @@ for (const choice of ["Guardar lo mío", /^Usar lo de /])
     expect((await saved(id)).reported).toBe(
       choice instanceof RegExp ? "Lo de ella" : "Lo mío",
     );
+  });
+
+test("a step's conflict closed and the very words of theirs typed: «Ver cambios» has nothing to choose, and it goes (F2-L)", async ({
+  browser,
+}) => {
+  const page = await as(browser);
+  await stale(page, 3);
+  await next(page).click();
+  await later(page);
+  await words(page).fill("Lo de ella");
+  await page.getByRole("button", { name: "Ver cambios" }).click();
+  await expect(notice(page)).toHaveCount(0);
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(next(page)).toBeFocused();
+});
+
+for (const scripts of [true, false])
+  test(`the very words someone else saved since, ${scripts ? "with" : "without"} scripts: «Seguir» goes on, with nothing to choose (F2-L)`, async ({
+    browser,
+  }) => {
+    const page = await as(browser, scripts);
+    const { id, field } = await stale(page, 3, scripts);
+    await field.fill("Lo de ella");
+    await next(page).click();
+    await expect(page).toHaveURL(new RegExp(`recepcion=${id}&paso=4$`));
+    expect((await saved(id)).reported).toBe("Lo de ella");
   });

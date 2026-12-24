@@ -74,7 +74,10 @@ function formPage(form: FormData) {
   if (!form.has("customerId") && plate)
     return receptionVehicleHref(plate, null, { nuevo: "1" });
   if (!form.has("customerId") && owner)
-    return ownerChangeHref(owner.vehicle, owner.volver, { nuevo: "1" });
+    return ownerChangeHref(owner.vehicle, owner.volver, {
+      nuevo: "1",
+      ...(owner.over && { de: owner.over }),
+    });
   if (!form.has("customerId")) return "/app/clientes/nuevo";
   return UUID.test(id) ? `/app/clientes/${id}/editar` : null;
 }

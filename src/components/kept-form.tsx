@@ -244,6 +244,8 @@ export function KeptForm({
   // The draft on its way back into the form drawn from its own save; the newer one is told once it is there.
   const resumed = useRef<Draft | null>(null);
   const [waiting, setWaiting] = useState(false);
+  // A press on the form not let go yet: drawn again under it, its button would be gone before the click.
+  const pressing = useRef(false);
   // What this drawing is for once it is on screen: sent at once, or only focused.
   const next = useRef<"send" | "focus" | null>(null);
   const drawn = useRef<HTMLFormElement | null>(null);
@@ -273,7 +275,7 @@ export function KeptForm({
   });
   // Never over what the person typed or sent, a draft brought back included: then it waits, said; in one of its fields with nothing typed, until they leave it.
   const follow = useEffectEvent(() => {
-    if (resumed.current) return;
+    if (resumed.current || pressing.current) return;
     const form = box.current?.querySelector("form:not([role=search])");
     if (built.current === stamp) return setWaiting(false);
     if (live.current.touched || live.current.dirty) return setWaiting(true);
@@ -443,6 +445,17 @@ export function KeptForm({
     form.addEventListener("change", typing);
     form.addEventListener("submit", sent);
     form.addEventListener("focusout", left);
+    const down = () => {
+      pressing.current = true;
+    };
+    const up = () => {
+      if (!pressing.current) return;
+      pressing.current = false;
+      left();
+    };
+    form.addEventListener("pointerdown", down);
+    document.addEventListener("pointerup", up);
+    document.addEventListener("pointercancel", up);
     document.addEventListener("click", onClick, true);
     // Typed before the scripts arrived: already a change.
     changed();
@@ -459,6 +472,10 @@ export function KeptForm({
       form.removeEventListener("change", typing);
       form.removeEventListener("submit", sent);
       form.removeEventListener("focusout", left);
+      form.removeEventListener("pointerdown", down);
+      document.removeEventListener("pointerup", up);
+      document.removeEventListener("pointercancel", up);
+      pressing.current = false;
       document.removeEventListener("click", onClick, true);
       onPage.delete(me);
       // Hidden by the router (Activity) or gone: the next visit starts empty.

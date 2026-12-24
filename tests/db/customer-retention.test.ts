@@ -446,13 +446,15 @@ describe("many at once, and what cannot be erased", () => {
 });
 
 describe("a run whose erasures and notices both fail", () => {
-  it("says both, and how many it did erase", async () => {
-    const [stuck, gone] = [
+  it("says each failure, and how many it did erase", async () => {
+    const [stuck, other, gone] = [
+      await customer("9 years", "6 years"),
       await customer("9 years", "6 years"),
       await customer("9 years", "6 years"),
     ];
     await eraseDueCustomers();
-    await noticedAgo(stuck.id, "32 days");
+    await noticedAgo(stuck.id, "33 days");
+    await noticedAgo(other.id, "32 days");
     await noticedAgo(gone.id, "31 days");
     await customer("9 years", "6 years");
     const said: { event: string }[] = [];
@@ -464,6 +466,7 @@ describe("a run whose erasures and notices both fail", () => {
     await owner.query(
       `CREATE FUNCTION public.prueba_doble() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION '%', TG_ARGV[0] USING ERRCODE = TG_ARGV[1]; END $$;
        CREATE TRIGGER prueba_doble BEFORE UPDATE ON public.customers FOR EACH ROW WHEN (OLD.id = '${stuck.id}') EXECUTE FUNCTION public.prueba_doble('atascada', 'ZZ001');
+       CREATE TRIGGER prueba_otra BEFORE UPDATE ON public.customers FOR EACH ROW WHEN (OLD.id = '${other.id}') EXECUTE FUNCTION public.prueba_doble('otra', 'ZZ003');
        CREATE TRIGGER prueba_doble BEFORE INSERT ON public.customer_retention FOR EACH ROW EXECUTE FUNCTION public.prueba_doble('sin aviso', 'ZZ002')`,
     );
     try {
@@ -478,11 +481,16 @@ describe("a run whose erasures and notices both fail", () => {
         event: "job.customer_retention",
         erased: 1,
         noticed: 0,
-        failed: 1,
+        failed: 2,
       }),
     );
-    const all = JSON.stringify(said.filter((l) => l.event.includes("failed")));
+    const all = JSON.stringify(
+      said.filter((l) => /failed|not_erased/.test(l.event)),
+    );
     expect(all).toContain("ZZ001");
+    expect(all).toContain("ZZ003");
+    // Where to look, never whose.
+    expect(all).toMatch(/"shop":"[0-9a-f-]{36}"/);
     expect(all).toContain("ZZ002");
   });
 });

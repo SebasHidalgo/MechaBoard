@@ -249,3 +249,26 @@ test("a second save while the comparison is open: «Usar lo de…» ends with th
   await dialog.getByRole("button", { name: /^Usar lo de / }).click();
   await expect(field).toHaveValue("Segunda");
 });
+
+test("the cursor in a field, nothing typed: «Guardar cambios» pressed over someone else's save is sent and compared, never swapped in silence (F2-L)", async ({
+  browser,
+}) => {
+  const f = EDIT_FORMS.find((e) => e.name === "«Editar cliente»")!;
+  context = await browser.newContext({ storageState: signed[f.me] });
+  page = await context.newPage();
+  const it = await f.arrange(db, t);
+  await page.goto(it.href);
+  await running(page);
+  await f.field(page).focus();
+  const fetched = liveFetches(page);
+  await it.theirs();
+  await expect.poll(fetched).toBeGreaterThan(0);
+  await page.waitForLoadState("networkidle");
+  const send = page.getByRole("button", { name: f.save, exact: true });
+  // A finger's press, longer than any timer of the page's.
+  await send.click({ delay: 120 });
+  const dialog = page.getByRole("dialog", { name: f.title(t) });
+  await expect(dialog).toContainText(f.row.theirs);
+  await dialog.getByRole("button", { name: /^Usar lo de / }).click();
+  await expect(f.field(page)).toHaveValue(f.theirsShown);
+});

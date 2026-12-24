@@ -41,6 +41,8 @@ import {
   type FormStep,
   type Other,
   type StepValues,
+  BROUGHT,
+  meant,
 } from "@/lib/step-values";
 import { useFieldErrors } from "@/lib/use-field-errors";
 import { useHydrated } from "@/lib/use-hydrated";
@@ -48,14 +50,7 @@ import { ActionBar } from "./ActionBar";
 import { saveStepAction } from "./actions";
 import { belongingsIn, putBelongings } from "./BelongingFields";
 import { damagesIn, putDamages } from "./DamageFields";
-import {
-  BROUGHT,
-  LINKED,
-  meant,
-  type PhotoStep,
-  shownFields,
-  StepFields,
-} from "./StepFields";
+import { LINKED, type PhotoStep, shownFields, StepFields } from "./StepFields";
 import { holdTyped, sentTyped, takeTyped } from "./carried";
 import { write } from "./write";
 
@@ -455,7 +450,12 @@ export function StepForm({
           >
             <span className="grid justify-items-start gap-3">
               <span>Lo que usted escribió sigue aquí; no se cambió nada.</span>
-              <SeeChanges onOpen={() => setComparing(valuesIn(form.current))} />
+              <SeeChanges
+                onOpen={() => {
+                  if (settled(waiting)) onward.current?.focus();
+                  else setComparing(valuesIn(form.current));
+                }}
+              />
             </span>
           </Notice>
         ) : (

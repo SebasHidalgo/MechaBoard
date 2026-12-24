@@ -1,5 +1,19 @@
-import { belongingsFrom, belongingsKey, belongingsShown } from "./belongings";
-import { damagesFrom, damagesKey, damagesShown } from "./damage";
+import {
+  belongingFields,
+  belongingsFrom,
+  belongingsKey,
+  belongingsShown,
+  belongingsText,
+  typedBelongings,
+} from "./belongings";
+import {
+  damageFields,
+  damagesFrom,
+  damagesKey,
+  damagesShown,
+  damagesText,
+  typedDamages,
+} from "./damage";
 import type { Compared, FormPart } from "./form-changes";
 import { FUEL_LEVELS, kmOf, kmShown } from "./reception";
 
@@ -152,3 +166,22 @@ export function shownValue(field: StepField, value: string) {
   }
   return v;
 }
+
+// «Lo trae otra persona», step 2's switch: off, its fields are not sent as anyone's (F2-F4).
+export const BROUGHT = "broughtBy";
+
+/** What a sent step means, as the server reads it: the switch off, no one brings it; the zones' fields are the marks, the items' the list. */
+export const meant = (sent: Record<string, string>): StepValues => ({
+  ...NO_VALUES,
+  ...sent,
+  ...(sent[BROUGHT] !== "1" && { broughtByName: "", broughtByPhone: "" }),
+  damages: damagesText(typedDamages(sent)),
+  belongings: belongingsText(typedBelongings(sent)),
+});
+/** The other way: a step's values as its fields hold them. */
+export const asFields = (v: StepValues): Record<string, string> => ({
+  ...v,
+  ...damageFields(damagesFrom(v.damages)),
+  ...belongingFields(belongingsFrom(v.belongings)),
+  ...((v.broughtByName || v.broughtByPhone) && { [BROUGHT]: "1" }),
+});

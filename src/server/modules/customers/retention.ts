@@ -74,7 +74,7 @@ export async function eraseDueCustomers() {
       ORDER BY noticed_at, customer_id LIMIT ${MOST_ERASED}`,
   );
   let erased = 0;
-  const failed: unknown[] = [];
+  let failed = 0;
   for (const { shop, customer } of ended)
     try {
       const [n] = await withJob(
@@ -84,7 +84,8 @@ export async function eraseDueCustomers() {
       );
       if (n.erased) erased += 1;
     } catch (e) {
-      failed.push(e);
+      failed += 1;
+      logUnexpected("job.customer_not_erased", e, { shop }, { shopId: shop });
     }
   let noticed = 0;
   let unnoticed: unknown = null;
@@ -101,13 +102,11 @@ export async function eraseDueCustomers() {
   } catch (e) {
     unnoticed = e;
   }
-  logStep("job.customer_retention", { erased, noticed, failed: failed.length });
-  if (failed.length) {
+  logStep("job.customer_retention", { erased, noticed, failed });
+  if (failed) {
     // The step ends in one error: the other is said on its own.
     if (unnoticed) logUnexpected("job.notices_failed", unnoticed);
-    throw new Error(`${failed.length} customers not erased`, {
-      cause: failed[0],
-    });
+    throw new Error(`${failed} customers not erased`);
   }
   if (unnoticed) throw unnoticed;
   return { erased, noticed };
