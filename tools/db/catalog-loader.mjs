@@ -2,7 +2,7 @@
 
 import { isConfirmed } from "../catalog/inputs.mjs";
 
-/** @typedef {{ version: string, makes: { id: string, name: string }[], models: { id: string, make: string, name: string, types: string[], from: string[] }[], merges: { models: Record<string, string> }, removed: { makes: string[], models: string[] } }} Catalog */
+/** @typedef {{ version: string, makes: { id: string, name: string }[], models: { id: string, make: string, name: string, types: string[], from: string[] }[], merges: { models: Record<string, string> }, removed: { makes: string[], models: string[] }, decided: string[] }} Catalog */
 
 /** Whether the deploy loads its dataset over the database's: only forward, from a checkout that built the loaded one. @param {string} loaded @param {string[]} history prisma/catalog/versions.txt */
 export function loadsOver(loaded, history) {
@@ -22,6 +22,16 @@ export async function loadCatalog(client, catalog, { scope } = {}) {
   if (outside.length)
     throw new Error(
       `db:catalog: ${outside.map((m) => m.id)} outside the scope.`,
+    );
+  const [over] = (
+    await q(
+      `SELECT s.decided FROM public.vehicle_catalog_state s
+       JOIN public.vehicle_catalog_decisions d ON d.id = s.decided`,
+    )
+  ).rows;
+  if (over && !catalog.decided.includes(over.decided))
+    throw new Error(
+      "db:catalog: the database holds answers of Administración's this dataset does not; keep every file deployed, download it again and build with both (docs/f2.md, \"The catalog's decisions\").",
     );
   const makeIds = catalog.makes.map((m) => m.id);
   const modelIds = catalog.models.map((m) => m.id);
@@ -183,8 +193,13 @@ export async function loadCatalog(client, catalog, { scope } = {}) {
     leaves.map((m) => m.id),
   ]);
   await q(
-    "UPDATE public.vehicle_catalog_state SET version = $1, loaded_at = now()",
-    [catalog.version],
+    `UPDATE public.vehicle_catalog_state
+     SET version = $1, loaded_at = now(), decided = $2, merges = $3::jsonb`,
+    [
+      catalog.version,
+      catalog.decided.at(-1) ?? null,
+      json(catalog.merges.models),
+    ],
   );
 
   // Kept as they were (docs/forms.md, "Fields that react"): each shows marked until someone fixes it.

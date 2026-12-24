@@ -11,7 +11,6 @@ import {
   decideEntry,
   decideNames,
   type EntryDecision,
-  isName,
   nameProblem,
 } from "@/server/modules/admin/catalog";
 import { namesHref } from "./catalog-hrefs";
@@ -34,12 +33,12 @@ const rethrow = (e: unknown): never => {
 const atField =
   (field: string) =>
   (e: unknown): never => {
-    const words = nameProblem(e);
-    if (!words) throw e;
-    throw new Refusal(words, {
+    const problem = nameProblem(e);
+    if (!problem) throw e;
+    throw new Refusal(problem.words, {
       tone: "warning",
       reason: "catalog:name",
-      fieldErrors: { [field]: words },
+      fieldErrors: { [problem.ofMake ? "make" : field]: problem.words },
     });
   };
 // Every page of the catalog the browser holds shows the answer, going back too.
@@ -88,9 +87,7 @@ export const addEntryAction = adminAction(
       answer: "added",
       make,
       model,
-    }).catch(
-      orElse(groupPage(entry), atField(isName(make) ? "model" : "make")),
-    );
+    }).catch(orElse(groupPage(entry), atField("model")));
     return done("catalogo-agregado");
   },
 );

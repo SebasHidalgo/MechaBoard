@@ -1,10 +1,8 @@
 import type { Locator, Page } from "@playwright/test";
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import pg from "pg";
-import {
-  applyDecisions,
-  NO_DECISIONS,
-} from "../../tools/catalog/decisions.mjs";
+import { applyFiles } from "../../tools/catalog/decisions.mjs";
 import { loadCatalog } from "../../tools/db/catalog-loader.mjs";
 import { signedInAdmin } from "../support/admin";
 import { createAccount, named, signIn } from "../support/auth";
@@ -479,43 +477,84 @@ test("the names are answered a make at a time, with what is left; one in use is 
     await expect(main).toContainText(line);
 });
 
-// As the build and the deploy put what was decided in the catalog, over these makes alone; the version goes back after.
+type File = Parameters<typeof applyFiles>[1][number];
+/** Deploys each file it is given after the ones before, as the build and the load do, with this test's names alone; what the catalog had goes back after. */
 async function publishing(
   tag: string,
-  add: { id: string; type: string; make: string; model: string }[],
-  then: () => Promise<void>,
+  run: (publish: (file: File) => Promise<void>) => Promise<void>,
 ) {
-  const { rows } = await db.query<{ version: string }>(
-    "SELECT version FROM vehicle_catalog_state",
-  );
-  const built = applyDecisions(
-    { makes: [], models: [], merges: { models: {} } },
-    { ...NO_DECISIONS, add },
-  );
-  const client = await db.connect();
-  try {
-    await client.query("BEGIN");
-    await loadCatalog(
-      client,
-      { ...built, version: `${rows[0].version}-${tag}` },
-      { scope: built.makes.map((m) => m.id) },
+  const [was] = (
+    await db.query<{ version: string; decided: string | null; merges: object }>(
+      "SELECT version, decided, merges FROM vehicle_catalog_state",
+    )
+  ).rows;
+  const files: File[] = [];
+  const own = (id: string) => id.includes(tag);
+  const publish = async (file: File) => {
+    files.push({
+      ...file,
+      after: files.at(-1)?.upto ?? null,
+      add: file.add.filter((a) => own(a.id)),
+      offer: file.offer.filter((o) => own(o.model)),
+      rename: Object.fromEntries(
+        Object.entries(file.rename).filter(([id]) => own(id)),
+      ),
+      remove: file.remove.filter(own),
+    });
+    const { problems, ...built } = applyFiles(
+      { makes: [], models: [], merges: { models: {} } },
+      files,
     );
-    await client.query("COMMIT");
-    await then();
+    expect(problems).toEqual([]);
+    const client = await db.connect();
+    try {
+      await client.query("BEGIN");
+      await loadCatalog(
+        client,
+        { ...built, version: `${was.version}-${tag}-${files.length}` },
+        { scope: files.flatMap((f) => f.add.map((a) => a.makeId)) },
+      );
+      await client.query("COMMIT");
+    } catch (e) {
+      await client.query("ROLLBACK").catch(() => {});
+      throw e;
+    } finally {
+      client.release();
+    }
+  };
+  try {
+    await run(publish);
   } finally {
-    client.release();
-    await db.query("UPDATE vehicle_catalog_state SET version = $1", [
-      rows[0].version,
-    ]);
+    await db.query(
+      "UPDATE vehicle_catalog_state SET version = $1, decided = $2, merges = $3",
+      [was.version, was.decided, was.merges],
+    );
   }
 }
 
-const volador = (make: string) => ({
-  id: `${make.toLowerCase().replace(" ", "")}-volador-added`,
-  type: "motorcycle",
-  make,
-  model: "Volador",
-});
+const volador = (make: string) => {
+  const makeId = make.toLowerCase().replace(" ", "");
+  return {
+    id: `${makeId}-volador-added`,
+    type: "motorcycle",
+    makeId,
+    make,
+    model: "Volador",
+  };
+};
+/** «Descargar lo decidido», in the part that has it. */
+async function downloaded(page: Page) {
+  await part(page, "Decididos").click();
+  const download = page.waitForEvent("download");
+  await page.getByRole("link", { name: "Descargar lo decidido" }).click();
+  const file = await download;
+  const text = readFileSync(await file.path(), "utf8");
+  return {
+    text,
+    name: file.suggestedFilename(),
+    file: JSON.parse(text) as File,
+  };
+}
 
 test("what is decided downloads as a file of names alone, and what the catalog has of it is published, to correct or remove in Nombres", async ({
   page,
@@ -532,19 +571,14 @@ test("what is decided downloads as a file of names alone, and what the catalog h
     .click();
   await button(page, "Agregar al catálogo").click();
   await expect(toast(page, "status", /próxima versión/)).toBeVisible();
-  await part(page, "Decididos").click();
-  const download = page.waitForEvent("download");
-  await page.getByRole("link", { name: "Descargar lo decidido" }).click();
-  const file = await download;
-  expect(file.suggestedFilename()).toBe("decisions.json");
-  const text = readFileSync(await file.path(), "utf8");
-  const decided = JSON.parse(text);
-  expect(decided.add).toContainEqual(volador(make));
+  const { text, name, file } = await downloaded(page);
+  expect(name).toBe(`decisions-${file.upto.slice(0, 8)}.json`);
+  expect(file.add).toContainEqual(volador(make));
   for (const secret of [shop.name, "Dueña Ñ", "Clienta Ñ", "Guillermo Ñ"])
     expect(text).not.toContain(secret);
 
-  const mine = decided.add.filter((a: { make: string }) => a.make === make);
-  await publishing(tag, mine, async () => {
+  await publishing(tag, async (publish) => {
+    await publish(file);
     // Published: it no longer waits, and cannot be undone.
     await page.reload();
     await expect(row(page, `${make} Volador`)).toContainText("Publicado");
@@ -572,6 +606,27 @@ test("what is decided downloads as a file of names alone, and what the catalog h
     );
     await part(page, "Por decidir").click();
     await expect(row(page, `${make} Volador`)).toBeVisible();
+
+    // Downloaded so, and undone after: that deploy takes it out, and the screen says that it comes back.
+    const removed = await downloaded(page);
+    await page.goto(`/admin/catalogo/nombres?marca=${volador(make).makeId}`);
+    const out = button(page, "Quitar: Volador");
+    await out.click();
+    await expect(out).toHaveAttribute("aria-pressed", "false");
+    await publish(removed.file);
+    await page.reload();
+    await expect(row(page, "Volador")).toContainText(
+      "Salió del catálogo en la última versión. Vuelve con la próxima.",
+    );
+    await shots(page, "catalogo-vuelve");
+    await sits(page);
+    expect((await downloaded(page)).file.rename[volador(make).id]).toBe(
+      "Volador",
+    );
+    await expect(page.getByRole("main")).toContainText(
+      /\d+ nombres? vuelven? al catálogo/,
+    );
+    await sits(page);
     // The vehicle saved with it keeps its text.
     expect(await typed(shop.vehicles[0])).toMatchObject({
       make_id: null,
@@ -588,7 +643,15 @@ test("a new make reaches a shop's form through the catalog's version", async ({
   const make = `Quetzal ${tag}`;
   const shop = await shopOf(tag, []);
   await signIn(page, shop.email);
-  await publishing(tag, [volador(make)], async () => {
+  await publishing(tag, async (publish) => {
+    await publish({
+      after: null,
+      upto: randomUUID(),
+      add: [volador(make)],
+      offer: [],
+      rename: {},
+      remove: [],
+    });
     // A server reads the version again once a minute (src/server/modules/customers/catalog.ts).
     await expect(async () => {
       await page.goto(`/app/clientes/${shop.customer}/vehiculos/nuevo`);

@@ -18,7 +18,6 @@ import {
   type TypedEntry,
   typedEntry,
   typedText,
-  waits,
 } from "@/server/modules/admin/catalog";
 import { matchEntryAction, plainEntryAction } from "../../../catalog-actions";
 import { namesHref } from "../../../catalog-hrefs";
@@ -62,7 +61,7 @@ export default async function Page({
         back={{ href: "/admin/catalogo", label: "Ver el catálogo" }}
       />
     );
-  const { entry, matches } = found;
+  const { entry, matches, listed } = found;
   // One typed with no type has no «Agregarlo», which says every other's.
   const loose = entry.answer || entry.type ? null : refusalToast(answer);
   const known =
@@ -81,7 +80,7 @@ export default async function Page({
         lead={`${typeName(entry.type)}. Lo escribieron ${times(entry.seen)}, ${typedWith(entry)}.`}
       />
       {entry.answer ? (
-        <Decided entry={entry} answer={answer} />
+        <Decided entry={entry} listed={listed} answer={answer} />
       ) : (
         <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_24rem]">
           <Region className="grid min-w-0 gap-4">
@@ -215,9 +214,11 @@ function Match({
 
 function Decided({
   entry,
+  listed,
   answer,
 }: {
   entry: TypedEntry;
+  listed: boolean;
   answer: Awaited<ReturnType<typeof carriedAnswer>>;
 }) {
   return (
@@ -226,11 +227,11 @@ function Decided({
         tone={entry.applied ? "success" : "info"}
         title={decisionWords(entry)}
       >
-        {waits(entry) ? (
+        {entry.waits ? (
           "Los talleres lo ven cuando se publique la próxima versión del catálogo."
         ) : !entry.applied ? (
           "No cambia nada en los talleres."
-        ) : entry.answer === "added" && entry.toMakeId && entry.toModelId ? (
+        ) : listed && entry.toMakeId && entry.toModelId ? (
           <>
             Ya se publicó: esta respuesta no se puede deshacer. El nombre se
             corrige o se quita{" "}

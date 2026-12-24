@@ -11,10 +11,8 @@ import { Notice } from "@/components/ui/notice";
 import { adminSession, adminTitle } from "@/server/modules/admin/access";
 import {
   catalogCounts,
-  nameWaits,
   TYPED_MOST,
   typedText,
-  waits,
 } from "@/server/modules/admin/catalog";
 import type { NameUnderReview } from "@/shared/catalog";
 import { namesHref } from "../../../catalog-hrefs";
@@ -29,9 +27,14 @@ export const generateMetadata = adminTitle({
 
 export const instant = false;
 
-const NAMES: [NameUnderReview["answer"], one: string, many: string][] = [
-  ["corrected", "nombre se corrige", "nombres se corrigen"],
-  ["removed", "nombre se quita", "nombres se quitan"],
+const NAMES: [(n: NameUnderReview) => boolean, one: string, many: string][] = [
+  [
+    (n) => !n.back && n.answer === "corrected",
+    "nombre se corrige",
+    "nombres se corrigen",
+  ],
+  [(n) => n.answer === "removed", "nombre se quita", "nombres se quitan"],
+  [(n) => n.back, "nombre vuelve al catálogo", "nombres vuelven al catálogo"],
 ];
 
 // What is decided, what of it waits for the next version, and the file that makes it (docs/f2.md, "The catalog").
@@ -42,8 +45,9 @@ export default async function Page() {
   const counts = await catalogCounts(gate.ctx);
   const { decided, waiting, names } = counts;
   const answered = names.makes.flatMap((m) =>
-    m.names.filter((n) => n.answer).map((n) => ({ ...n, makeId: m.id })),
+    m.names.filter((n) => n.answer || n.waits),
   );
+  const next = answered.filter((n) => n.waits);
   return (
     <div className="grid gap-8 md:gap-10">
       <CatalogHead
@@ -60,15 +64,13 @@ export default async function Page() {
             Descargue el archivo: con él se arma esa versión, y los talleres la
             ven cuando se publica.
           </p>
-          {answered.some(nameWaits) && (
+          {next.length > 0 && (
             <ul className="grid gap-1 numeric">
-              {NAMES.map(([answer, one, many]) => {
-                const n = answered.filter(
-                  (a) => a.answer === answer && nameWaits(a),
-                ).length;
+              {NAMES.map(([is, one, many]) => {
+                const n = next.filter(is).length;
                 return (
                   n > 0 && (
-                    <li key={answer}>
+                    <li key={one}>
                       {n} {n === 1 ? one : many}
                     </li>
                   )
@@ -105,7 +107,7 @@ export default async function Page() {
                   <p className="text-app-label text-ink-muted">
                     {decisionWords(e)}
                   </p>
-                  {(waits(e) || e.applied) && (
+                  {(e.waits || e.applied) && (
                     <p className="mt-1.5">
                       <Badge
                         size="sm"

@@ -22,8 +22,9 @@ const file = JSON.parse(
   models: Model[];
   merges: { models: Record<string, string> };
   removed: { makes: string[]; models: string[] };
+  decided: string[];
 };
-const { makes, models, merges, removed } = file;
+const { makes, models, merges, removed, decided } = file;
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 // `review`: Administración added it.
 const SOURCES = ["f2-b", "curated", "wikidata", "vpic", "review"];
@@ -31,7 +32,7 @@ const SOURCES = ["f2-b", "curated", "wikidata", "vpic", "review"];
 describe("the catalog's dataset", () => {
   it("is what pnpm catalog:build wrote: its version is its content's hash", () => {
     const hash = createHash("sha256")
-      .update(JSON.stringify({ makes, models, merges, removed }))
+      .update(JSON.stringify({ makes, models, merges, removed, decided }))
       .digest("hex")
       .slice(0, 12);
     expect(file.version).toBe(hash);

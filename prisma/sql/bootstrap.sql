@@ -4569,40 +4569,47 @@ CREATE OR REPLACE FUNCTION app.catalog_name(input text) RETURNS text
   LANGUAGE sql IMMUTABLE SET search_path = ''
   AS $$ SELECT CASE WHEN app.search_key(n) IS NOT NULL AND length(n) <= 60 THEN n END
         FROM btrim(regexp_replace(input, '\s+', ' ', 'g')) n $$;
--- The last answer of each group typed and of each name, none when a later one over the same name undid it (docs/f2.md, "The catalog's decisions"); `renamed` is what a name reads as since.
+-- The last answer the catalog's dataset holds, by its order; none in a database that never gave it.
+CREATE OR REPLACE FUNCTION app.catalog_published() RETURNS int
+  LANGUAGE sql STABLE SET search_path = ''
+  AS $$ SELECT coalesce(max(d.seq), 0) FROM public.vehicle_catalog_state s
+        JOIN public.vehicle_catalog_decisions d ON d.id = s.decided $$;
+-- Whether the catalog offers a model, or any of a make's: one out of it may stay for the vehicle that has it (tools/db/catalog-loader.mjs).
+CREATE OR REPLACE FUNCTION app.catalog_has(model text, make text) RETURNS boolean
+  LANGUAGE sql STABLE SET search_path = ''
+  AS $$ SELECT EXISTS (SELECT 1 FROM public.vehicle_model_types t WHERE t.model_id = model)
+          OR EXISTS (SELECT 1 FROM public.vehicle_models o JOIN public.vehicle_model_types t ON t.model_id = o.id
+                     WHERE o.make_id = make) $$;
+-- The last answer of each group typed and of each name, whether it waits for a deploy, and the model it is over as the catalog has it since: itself, or the one it joined.
 CREATE OR REPLACE FUNCTION app.catalog_answers()
-  RETURNS TABLE (entry uuid, seq int, answer public.catalog_answer, type public.vehicle_type, make_id text,
-                 make_name text, model_id text, model_name text, offered boolean, renamed text)
+  RETURNS TABLE (entry uuid, seq int, answer public.catalog_answer, type public.vehicle_type, was text, make_id text,
+                 make_name text, model_id text, model_name text, offered boolean, pending boolean, now_id text)
   LANGUAGE sql STABLE SET search_path = ''
   AS $$
-  WITH last AS MATERIALIZED (
-    SELECT DISTINCT ON (x.entry, CASE WHEN x.entry IS NULL THEN x.model_id END) x.*
-    FROM public.vehicle_catalog_decisions x
-    WHERE app.is_admin()
-    ORDER BY x.entry, CASE WHEN x.entry IS NULL THEN x.model_id END, x.seq DESC
-  ), named AS (
-    SELECT l.model_id, max(l.seq) FILTER (WHERE l.answer = 'removed') AS removed,
-           max(l.seq) FILTER (WHERE l.answer IN ('added', 'matched')) AS chosen,
-           max(l.seq) FILTER (WHERE l.answer = 'added') AS added
-    FROM last l WHERE l.model_id IS NOT NULL GROUP BY l.model_id
+  WITH state AS MATERIALIZED (
+    SELECT app.catalog_published() AS published, s.merges FROM public.vehicle_catalog_state s
   )
-  SELECT l.entry, l.seq,
-         CASE WHEN l.answer = 'undone' OR (l.entry IS NOT NULL AND n.removed > n.chosen)
-                OR (l.entry IS NULL AND coalesce(CASE l.answer WHEN 'removed' THEN n.chosen ELSE n.added END > l.seq, false))
-              THEN NULL ELSE l.answer END,
-         l.type, l.make_id, l.make_name, l.model_id, l.model_name, l.offered,
-         CASE WHEN l.entry IS NULL AND coalesce(l.seq > n.added, true) THEN
-           CASE WHEN l.answer = 'corrected' THEN l.model_name
-                -- A correction no longer the last answer: the name stays as the catalog had it then.
-                WHEN l.answer <> 'removed' OR n.chosen > l.seq THEN (
-                  SELECT l.was WHERE EXISTS (SELECT 1 FROM public.vehicle_catalog_decisions c
-                    WHERE c.model_id = l.model_id AND c.entry IS NULL AND c.answer = 'corrected' AND c.seq < l.seq)) END END
-  FROM last l LEFT JOIN named n ON n.model_id = l.model_id $$;
--- What the shops typed, by type and text, with how often, and what was decided of it.
+  SELECT DISTINCT ON (x.entry, CASE WHEN x.entry IS NULL THEN x.model_id END)
+         x.entry, x.seq, x.answer, x.type, x.was, x.make_id, x.make_name, x.model_id, x.model_name, x.offered,
+         x.seq > s.published, coalesce(s.merges ->> x.model_id, x.model_id)
+  FROM public.vehicle_catalog_decisions x CROSS JOIN state s
+  WHERE app.is_admin()
+  ORDER BY x.entry, CASE WHEN x.entry IS NULL THEN x.model_id END, x.seq DESC $$;
+-- The same by model: the last answer over its name, the last group that chose it or added it, and whether it is on its way out, which a later choice stops.
+CREATE OR REPLACE FUNCTION app.catalog_named()
+  RETURNS TABLE (model_id text, seq int, chosen int, added int, leaves boolean)
+  LANGUAGE sql STABLE SET search_path = ''
+  AS $$
+  SELECT s.model_id, max(s.seq) FILTER (WHERE s.entry IS NULL), max(s.seq) FILTER (WHERE s.entry IS NOT NULL),
+         max(s.seq) FILTER (WHERE s.answer = 'added'),
+         coalesce(max(s.seq) FILTER (WHERE s.answer = 'removed' AND s.pending)
+                  > coalesce(max(s.seq) FILTER (WHERE s.entry IS NOT NULL), 0), false)
+  FROM app.catalog_answers() s WHERE s.model_id IS NOT NULL GROUP BY s.model_id $$;
+-- What the shops typed, by type and text, with how often, and what was decided of it: an answer whose name left the catalog since is none.
 CREATE OR REPLACE FUNCTION app.catalog_entries()
   RETURNS TABLE (entry uuid, type public.vehicle_type, make_id text, make text, make_other text, model_other text,
                  seen int, seq int, answer public.catalog_answer, to_make_id text, to_make text, to_model_id text,
-                 to_model text, offered boolean, applied boolean)
+                 to_model text, offered boolean, waits boolean, applied boolean)
   LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
   AS $$
   WITH typed AS (
@@ -4618,62 +4625,104 @@ CREATE OR REPLACE FUNCTION app.catalog_entries()
     FROM typed t GROUP BY t.entry, t.type, t.make_id
   ), said AS MATERIALIZED (
     SELECT * FROM app.catalog_answers()
-  ), here AS MATERIALIZED (
-    SELECT o.id, o.name, o.make_id, app.catalog_key(mk.name) || ' ' || app.catalog_key(o.name) AS key
-    FROM public.vehicle_models o JOIN public.vehicle_makes mk ON mk.id = o.make_id
+  ), named AS MATERIALIZED (
+    SELECT * FROM app.catalog_named()
+  ), new_makes AS MATERIALIZED (
+    -- A name several add is written as the last of them did, its make too.
+    SELECT DISTINCT ON (s.make_id) s.make_id, s.make_name FROM said s
+    WHERE s.answer = 'added' AND s.pending ORDER BY s.make_id, s.seq DESC
+  ), new_models AS MATERIALIZED (
+    SELECT DISTINCT ON (s.model_id) s.model_id, s.model_name FROM said s
+    WHERE s.answer = 'added' AND s.pending ORDER BY s.model_id, s.seq DESC
   ), decided AS MATERIALIZED (
-    -- Its name as added last, for whatever type, or as corrected since; and its model in the catalog now: by its id or, merged into another since, by its name.
-    SELECT s.*, h.name AS here_name, h.make_id AS here_make,
-           coalesce((s.answer = 'added' OR s.offered)
-             AND (s.answer = 'matched' OR h.id <> s.model_id OR h.name = w.written OR r.renamed IS NOT NULL)
-             AND EXISTS (SELECT 1 FROM public.vehicle_model_types t WHERE t.model_id = h.id AND t.type = s.type),
-             false) AS applied
+    SELECT s.entry, s.answer, s.pending, s.offered, (s.answer = 'added' OR s.offered) AS changes,
+           coalesce(h.make_id, s.make_id) AS make_id, coalesce(k.name, nk.make_name, s.make_name) AS make_name,
+           CASE WHEN h.id IS NULL THEN s.model_id ELSE h.id END AS model_id,
+           coalesce(h.name, nm.model_name, s.model_name) AS model_name,
+           EXISTS (SELECT 1 FROM public.vehicle_model_types t WHERE t.model_id = s.now_id AND t.type = s.type) AS there
     FROM said s
-    LEFT JOIN said r ON r.entry IS NULL AND r.model_id = s.model_id
-    CROSS JOIN LATERAL (
-      SELECT coalesce((SELECT x.model_name FROM said x WHERE x.answer = 'added' AND x.model_id = s.model_id
-                       ORDER BY x.seq DESC LIMIT 1), s.model_name) AS written OFFSET 0) w
-    CROSS JOIN LATERAL (
-      SELECT app.catalog_key(s.make_name) || ' ' || app.catalog_key(coalesce(r.renamed, w.written)) AS key OFFSET 0) n
-    LEFT JOIN LATERAL (
-      SELECT c.* FROM here c WHERE c.id = s.model_id OR c.key = n.key ORDER BY c.id = s.model_id DESC LIMIT 1) h ON true
-    WHERE s.entry IS NOT NULL AND s.answer IS NOT NULL
+    LEFT JOIN named n ON n.model_id = s.model_id
+    LEFT JOIN public.vehicle_models h ON h.id = s.now_id
+      AND EXISTS (SELECT 1 FROM public.vehicle_model_types t WHERE t.model_id = h.id)
+    LEFT JOIN public.vehicle_makes k ON k.id = coalesce(h.make_id, s.make_id)
+    LEFT JOIN new_makes nk ON nk.make_id = s.make_id
+    LEFT JOIN new_models nm ON nm.model_id = s.model_id
+    WHERE s.entry IS NOT NULL AND s.answer <> 'undone' AND NOT coalesce(n.leaves, false)
+      AND CASE WHEN s.answer = 'set_aside' THEN true
+               WHEN s.model_id IS NULL THEN app.catalog_has(NULL, s.make_id)
+               WHEN s.answer = 'added' AND s.pending THEN true
+               WHEN (s.answer = 'added' OR s.offered) AND NOT s.pending
+                 THEN EXISTS (SELECT 1 FROM public.vehicle_model_types t WHERE t.model_id = s.now_id AND t.type = s.type)
+               ELSE h.id IS NOT NULL END
   )
-  SELECT g.entry, g.type, g.make_id, k.name, g.make_other, g.model_other, g.seen, s.seq, d.answer,
-         CASE WHEN d.applied THEN d.here_make ELSE d.make_id END, d.make_name, d.model_id,
-         CASE WHEN d.applied OR d.answer = 'matched' THEN coalesce(d.here_name, d.model_name) ELSE d.model_name END,
-         coalesce(d.offered, false), coalesce(d.applied, false)
+  SELECT g.entry, g.type, g.make_id, k.name, g.make_other, g.model_other, g.seen,
+         -- An answer over the name changes what is shown here too.
+         greatest(s.seq, n.seq), d.answer, d.make_id, d.make_name, d.model_id, d.model_name,
+         coalesce(d.offered, false), coalesce(d.changes AND d.pending AND NOT d.there, false),
+         coalesce(d.changes AND d.there, false)
   FROM g
   LEFT JOIN public.vehicle_makes k ON k.id = g.make_id
   LEFT JOIN said s ON s.entry = g.entry
+  LEFT JOIN named n ON n.model_id = s.model_id
   LEFT JOIN decided d ON d.entry = g.entry $$;
--- The names no second source confirms: whether their make has one that is, whether a vehicle uses them, and the answer given; one added here is right from the start. Every one, or the one asked for.
+-- The names no second source confirms, and any other one answered here: whether their make has one confirmed, whether a vehicle uses them, the answer, and what waits for a deploy; `back`, one a deploy took out that a later answer brings back. Every one, or the one asked for.
 CREATE OR REPLACE FUNCTION app.catalog_names(for_model text DEFAULT NULL)
   RETURNS TABLE (id text, make_id text, make text, name text, known boolean, used boolean, seq int,
-                 answer public.catalog_answer, new_name text)
+                 answer public.catalog_answer, new_name text, waits boolean, back boolean)
   LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
   AS $$
-  WITH said AS MATERIALIZED (SELECT * FROM app.catalog_answers())
-  SELECT m.id, m.make_id, k.name, m.name,
+  WITH published AS MATERIALIZED (
+    SELECT c.* FROM public.vehicle_catalog_decisions c
+    WHERE c.entry IS NULL AND c.answer IN ('removed', 'corrected') AND c.seq <= (SELECT app.catalog_published())
+      AND (for_model IS NULL OR c.model_id = for_model)
+  ), named AS MATERIALIZED (
+    SELECT n.*, s.answer, s.was, s.make_id, s.make_name, s.model_name, s.now_id,
+           coalesce(s.pending AND s.seq > coalesce(n.added, 0), false) AS pending
+    FROM app.catalog_named() n
+    LEFT JOIN app.catalog_answers() s ON s.entry IS NULL AND s.model_id = n.model_id
+    WHERE for_model IS NULL OR n.model_id = for_model
+  ), rows AS (
+    SELECT m.id, m.make_id, k.name AS make, m.name, false AS back, m.unconfirmed, greatest(n.seq, n.chosen) AS seq,
+           EXISTS (SELECT 1 FROM public.vehicles v WHERE v.make_id = m.make_id AND v.model_id = m.id) AS used,
+           CASE WHEN n.leaves THEN 'removed' WHEN n.added > coalesce(n.seq, 0) THEN 'right'
+                WHEN n.answer IN ('right', 'corrected') THEN n.answer END::public.catalog_answer AS answer,
+           -- The name it goes to: the one written, or the one it had before a correction published and taken back since.
+           CASE WHEN n.leaves OR NOT n.pending THEN NULL WHEN n.answer = 'corrected' THEN n.model_name
+                WHEN EXISTS (SELECT 1 FROM published c WHERE c.model_id = m.id AND c.model_name = m.name)
+                  THEN n.was END AS wanted
+    FROM public.vehicle_models m
+    JOIN public.vehicle_makes k ON k.id = m.make_id
+    LEFT JOIN named n ON n.model_id = m.id
+    WHERE app.is_admin() AND (for_model IS NULL OR m.id = for_model)
+      AND EXISTS (SELECT 1 FROM public.vehicle_model_types t WHERE t.model_id = m.id)
+    UNION ALL
+    SELECT n.model_id, n.make_id, coalesce(k.name, n.make_name), n.was, true, true, greatest(n.seq, n.chosen), false,
+           CASE WHEN n.answer <> 'undone' THEN n.answer END, CASE WHEN n.answer = 'corrected' THEN n.model_name END
+    FROM named n
+    LEFT JOIN public.vehicle_makes k ON k.id = n.make_id
+    -- Its removal or its correction went out in a deploy; or a source brought its name, and it was corrected to another.
+    WHERE n.pending AND n.answer <> 'removed'
+      AND (EXISTS (SELECT 1 FROM published c WHERE c.model_id = n.model_id)
+           OR (n.answer = 'corrected' AND n.now_id <> n.model_id))
+      AND NOT EXISTS (SELECT 1 FROM public.vehicle_model_types t WHERE t.model_id = n.model_id)
+      AND NOT EXISTS (SELECT 1 FROM public.vehicle_models o WHERE o.id = n.now_id AND o.id <> n.model_id
+                      AND app.catalog_key(o.name) = app.catalog_key(coalesce(n.model_name, n.was)))
+  )
+  SELECT r.id, r.make_id, r.make, r.name,
          EXISTS (SELECT 1 FROM public.vehicle_models o JOIN public.vehicle_model_types t ON t.model_id = o.id
-                 WHERE o.make_id = m.make_id AND NOT o.unconfirmed),
-         EXISTS (SELECT 1 FROM public.vehicles v WHERE v.make_id = m.make_id AND v.model_id = m.id),
-         greatest(n.seq, a.seq), s.answer, CASE WHEN s.answer = 'corrected' THEN n.renamed END
-  FROM public.vehicle_models m
-  JOIN public.vehicle_makes k ON k.id = m.make_id
-  LEFT JOIN said n ON n.entry IS NULL AND n.model_id = m.id
-  LEFT JOIN (SELECT x.model_id, max(x.seq) AS seq FROM said x WHERE x.answer = 'added' GROUP BY x.model_id) a
-    ON a.model_id = m.id
-  CROSS JOIN LATERAL (
-    SELECT CASE WHEN n.renamed <> m.name THEN 'corrected' WHEN n.answer IS NOT NULL THEN n.answer
-                WHEN a.seq > coalesce(n.seq, 0) THEN 'right' END::public.catalog_answer AS answer) s
-  -- One with no type is out already: it stays for the vehicle that has it (tools/db/catalog-loader.mjs).
-  WHERE app.is_admin() AND m.unconfirmed AND (for_model IS NULL OR m.id = for_model)
-    AND EXISTS (SELECT 1 FROM public.vehicle_model_types t WHERE t.model_id = m.id) $$;
+                 WHERE o.make_id = r.make_id AND NOT o.unconfirmed),
+         r.used, r.seq, CASE WHEN r.wanted <> r.name THEN 'corrected' ELSE r.answer END::public.catalog_answer,
+         CASE WHEN r.wanted <> r.name THEN r.wanted END,
+         r.back OR coalesce(r.answer = 'removed' OR r.wanted <> r.name, false), r.back
+  FROM rows r
+  WHERE r.unconfirmed OR r.answer IS NOT NULL OR r.wanted <> r.name
+    OR EXISTS (SELECT 1 FROM public.vehicle_catalog_decisions d WHERE d.model_id = r.id AND d.answer = 'added') $$;
 -- The catalog's makes, for a model that lacks one.
 CREATE OR REPLACE FUNCTION app.catalog_makes() RETURNS TABLE (id text, name text)
   LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
-  AS $$ SELECT k.id, k.name FROM public.vehicle_makes k WHERE app.is_admin() $$;
+  AS $$ SELECT k.id, k.name FROM public.vehicle_makes k
+        WHERE app.is_admin() AND EXISTS (SELECT 1 FROM public.vehicle_models o JOIN public.vehicle_model_types t
+                                         ON t.model_id = o.id WHERE o.make_id = k.id) $$;
 -- The catalog's makes and models closest to a text, and whether the type offers each.
 CREATE OR REPLACE FUNCTION app.catalog_matches(query text, for_type public.vehicle_type)
   RETURNS TABLE (make_id text, make text, model_id text, model text, offered boolean)
@@ -4685,96 +4734,106 @@ CREATE OR REPLACE FUNCTION app.catalog_matches(query text, for_type public.vehic
   FROM (SELECT k.id AS make_id, k.name AS make, o.id AS model_id, o.name AS model,
                app.search_key(concat_ws(' ', k.name, o.name)) AS key
         FROM public.vehicle_makes k JOIN public.vehicle_models o ON o.make_id = k.id
+        WHERE EXISTS (SELECT 1 FROM public.vehicle_model_types t WHERE t.model_id = o.id)
         UNION ALL
-        SELECT k.id, k.name, NULL, NULL, app.search_key(k.name) FROM public.vehicle_makes k) n
+        SELECT k.id, k.name, NULL, NULL, app.search_key(k.name) FROM app.catalog_makes() k) n
   CROSS JOIN (SELECT app.search_key(query) AS key) q
   CROSS JOIN LATERAL (SELECT greatest(extensions.similarity(n.key, q.key),
                                       extensions.word_similarity(q.key, n.key) * 0.9) AS score) s
   WHERE app.is_admin() AND s.score >= 0.3
   ORDER BY s.score DESC, n.make, n.model NULLS FIRST
   LIMIT 8 $$;
--- What the catalog's build takes (tools/catalog/decisions.mjs), whole each time: names of vehicles alone.
+-- What the catalog's build takes (tools/catalog/decisions.mjs): exactly what the screens say waits, over the last answer published; names of vehicles alone. Null when nothing waits.
 CREATE OR REPLACE FUNCTION app.catalog_decided() RETURNS jsonb
   LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
   AS $$
-  WITH said AS MATERIALIZED (
-    SELECT * FROM app.catalog_answers()
-  ), named AS (
-    -- One a deploy put in the catalog stays in it until «Quitar», though its group's answer changed since; one removed is said too, for its make.
-    SELECT DISTINCT ON (x.answer, x.model_id, x.type) x.answer, x.model_id, x.type::text AS type, x.make_id, x.make_name,
-           CASE WHEN s.answer IS NULL THEN coalesce(o.name, x.model_name) ELSE x.model_name END AS name,
-           s.answer IS NOT NULL AS stands, x.seq
-    FROM public.vehicle_catalog_decisions x
-    LEFT JOIN said s ON s.seq = x.seq
-    LEFT JOIN public.vehicle_models o ON o.id = x.model_id
-    WHERE app.is_admin() AND (x.answer = 'added' OR x.offered)
-      AND (s.answer IS NOT NULL
-           OR EXISTS (SELECT 1 FROM public.vehicle_model_types t WHERE t.model_id = x.model_id AND t.type = x.type)
-           OR (x.answer = 'added' AND EXISTS (SELECT 1 FROM said r WHERE r.answer = 'removed' AND r.model_id = x.model_id)))
-    ORDER BY x.answer, x.model_id, x.type, s.answer IS NOT NULL DESC, x.seq DESC
+  WITH e AS MATERIALIZED (
+    SELECT x.*, app.catalog_has(x.to_model_id, NULL) AS there FROM app.catalog_entries() x WHERE x.waits
+  ), n AS MATERIALIZED (
+    SELECT * FROM app.catalog_names() x WHERE x.waits
   )
   SELECT jsonb_build_object(
-    'add', (SELECT coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object('id', n.model_id, 'type', n.type,
-              'makeId', n.make_id, 'make', n.make_name, 'model', n.name)) ORDER BY n.stands, n.seq), '[]')
-            FROM named n WHERE n.answer = 'added'),
-    'offer', (SELECT coalesce(jsonb_agg(jsonb_build_object('model', n.model_id, 'type', n.type) ORDER BY n.seq), '[]')
-              FROM named n WHERE n.answer = 'matched' AND NOT EXISTS (
-                SELECT 1 FROM said r WHERE r.answer = 'removed' AND r.model_id = n.model_id)),
-    'rename', (SELECT coalesce(jsonb_object_agg(s.model_id, s.renamed), '{}') FROM said s WHERE s.renamed IS NOT NULL),
-    'remove', (SELECT coalesce(jsonb_agg(s.model_id ORDER BY s.model_id), '[]') FROM said s WHERE s.answer = 'removed'))
-  $$;
+    'after', (SELECT s.decided FROM public.vehicle_catalog_state s),
+    'upto', (SELECT d.id FROM public.vehicle_catalog_decisions d ORDER BY d.seq DESC LIMIT 1),
+    'add', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', e.to_model_id, 'type', e.type, 'makeId', e.to_make_id,
+              'make', e.to_make, 'model', e.to_model) ORDER BY e.seq), '[]') FROM e WHERE NOT e.there),
+    'offer', (SELECT coalesce(jsonb_agg(jsonb_build_object('model', e.to_model_id, 'type', e.type) ORDER BY e.seq), '[]')
+              FROM e WHERE e.there),
+    'rename', (SELECT coalesce(jsonb_object_agg(n.id, coalesce(n.new_name, n.name)), '{}') FROM n
+               WHERE n.back OR n.answer = 'corrected'),
+    'remove', (SELECT coalesce(jsonb_agg(n.id ORDER BY n.id), '[]') FROM n WHERE n.answer = 'removed'))
+  WHERE EXISTS (SELECT 1 FROM e) OR EXISTS (SELECT 1 FROM n) $$;
 -- One answer over a group typed: `shown` is the decision its page showed, so one a second tab or a deploy changed is refused.
 CREATE OR REPLACE FUNCTION app.catalog_entry_decide(for_entry uuid, shown int, decision public.catalog_answer,
-    to_make text, new_make text, to_model text, new_model text, offer boolean) RETURNS void
+    to_make text, to_model text, new_make text, new_model text, offer boolean) RETURNS void
   LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
   AS $$
 DECLARE
   g record;
   named text := app.catalog_name(new_model);
   brand text := app.catalog_name(new_make);
-  in_make text;
+  in_make text := to_make;
   in_make_name text;
   is_model text;
-  -- An added name's from its first answer: one for every type and spelling, and never one of the dataset's own.
+  -- An added name's from its first answer, for every type and spelling.
   new_id text;
+  stem text;
 BEGIN
   IF NOT app.is_admin() THEN RAISE EXCEPTION 'role_not_allowed' USING ERRCODE = 'MB003'; END IF;
-  PERFORM pg_advisory_xact_lock(hashtext('catalog:' || for_entry::text));
+  -- One answer at a time: each is over what the ones before it left, and their order is the file's.
+  PERFORM pg_advisory_xact_lock(hashtext('catalog'));
   SELECT * INTO g FROM app.catalog_entries() e WHERE e.entry = for_entry;
   IF NOT FOUND OR coalesce(g.seq, 0) IS DISTINCT FROM shown OR g.applied OR (decision = 'undone' AND g.answer IS NULL) THEN
     RAISE EXCEPTION 'catalog_changed' USING ERRCODE = 'MB052';
   END IF;
-  SELECT o.name, o.make_id INTO is_model, in_make FROM public.vehicle_models o WHERE o.id = to_model;
-  SELECT k.id, k.name INTO in_make, in_make_name FROM public.vehicle_makes k WHERE k.id = coalesce(in_make, to_make);
-  -- A name the page still showed, gone from the catalog since.
-  IF (to_model IS NOT NULL AND is_model IS NULL) OR (to_make IS NOT NULL AND in_make IS NULL) THEN
-    RAISE EXCEPTION 'catalog_changed' USING ERRCODE = 'MB052';
-  END IF;
   IF (CASE decision
-       WHEN 'added' THEN g.type IS NULL OR named IS NULL OR to_model IS NOT NULL OR (to_make IS NULL) = (new_make IS NULL)
-                         OR (in_make IS NULL AND brand IS NULL)
-       WHEN 'matched' THEN to_model IS NULL AND (in_make IS NULL OR g.model_other IS NOT NULL)
+       WHEN 'added' THEN g.type IS NULL OR num_nonnulls(to_make, to_model) > 0
+       WHEN 'matched' THEN num_nonnulls(to_make, to_model) <> 1 OR (to_make IS NOT NULL AND g.model_other IS NOT NULL)
        WHEN 'set_aside' THEN false
        WHEN 'undone' THEN false
        ELSE true END) THEN
     RAISE EXCEPTION 'catalog_decision' USING ERRCODE = 'MB055';
   END IF;
-  IF decision = 'added' THEN
-    new_id := app.catalog_key(coalesce(in_make_name, brand)) || '-' || app.catalog_key(named) || '-added';
+  IF decision = 'matched' THEN
+    -- A name the page still showed, gone from the catalog since.
+    IF NOT app.catalog_has(to_model, to_make) THEN RAISE EXCEPTION 'catalog_changed' USING ERRCODE = 'MB052'; END IF;
+    SELECT o.name, o.make_id INTO is_model, in_make FROM public.vehicle_models o WHERE o.id = to_model;
+    in_make := coalesce(in_make, to_make);
+    SELECT k.name INTO in_make_name FROM public.vehicle_makes k WHERE k.id = in_make;
+  ELSIF decision = 'added' THEN
+    IF brand IS NULL THEN RAISE EXCEPTION 'catalog_make' USING ERRCODE = 'MB056'; END IF;
+    IF named IS NULL THEN RAISE EXCEPTION 'catalog_decision' USING ERRCODE = 'MB055'; END IF;
+    -- A make there is, whatever its spelling, or a new one whose id every spelling gives.
+    SELECT k.id, k.name INTO in_make, in_make_name FROM public.vehicle_makes k
+    WHERE app.catalog_key(k.name) = app.catalog_key(brand) OR k.id = left(app.catalog_key(brand), 60)
+    ORDER BY app.catalog_key(k.name) = app.catalog_key(brand) DESC LIMIT 1;
+    in_make := coalesce(in_make, left(app.catalog_key(brand), 60));
     -- What is there already is matched, and offered for the type if it was not.
-    IF EXISTS (SELECT 1 FROM public.vehicle_models o WHERE o.id = new_id
-               OR (o.make_id = in_make AND app.catalog_key(o.name) = app.catalog_key(named)))
-       OR EXISTS (SELECT 1 FROM public.vehicle_makes k WHERE app.catalog_key(k.name) = app.catalog_key(brand)) THEN
+    IF EXISTS (SELECT 1 FROM public.vehicle_models o WHERE o.make_id = in_make AND app.catalog_has(o.id, NULL)
+               AND app.catalog_key(o.name) = app.catalog_key(named)) THEN
       RAISE EXCEPTION 'catalog_exists' USING ERRCODE = 'MB054';
     END IF;
+    SELECT a.model_id INTO new_id FROM app.catalog_answers() a
+    WHERE a.answer = 'added' AND a.pending AND a.make_id = in_make
+      AND app.catalog_key(a.model_name) = app.catalog_key(named) LIMIT 1;
+    IF new_id IS NULL THEN
+      stem := rtrim(left(in_make || '-' || app.catalog_key(named), 110), '-') || '-added';
+      -- Never one the catalog has under another name, or had and joined to another.
+      SELECT i.id INTO new_id
+      FROM (SELECT n, stem || CASE WHEN n > 1 THEN '-' || n ELSE '' END AS id FROM generate_series(1, 1000) n) i
+      WHERE NOT app.catalog_has(i.id, NULL)
+        AND NOT EXISTS (SELECT 1 FROM public.vehicle_catalog_state s WHERE s.merges ? i.id)
+        AND NOT EXISTS (SELECT 1 FROM app.catalog_answers() a WHERE a.answer = 'added' AND a.pending AND a.model_id = i.id)
+      ORDER BY i.n LIMIT 1;
+    END IF;
+  ELSE
+    in_make := NULL;
   END IF;
   INSERT INTO public.vehicle_catalog_decisions
     (actor_id, answer, entry, type, was, make_id, make_name, model_id, model_name, offered)
   VALUES (app.profile_id(), decision, for_entry, g.type,
-          concat_ws(' ', coalesce(g.make, g.make_other), g.model_other),
-          CASE WHEN decision IN ('added', 'matched') THEN in_make END,
-          CASE WHEN decision IN ('added', 'matched') THEN coalesce(in_make_name, brand) END,
-          CASE decision WHEN 'added' THEN new_id WHEN 'matched' THEN to_model END,
+          concat_ws(' ', coalesce(g.make, g.make_other), g.model_other), in_make,
+          CASE WHEN in_make IS NOT NULL THEN coalesce(in_make_name, brand) END, coalesce(new_id, to_model),
           CASE decision WHEN 'added' THEN named WHEN 'matched' THEN is_model END,
           decision = 'matched' AND offer AND to_model IS NOT NULL AND g.type IS NOT NULL AND NOT EXISTS (
             SELECT 1 FROM public.vehicle_model_types t WHERE t.model_id = to_model AND t.type = g.type));
@@ -4790,11 +4849,11 @@ DECLARE
   named text := app.catalog_name(new_name);
 BEGIN
   IF NOT app.is_admin() THEN RAISE EXCEPTION 'role_not_allowed' USING ERRCODE = 'MB003'; END IF;
-  PERFORM pg_advisory_xact_lock(hashtext('catalog:' || for_model));
+  PERFORM pg_advisory_xact_lock(hashtext('catalog'));
   SELECT * INTO n FROM app.catalog_names(for_model);
   -- A correction a deploy put in the catalog is corrected again, not undone.
   IF NOT FOUND OR coalesce(n.seq, 0) IS DISTINCT FROM shown
-     OR (decision = 'undone' AND (n.answer IS NULL OR n.new_name = n.name)) THEN
+     OR (decision = 'undone' AND (n.answer IS NULL OR (n.answer = 'corrected' AND NOT n.waits))) THEN
     RAISE EXCEPTION 'catalog_changed' USING ERRCODE = 'MB052';
   END IF;
   IF (CASE decision

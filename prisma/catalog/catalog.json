@@ -1,5 +1,5 @@
 {
-  "version": "0f540bf0f0da",
+  "version": "3358eac3c45b",
   "makes": [
     {"id":"acura","name":"Acura"},
     {"id":"aion","name":"Aion"},
@@ -3116,5 +3116,6 @@
     {"id":"zotye-z500","make":"zotye","name":"Z500","types":["automobile"],"from":["f2-b","wikidata"]}
   ],
   "merges": {"models":{}},
-  "removed": {"makes":[],"models":[]}
+  "removed": {"makes":[],"models":[]},
+  "decided": []
 }

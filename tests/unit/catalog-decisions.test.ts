@@ -1,24 +1,15 @@
 import { describe, expect, it } from "vitest";
-import {
-  applyDecisions,
-  NO_DECISIONS,
-} from "../../tools/catalog/decisions.mjs";
+import { applyFiles } from "../../tools/catalog/decisions.mjs";
 
-// What Administración decided, put into the dataset by the build (docs/f2.md, "The catalog").
-type Model = {
-  id: string;
-  make: string;
-  name: string;
-  types: string[];
-  from: string[];
-};
-const model = (id: string, name: string, over: Partial<Model> = {}) => ({
+// Administración's files put into the dataset by its build (docs/f2.md, "The catalog's decisions"), one over what the ones before it left.
+
+type File = Parameters<typeof applyFiles>[1][number];
+const model = (id: string, name: string, types = ["motorcycle"]) => ({
   id,
   make: id.split("-")[0],
   name,
-  types: ["motorcycle"],
+  types,
   from: ["f2-b"],
-  ...over,
 });
 const base = () => ({
   makes: [
@@ -28,45 +19,82 @@ const base = () => ({
   models: [
     model("katana-smx", "SMX"),
     model("katana-kz", "KZ"),
-    model("honda-dio", "Dio", { from: ["f2-b", "vpic"] }),
+    model("honda-dio", "Dio"),
   ],
   merges: { models: {} as Record<string, string> },
 });
-const decided = (d: Partial<typeof NO_DECISIONS>) =>
-  applyDecisions(base(), { ...NO_DECISIONS, ...d });
-const byId = (r: { models: Model[] }, id: string) =>
+const add = (
+  id: string,
+  type: string,
+  makeId: string,
+  make: string,
+  name: string,
+) => ({ id, type, makeId, make, model: name });
+/** Files as they were downloaded, each after the one before it was deployed. */
+const chain = (...files: Partial<File>[]) =>
+  files.map((f, i): File => ({
+    after: i ? `r${i}` : null,
+    upto: `r${i + 1}`,
+    add: [],
+    offer: [],
+    rename: {},
+    remove: [],
+    ...f,
+  }));
+const after = (...files: Partial<File>[]) =>
+  applyFiles(base(), chain(...files));
+const byId = (r: ReturnType<typeof applyFiles>, id: string) =>
   r.models.find((m) => m.id === id);
 
-describe("what Administración decided", () => {
-  it("nothing decided changes nothing", () => {
-    expect(decided({})).toEqual({
+describe("the files Administración gave", () => {
+  it("none changes nothing", () => {
+    expect(applyFiles(base(), [])).toEqual({
       ...base(),
       removed: { makes: [], models: [] },
-      skipped: [],
+      decided: [],
+      problems: [],
     });
   });
 
-  it("a new make comes with its model; a model of a make there is joins it; one name for two types is one model", () => {
-    const zonda = "zondan-z150-added";
-    const r = decided({
+  it("are applied in the order of their answers, whatever the order they are read in", () => {
+    const files = chain(
+      { rename: { "katana-smx": "Uno" } },
+      { rename: { "katana-smx": "Dos" } },
+      { rename: { "katana-smx": "Tres" } },
+    );
+    const r = applyFiles(base(), [files[2], files[0], files[1]]);
+    expect(byId(r, "katana-smx")?.name).toBe("Tres");
+    expect(r.decided).toEqual(["r1", "r2", "r3"]);
+  });
+
+  it("one that follows none of them, or two over the same answers, is a problem", () => {
+    const [one, two, three] = chain({}, {}, {});
+    expect(applyFiles(base(), [one, three]).problems).toEqual([
+      "decisions: no file ends at r2, where one starts",
+    ]);
+    expect(
+      applyFiles(base(), [one, two, { ...two, upto: "r9" }]).problems,
+    ).toEqual(["decisions: two files start at r1"]);
+  });
+});
+
+describe("a name added", () => {
+  const Z150 = "zondan-z150-added";
+
+  it("brings its new make; joins one there is; and is one model for two types", () => {
+    const r = after({
       add: [
-        { id: zonda, type: "motorcycle", make: "Zónda Ñ", model: "Z 150" },
-        { id: zonda, type: "moped", make: "zonda n", model: "z-150" },
-        {
-          id: "honda-elite-added",
-          type: "moped",
-          makeId: "honda",
-          make: "Honda",
-          model: "Elite",
-        },
+        add(Z150, "motorcycle", "zondan", "Zónda Ñ", "Z 150"),
+        add(Z150, "moped", "zondan", "Zónda Ñ", "Z 150"),
+        add("honda-elite-added", "moped", "honda", "Honda", "Elite"),
       ],
     });
-    expect(r.makes.slice(2)).toEqual([{ id: "zonda-n", name: "Zónda Ñ" }]);
+    expect(r.makes.slice(2)).toEqual([{ id: "zondan", name: "Zónda Ñ" }]);
     expect(r.models.slice(3)).toEqual([
       {
-        id: zonda,
-        make: "zonda-n",
-        name: "z-150",
+        id: Z150,
+        make: "zondan",
+        name: "Z 150",
         types: ["motorcycle", "moped"],
         from: ["review"],
       },
@@ -80,89 +108,20 @@ describe("what Administración decided", () => {
     ]);
   });
 
-  it("a model offered for one more type", () => {
-    const r = decided({ offer: [{ model: "honda-dio", type: "moped" }] });
-    expect(byId(r, "honda-dio")?.types).toEqual(["motorcycle", "moped"]);
+  it("keeps its make's id however the make is written later, and the last way it was written", () => {
+    const r = after(
+      { add: [add(Z150, "motorcycle", "zondan", "zonda ñ", "Z 150")] },
+      { add: [add(Z150, "motorcycle", "zondan", "Zónda Ñ", "Z-150")] },
+    );
+    expect(r.makes.slice(2)).toEqual([{ id: "zondan", name: "Zónda Ñ" }]);
+    expect(byId(r, Z150)).toMatchObject({ make: "zondan", name: "Z-150" });
   });
 
-  it("a corrected name keeps its id, so its vehicles show it; into one there is, it is merged", () => {
-    const r = decided({ rename: { "katana-smx": "SMX 200" } });
-    expect(byId(r, "katana-smx")?.name).toBe("SMX 200");
-    const twin = decided({
-      rename: { "katana-smx": "kz" },
-      offer: [{ model: "katana-smx", type: "moped" }],
-    });
-    expect(byId(twin, "katana-smx")).toBeUndefined();
-    expect(twin.merges.models).toEqual({ "katana-smx": "katana-kz" });
-    expect(byId(twin, "katana-kz")).toMatchObject({
-      name: "KZ",
-      types: ["motorcycle", "moped"],
-    });
-  });
-
-  it("two names may trade in one go", () => {
-    const r = decided({ rename: { "katana-smx": "KZ", "katana-kz": "SMX" } });
-    expect([byId(r, "katana-smx")?.name, byId(r, "katana-kz")?.name]).toEqual([
-      "KZ",
-      "SMX",
-    ]);
-  });
-
-  it.each([
-    ["last", ["katana-a", "katana-b", "katana-c"]],
-    ["first", ["katana-c", "katana-a", "katana-b"]],
-  ])(
-    "several names corrected to one there is join it, never each other: it comes %s",
-    (_, order) => {
-      const names: Record<string, string> = {
-        "katana-a": "A",
-        "katana-b": "B",
-        "katana-c": "Kilo",
-      };
-      const r = applyDecisions(
-        { ...base(), models: order.map((id) => model(id, names[id])) },
-        {
-          ...NO_DECISIONS,
-          rename: { "katana-a": "Kilo", "katana-b": "KILO" },
-        },
-      );
-      expect(r.models.map((m) => m.id)).toEqual(["katana-c"]);
-      expect(r.merges.models).toEqual({
-        "katana-a": "katana-c",
-        "katana-b": "katana-c",
-      });
-    },
-  );
-
-  it("a merge the dataset had follows its model where it went, or out", () => {
-    const old = { "katana-viejo": "katana-smx" };
-    const over = (d: Partial<typeof NO_DECISIONS>) =>
-      applyDecisions(
-        { ...base(), merges: { models: { ...old } } },
-        { ...NO_DECISIONS, ...d },
-      );
-    expect(over({ rename: { "katana-smx": "KZ" } }).merges.models).toEqual({
-      "katana-viejo": "katana-kz",
-      "katana-smx": "katana-kz",
-    });
-    const out = over({ remove: ["katana-smx"] });
-    expect(out.merges.models).toEqual({});
-    expect(out.removed.models).toEqual(["katana-smx", "katana-viejo"]);
-  });
-
-  it("the name one had before its correction may be added: it is another model", () => {
-    const r = decided({
-      rename: { "katana-smx": "SMX 200" },
-      add: [
-        {
-          id: "katana-smx-added",
-          type: "moped",
-          makeId: "katana",
-          make: "Katana",
-          model: "SMX",
-        },
-      ],
-    });
+  it("may have the name another model had before its correction", () => {
+    const r = after(
+      { rename: { "katana-smx": "SMX 200" } },
+      { add: [add("katana-smx-added", "moped", "katana", "Katana", "SMX")] },
+    );
     expect(byId(r, "katana-smx")).toMatchObject({
       name: "SMX 200",
       types: ["motorcycle"],
@@ -173,75 +132,227 @@ describe("what Administración decided", () => {
     });
   });
 
-  it("an added name can be corrected, removed, or found in the sources later", () => {
-    const add = [
-      {
-        id: "honda-elit-added",
-        type: "moped",
-        makeId: "honda",
-        make: "Honda",
-        model: "Elit",
-      },
-    ];
-    const id = add[0].id;
-    expect(byId(decided({ add, rename: { [id]: "Elite" } }), id)?.name).toBe(
-      "Elite",
-    );
-    const gone = decided({ add, remove: [id] });
-    expect(byId(gone, id)).toBeUndefined();
-    expect(gone.removed.models).toEqual([id]);
-    const known = decided({ add, rename: { [id]: "dio" } });
-    expect(known.merges.models).toEqual({ [id]: "honda-dio" });
-    expect(byId(known, "honda-dio")?.types).toEqual(["motorcycle", "moped"]);
+  it("is merged into the dataset's own once a source brings it", () => {
+    const files = chain({
+      add: [add("honda-elite-added", "moped", "honda", "Honda", "Elite")],
+    });
+    const now = base();
+    now.models.push(model("honda-elite", "ELITE"));
+    const r = applyFiles(now, files);
+    expect(byId(r, "honda-elite")).toMatchObject({
+      name: "ELITE",
+      types: ["motorcycle", "moped"],
+    });
+    expect(r.merges.models).toEqual({ "honda-elite-added": "honda-elite" });
+    expect(r.models).toHaveLength(4);
   });
 
-  it("a removed name is said, and its make with its last one, a make that was only added too", () => {
-    const one = decided({ remove: ["katana-smx"] });
+  it("and corrected since, is itself though a source brings the name it had", () => {
+    const now = base();
+    now.models.push(model("honda-elite", "ELITE"));
+    const r = applyFiles(
+      now,
+      chain(
+        { add: [add("honda-elite-added", "moped", "honda", "Honda", "Elite")] },
+        { rename: { "honda-elite-added": "Elite 2" } },
+      ),
+    );
+    expect(byId(r, "honda-elite-added")).toMatchObject({
+      name: "Elite 2",
+      types: ["moped"],
+    });
+    expect(byId(r, "honda-elite")).toMatchObject({ name: "ELITE" });
+    expect(r.merges.models).toEqual({});
+    expect(r.problems).toEqual([]);
+  });
+
+  it("removed and added again has the type it was added for alone", () => {
+    const again = add(Z150, "moped", "zondan", "Zónda Ñ", "Z150");
+    const r = after(
+      { add: [add(Z150, "motorcycle", "zondan", "Zónda Ñ", "Z 150")] },
+      { remove: [Z150] },
+      { add: [again] },
+    );
+    expect(byId(r, Z150)).toMatchObject({ name: "Z150", types: ["moped"] });
+    expect(r.makes.map((m) => m.id)).toContain("zondan");
+    expect(r.removed).toEqual({ makes: [], models: [] });
+  });
+});
+
+describe("a name corrected", () => {
+  it("keeps its id, so its vehicles read it", () => {
+    const r = after({ rename: { "katana-smx": "SMX 200" } });
+    expect(byId(r, "katana-smx")?.name).toBe("SMX 200");
+  });
+
+  it("into one there is, is merged into it, with its types", () => {
+    const r = after({
+      rename: { "katana-smx": "kz" },
+      offer: [{ model: "katana-smx", type: "moped" }],
+    });
+    expect(byId(r, "katana-smx")).toBeUndefined();
+    expect(r.merges.models).toEqual({ "katana-smx": "katana-kz" });
+    expect(byId(r, "katana-kz")).toMatchObject({
+      name: "KZ",
+      types: ["motorcycle", "moped"],
+    });
+  });
+
+  it("may trade with another in one file", () => {
+    const r = after({ rename: { "katana-smx": "KZ", "katana-kz": "SMX" } });
+    expect([byId(r, "katana-smx")?.name, byId(r, "katana-kz")?.name]).toEqual([
+      "KZ",
+      "SMX",
+    ]);
+  });
+
+  it.each([
+    ["last", ["katana-a", "katana-b", "katana-c"]],
+    ["first", ["katana-c", "katana-a", "katana-b"]],
+  ])(
+    "with others into the same one, all join it and never each other: it comes %s",
+    (_, order) => {
+      const names: Record<string, string> = {
+        "katana-a": "A",
+        "katana-b": "B",
+        "katana-c": "Kilo",
+      };
+      const r = applyFiles(
+        { ...base(), models: order.map((id) => model(id, names[id])) },
+        chain({ rename: { "katana-a": "Kilo", "katana-b": "KILO" } }),
+      );
+      expect(r.models.map((m) => m.id)).toEqual(["katana-c"]);
+      expect(r.merges.models).toEqual({
+        "katana-a": "katana-c",
+        "katana-b": "katana-c",
+      });
+    },
+  );
+
+  it("and merged stays merged whatever becomes of the one it joined", () => {
+    const merge = { rename: { "katana-smx": "KZ" } };
+    const renamed = after(merge, { rename: { "katana-kz": "KZ 200" } });
+    expect(renamed.models.map((m) => m.name)).toEqual(["KZ 200", "Dio"]);
+    expect(renamed.merges.models).toEqual({ "katana-smx": "katana-kz" });
+    const gone = after(merge, { remove: ["katana-kz"] });
+    expect(gone.models.map((m) => m.name)).toEqual(["Dio"]);
+    expect(gone.merges.models).toEqual({});
+    expect(gone.removed).toEqual({
+      makes: ["katana"],
+      models: ["katana-kz", "katana-smx"],
+    });
+    const on = after(
+      merge,
+      { rename: { "katana-kz": "Dos" } },
+      {
+        add: [add("katana-tres-added", "moped", "katana", "Katana", "Tres")],
+        rename: { "katana-kz": "Tres" },
+      },
+    );
+    expect(on.merges.models).toEqual({
+      "katana-smx": "katana-kz",
+      "katana-tres-added": "katana-kz",
+    });
+  });
+
+  it("takes along what the dataset had merged into it", () => {
+    const old = {
+      ...base(),
+      merges: { models: { "katana-viejo": "katana-smx" } },
+    };
+    expect(
+      applyFiles(old, chain({ rename: { "katana-smx": "KZ" } })).merges.models,
+    ).toEqual({ "katana-viejo": "katana-kz", "katana-smx": "katana-kz" });
+    const out = applyFiles(old, chain({ remove: ["katana-smx"] }));
+    expect(out.merges.models).toEqual({});
+    expect(out.removed.models).toEqual(["katana-smx", "katana-viejo"]);
+  });
+
+  it("is itself again, with its types, when a correction already published is taken back", () => {
+    const r = after(
+      { rename: { "katana-smx": "KZ" } },
+      { rename: { "katana-smx": "SMX" } },
+    );
+    expect(byId(r, "katana-smx")).toMatchObject({
+      name: "SMX",
+      types: ["motorcycle"],
+    });
+    expect(r.merges.models).toEqual({});
+  });
+});
+
+describe("a name removed", () => {
+  it("is said, and its make with its last one, one that was only added too", () => {
+    const one = after({ remove: ["katana-smx"] });
     expect(one.removed).toEqual({ makes: [], models: ["katana-smx"] });
-    const all = decided({ remove: ["katana-smx", "katana-kz"] });
+    const all = after({ remove: ["katana-smx"] }, { remove: ["katana-kz"] });
     expect(all.makes.map((m) => m.id)).toEqual(["honda"]);
     expect(all.removed).toEqual({
       makes: ["katana"],
       models: ["katana-kz", "katana-smx"],
     });
     const id = "zonda-z150-added";
-    const added = decided({
-      add: [{ id, type: "moped", make: "Zonda", model: "Z 150" }],
-      remove: [id],
-    });
+    const added = after(
+      { add: [add(id, "moped", "zonda", "Zonda", "Z 150")] },
+      { remove: [id] },
+    );
     expect(added.makes).toEqual(base().makes);
     expect(added.removed).toEqual({ makes: ["zonda"], models: [id] });
   });
 
-  it("a removed name that another takes is merged into it: a vehicle that has it keeps reading it", () => {
-    const r = decided({
-      remove: ["katana-smx"],
-      rename: { "katana-kz": "SMX" },
-    });
-    expect(byId(r, "katana-kz")).toMatchObject({
-      name: "SMX",
-      types: ["motorcycle"],
-    });
-    expect(r.merges.models).toEqual({ "katana-smx": "katana-kz" });
-    expect(r.removed.models).toEqual([]);
+  it("comes back whole, under the name it is given, with its make", () => {
+    const r = after(
+      { remove: ["katana-smx", "katana-kz"] },
+      { rename: { "katana-smx": "SMX 200" } },
+    );
+    expect(byId(r, "katana-smx")).toEqual(model("katana-smx", "SMX 200"));
+    expect(r.removed).toEqual({ makes: [], models: ["katana-kz"] });
   });
 
-  it("an answer over a model the dataset no longer has is passed over and said: the file is whole each time", () => {
-    const r = decided({
+  it("whose name another takes is merged into it, then or later: a vehicle that has it keeps reading it", () => {
+    for (const files of [
+      [{ remove: ["katana-smx"], rename: { "katana-kz": "SMX" } }],
+      [{ remove: ["katana-smx"] }, { rename: { "katana-kz": "smx" } }],
+    ]) {
+      const r = after(...files);
+      expect(byId(r, "katana-kz")?.types).toEqual(["motorcycle"]);
+      expect(r.merges.models).toEqual({ "katana-smx": "katana-kz" });
+      expect(r.removed.models).toEqual([]);
+    }
+  });
+});
+
+describe("a name offered for one more type", () => {
+  it("has it, with those it had", () => {
+    const r = after({ offer: [{ model: "honda-dio", type: "moped" }] });
+    expect(byId(r, "honda-dio")?.types).toEqual(["motorcycle", "moped"]);
+  });
+});
+
+describe("the build", () => {
+  it("is told of an answer over a model the dataset does not have", () => {
+    const r = after({
       rename: { "no-esta": "X" },
-      offer: [{ model: "no-esta", type: "moped" }],
-      remove: ["no-esta"],
+      offer: [{ model: "tampoco", type: "moped" }],
+      remove: ["da-igual"],
     });
     expect(r.models).toEqual(base().models);
-    expect(r.skipped).toEqual([
-      "rename: no-esta is no model",
-      "offer: no-esta is no model",
+    expect(r.problems).toEqual([
+      "decisions: no-esta to correct is no model",
+      "decisions: tampoco to offer is no model",
     ]);
   });
 
-  it("two names the dataset itself repeats are left for the build to refuse", () => {
-    const twice = { ...base() };
+  it("passes over an answer over a model the dataset itself joined to another since", () => {
+    const old = { ...base(), merges: { models: { viejo: "katana-kz" } } };
+    const r = applyFiles(old, chain({ rename: { viejo: "X" } }));
+    expect(r.models).toEqual(base().models);
+    expect(r.problems).toEqual([]);
+  });
+
+  it("is left the names the dataset itself repeats, to refuse them", () => {
+    const twice = base();
     twice.models.push(model("katana-kz-2", "kz"));
-    expect(applyDecisions(twice, NO_DECISIONS).models).toHaveLength(4);
+    expect(applyFiles(twice, []).models).toHaveLength(4);
   });
 });

@@ -12,4 +12,8 @@ export type NameUnderReview = {
   seq: number;
   answer: "right" | "corrected" | "removed" | null;
   newName: string | null;
+  // The next deploy changes it.
+  waits: boolean;
+  // A deploy took it out, and a later answer brings it back.
+  back: boolean;
 };

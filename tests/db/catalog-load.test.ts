@@ -34,6 +34,7 @@ const catalog = (
   models: models.map((m) => ({ from: ["wikidata"], ...m })),
   merges: { models: merges },
   removed,
+  decided: [] as string[],
 });
 const hilux = {
   id: `${a}-hilux`,

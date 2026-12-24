@@ -1,7 +1,7 @@
 // pnpm catalog:build: prisma/catalog/catalog.json from F2-B's seed, the curated files and the raw downloads (docs/f2.md, "The catalog").
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { applyDecisions } from "./decisions.mjs";
+import { applyFiles } from "./decisions.mjs";
 import {
   RAW,
   confirms,
@@ -71,7 +71,7 @@ for (const id of gone)
   if (!models.some((m) => m.id === id))
     problems.push(`additions: ${id} to merge or remove is no model`);
 // Then what Administración decided over them.
-const decided = applyDecisions(
+const applied = applyFiles(
   {
     makes: [...makes.values()],
     models: models.filter((m) => !gone.has(m.id)),
@@ -79,12 +79,11 @@ const decided = applyDecisions(
   },
   decisions,
 );
-for (const s of decided.skipped)
-  console.warn(`catalog:build: passed over, ${s}`);
-models.splice(0, models.length, ...decided.models);
-makes = new Map(decided.makes.map((m) => [m.id, m]));
-merges = decided.merges;
-const { removed } = decided;
+problems.push(...applied.problems);
+models.splice(0, models.length, ...applied.models);
+makes = new Map(applied.makes.map((m) => [m.id, m]));
+merges = applied.merges;
+const { removed, decided } = applied;
 
 // One spelling: no make or model twice, whatever its case, accents or signs.
 const byFold = new Map();
@@ -270,7 +269,13 @@ const sortedMakes = [...makes.values()].sort((a, b) =>
   a.id.localeCompare(b.id),
 );
 const sortedModels = models.sort((a, b) => a.id.localeCompare(b.id));
-const body = { makes: sortedMakes, models: sortedModels, merges, removed };
+const body = {
+  makes: sortedMakes,
+  models: sortedModels,
+  merges,
+  removed,
+  decided,
+};
 const version = createHash("sha256")
   .update(JSON.stringify(body))
   .digest("hex")
@@ -282,7 +287,7 @@ if (history.at(-1) !== version)
   writeFileSync(HISTORY, [...history, version, ""].join("\n"));
 writeFileSync(
   OUT,
-  `{\n  "version": "${version}",\n  "makes": [\n${rows(sortedMakes)}\n  ],\n  "models": [\n${rows(sortedModels)}\n  ],\n  "merges": ${JSON.stringify(merges)},\n  "removed": ${JSON.stringify(removed)}\n}\n`,
+  `{\n  "version": "${version}",\n  "makes": [\n${rows(sortedMakes)}\n  ],\n  "models": [\n${rows(sortedModels)}\n  ],\n  "merges": ${JSON.stringify(merges)},\n  "removed": ${JSON.stringify(removed)},\n  "decided": ${JSON.stringify(decided)}\n}\n`,
 );
 
 const count = TYPES.map((t) => {

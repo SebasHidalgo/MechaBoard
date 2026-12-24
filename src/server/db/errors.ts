@@ -51,10 +51,12 @@ export class AdminInvitationError extends Error {
     super(reason);
   }
 }
-// Why an answer over the catalog was not written (F2-L): given or loaded meanwhile, a name a vehicle uses, a name the catalog has, or no name at all.
+// Why an answer over the catalog was not written (F2-L): given or loaded meanwhile, a name a vehicle uses, a name the catalog has, or no name at all, a make's or a model's.
 export class CatalogDecisionError extends Error {
   name = "CatalogDecisionError";
-  constructor(public reason: "changed" | "in_use" | "exists" | "invalid") {
+  constructor(
+    public reason: "changed" | "in_use" | "exists" | "invalid" | "invalid_make",
+  ) {
     super(reason);
   }
 }
@@ -215,6 +217,7 @@ const REFUSALS: Record<string, () => Error> = {
   MB053: () => new CatalogDecisionError("in_use"),
   MB054: () => new CatalogDecisionError("exists"),
   MB055: () => new CatalogDecisionError("invalid"),
+  MB056: () => new CatalogDecisionError("invalid_make"),
   // The database alone counts a person's reloads (docs/forms.md).
   MB035: () => new ReloadLimitError("form_reload_limit"),
   // lock_timeout and statement_timeout (every context, limits.ts), and two saves each waiting for the other.

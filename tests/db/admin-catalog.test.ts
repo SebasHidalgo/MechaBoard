@@ -14,7 +14,7 @@ import {
   typedText,
 } from "@/server/modules/admin/catalog";
 import { ForbiddenError } from "@/shared/permissions";
-import { applyDecisions } from "../../tools/catalog/decisions.mjs";
+import { applyFiles } from "../../tools/catalog/decisions.mjs";
 import { loadCatalog } from "../../tools/db/catalog-loader.mjs";
 import { account, admin, cleanUp, owner } from "./support/contexts";
 
@@ -62,12 +62,37 @@ const group = async (text: string) => {
 const name = async (id: string) =>
   (await mine()).makes.flatMap((m) => m.names).find((n) => n.id === id)!;
 
-// A dataset loaded over one make, as the deploy loads it; the version goes back at once.
-async function loadedFor(
-  make: string,
-  built: ReturnType<typeof applyDecisions>,
-  then: () => Promise<void>,
-) {
+type File = NonNullable<Awaited<ReturnType<typeof decisionsFile>>>;
+const taiga = `${zz}-taiga`;
+const cuatro = `${taiga}-cuatro-added`;
+const files: File[] = [];
+/** The deploy of a file after the ones before it, over one make alone; the database's version stays, and its last answer goes back at the end. */
+async function deployed(file: File | null) {
+  const own = (id: string) => id.startsWith(taiga);
+  files.push({
+    ...file!,
+    add: file!.add.filter((a) => own(a.id)),
+    offer: file!.offer.filter((o) => own(o.model)),
+    rename: Object.fromEntries(
+      Object.entries(file!.rename).filter(([id]) => own(id)),
+    ),
+    remove: file!.remove.filter(own),
+  });
+  const { problems, ...built } = applyFiles(
+    {
+      makes: [{ id: taiga, name: TAIGA }],
+      models: ["Uno", "Dos", "Tres"].map((name) => ({
+        id: `${taiga}-${name.toLowerCase()}`,
+        make: taiga,
+        name,
+        types: ["motorcycle"],
+        from: ["f2-b"],
+      })),
+      merges: { models: {} },
+    },
+    files,
+  );
+  expect(problems).toEqual([]);
   const c = await owner.connect();
   try {
     await c.query("BEGIN");
@@ -75,7 +100,7 @@ async function loadedFor(
     await loadCatalog(
       c,
       { ...built, version: rows[0].version },
-      { scope: [make] },
+      { scope: [taiga] },
     );
     await c.query("COMMIT");
   } catch (e) {
@@ -84,11 +109,14 @@ async function loadedFor(
   } finally {
     c.release();
   }
-  await then();
 }
+let state: { decided: string | null; merges: object };
 
 beforeAll(async () => {
   ctx = { profileId: await admin(), aal: "aal2" };
+  state = (
+    await owner.query("SELECT decided, merges FROM vehicle_catalog_state")
+  ).rows[0];
   await owner.query(
     `INSERT INTO vehicle_makes (id, name) VALUES ($1 || '-taiga', $2), ($1 || '-komodo', $3)`,
     [zz, TAIGA, KOMODO],
@@ -108,6 +136,10 @@ beforeAll(async () => {
   );
 });
 afterAll(async () => {
+  await owner.query(
+    "UPDATE vehicle_catalog_state SET decided = $1, merges = $2",
+    [state.decided, state.merges],
+  );
   await owner.query(
     "DELETE FROM vehicle_catalog_decisions WHERE was ILIKE '%' || $1 || '%' OR make_id LIKE $2 || '%'",
     [tag, zz],
@@ -149,6 +181,7 @@ describe("what the shops typed", () => {
       "toModel",
       "toModelId",
       "type",
+      "waits",
     ]);
   });
 
@@ -177,9 +210,21 @@ describe("what the shops typed", () => {
       model: "uno",
     }).catch((x: unknown) => x);
     expect(refused).toBeInstanceOf(CatalogDecisionError);
-    expect(nameProblem(refused)).toBe(
-      "Eso ya está en el catálogo: elíjalo con «Es este».",
-    );
+    expect(nameProblem(refused)).toEqual({
+      words: "Eso ya está en el catálogo: elíjalo con «Es este».",
+      ofMake: false,
+    });
+    // One of signs, or of letters the catalog does not read, is said at the make.
+    for (const make of ["¡!", "长城"])
+      expect(
+        nameProblem(
+          await decideEntry(ctx, e.entry, 0, {
+            answer: "added",
+            make,
+            model: "Uno",
+          }).catch((x: unknown) => x),
+        ),
+      ).toMatchObject({ ofMake: true });
     await decideEntry(ctx, e.entry, 0, {
       answer: "added",
       make: `TAIGA ${tag}`,
@@ -275,9 +320,11 @@ describe("the names no second source confirms", () => {
       "corrected",
       "···",
     ).catch((x: unknown) => x);
-    expect(nameProblem(refused)).toBe(
-      "Escriba otro nombre: de 1 a 60 caracteres, con alguna letra o número.",
-    );
+    expect(nameProblem(refused)).toEqual({
+      words:
+        "Escriba otro nombre: de 1 a 60 caracteres, con alguna letra o número.",
+      ofMake: false,
+    });
     await decideNames(ctx, [{ id, shown: 0 }], "corrected", " Uno   Ñ ");
     expect(await name(id)).toMatchObject({
       answer: "corrected",
@@ -288,9 +335,9 @@ describe("the names no second source confirms", () => {
 
 describe("the decisions' file", () => {
   it("holds each last answer that changes the catalog, by vehicle names alone", async () => {
-    const file = await decisionsFile(ctx);
+    const file = (await decisionsFile(ctx))!;
     expect(file.add).toContainEqual({
-      id: `taiga${tag}-cuatro-added`,
+      id: cuatro,
       type: "motorcycle",
       makeId: `${zz}-taiga`,
       make: TAIGA,
@@ -301,7 +348,14 @@ describe("the decisions' file", () => {
       type: "suv",
     });
     expect(file.remove).toContain(`${zz}-komodo-a`);
-    expect(Object.keys(file)).toEqual(["add", "offer", "remove", "rename"]);
+    expect(Object.keys(file).sort()).toEqual([
+      "add",
+      "after",
+      "offer",
+      "remove",
+      "rename",
+      "upto",
+    ]);
     expect(file.rename[`${zz}-taiga-uno`]).toBe("Uno Ñ");
     const text = JSON.stringify(file);
     expect(text).not.toContain(`no sé ${tag}`);
@@ -311,74 +365,45 @@ describe("the decisions' file", () => {
 });
 
 describe("an answer changed after its file was downloaded", () => {
-  const taiga = `${zz}-taiga`;
-  const added = `taiga${tag}-cuatro-added`;
-  // The deploy of a file, over this run's make alone.
-  const deployed = (
-    file: Awaited<ReturnType<typeof decisionsFile>>,
-    then: () => Promise<void>,
-  ) =>
-    loadedFor(
-      taiga,
-      applyDecisions(
-        {
-          makes: [{ id: taiga, name: TAIGA }],
-          models: [
-            ["uno", "Uno"],
-            ["dos", "Dos"],
-            ["tres", "Tres"],
-          ].map(([id, name]) => ({
-            id: `${taiga}-${id}`,
-            make: taiga,
-            name,
-            types: ["motorcycle"],
-            from: ["f2-b"],
-          })),
-          merges: { models: {} },
-        },
-        {
-          add: file.add.filter((a) => a.makeId === taiga),
-          offer: file.offer.filter((o) => o.model.startsWith(taiga)),
-          rename: Object.fromEntries(
-            Object.entries(file.rename).filter(([id]) => id.startsWith(taiga)),
-          ),
-          remove: file.remove.filter(
-            (id) => id.startsWith(taiga) || id === added,
-          ),
-        },
-      ),
-      then,
-    );
-
   it("waits for the next one, and the names published stay to be answered again", async () => {
     const first = await decisionsFile(ctx);
     const e = await group(`taiga-${tag} Cuatro`);
     await decideEntry(ctx, e.entry, e.seq, { answer: "undone" });
     const uno = await name(`${taiga}-uno`);
     await decideNames(ctx, [{ id: uno.id, shown: uno.seq }], "undone");
-    await deployed(first, async () => {
-      // Out of its group's answers, and in the catalog: Administración says whether it stays.
-      expect(await group(`taiga-${tag} Cuatro`)).toMatchObject({
-        answer: null,
-      });
-      const cuatro = await name(added);
-      expect(cuatro).toMatchObject({ name: "Cuatro", answer: null });
-      expect(await name(uno.id)).toMatchObject({
-        name: "Uno Ñ",
-        answer: "corrected",
-        newName: "Uno",
-      });
-      const { waiting } = (await mine()).all;
-      await decideNames(ctx, [{ id: added, shown: cuatro.seq }], "removed");
-      expect((await mine()).all.waiting).toBe(waiting + 1);
-      await deployed(await decisionsFile(ctx), async () => {
-        expect(await name(added)).toBeUndefined();
-        expect(await name(uno.id)).toMatchObject({
-          name: "Uno",
-          answer: null,
-        });
-      });
+    await deployed(first);
+    // Out of its group's answers, and in the catalog: Administración says whether it stays.
+    expect(await group(`taiga-${tag} Cuatro`)).toMatchObject({ answer: null });
+    const added = await name(cuatro);
+    expect(added).toMatchObject({ name: "Cuatro", answer: null });
+    expect(await name(uno.id)).toMatchObject({
+      name: "Uno Ñ",
+      answer: "corrected",
+      newName: "Uno",
+      waits: true,
     });
+    const { waiting } = (await mine()).all;
+    await decideNames(ctx, [{ id: cuatro, shown: added.seq }], "removed");
+    expect((await mine()).all.waiting).toBe(waiting + 1);
+    await deployed(await decisionsFile(ctx));
+    expect(await name(cuatro)).toBeUndefined();
+    expect(await name(uno.id)).toMatchObject({ name: "Uno", answer: null });
+  });
+
+  it("is said where it can be answered: a name «Quitar» took out and a later answer brings back, too", async () => {
+    const dos = await name(`${taiga}-dos`);
+    await decideNames(ctx, [{ id: dos.id, shown: dos.seq }], "removed");
+    const file = await decisionsFile(ctx);
+    const { seq } = await name(dos.id);
+    await decideNames(ctx, [{ id: dos.id, shown: seq }], "undone");
+    await deployed(file);
+    const { all, makes } = await mine();
+    expect(makes.flatMap((m) => m.names).find((n) => n.id === dos.id)).toEqual(
+      expect.objectContaining({ name: "Dos", waits: true, back: true }),
+    );
+    await deployed(await decisionsFile(ctx));
+    expect(await name(dos.id)).toMatchObject({ waits: false, back: false });
+    expect((await mine()).all.waiting).toBeLessThan(all.waiting);
   });
 });
 
@@ -433,12 +458,7 @@ describe("anyone but a listed admin with the second factor", () => {
     expect(await catalogMakes(other)).toEqual([]);
     expect(await typedEntry(other, e.entry)).toBeNull();
     expect((await catalogLog(other)).total).toBe(0);
-    expect(await decisionsFile(other)).toEqual({
-      add: [],
-      offer: [],
-      rename: {},
-      remove: [],
-    });
+    expect(await decisionsFile(other)).toBeNull();
     await expect(
       decideEntry(other, e.entry, e.seq, { answer: "undone" }),
     ).rejects.toBeInstanceOf(ForbiddenError);

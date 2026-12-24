@@ -135,10 +135,11 @@ export function NameRow({
 }
 
 // A correction no deploy has put in the catalog yet: the only one undone.
-const waitsOver = (n: NameUnderReview) =>
-  n.answer === "corrected" && n.newName !== n.name;
+const waitsOver = (n: NameUnderReview) => n.answer === "corrected" && n.waits;
 
 function status(n: NameUnderReview) {
+  if (n.back)
+    return `Salió del catálogo en la última versión. Vuelve con la próxima${n.newName ? `, como «${n.newName}»` : ""}.`;
   switch (n.answer) {
     case "right":
       return "Está bien.";

@@ -512,6 +512,9 @@ model VehicleCatalogState {
   id       Boolean  @id @default(true)
   version  String
   loadedAt DateTime @default(now()) @map("loaded_at") @db.Timestamptz(6)
+  // The last of Administración's answers it holds, and each model it joined to another (F2-L).
+  decided  String?  @db.Uuid
+  merges   Json     @default("{}")
 
   @@map("vehicle_catalog_state")
 }

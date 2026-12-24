@@ -222,7 +222,7 @@ export const DEFINER_FUNCTIONS = {
     "app.admin_shops()",
     "app.catalog_decided()",
     "app.catalog_entries()",
-    "app.catalog_entry_decide(for_entry uuid, shown integer, decision catalog_answer, to_make text, new_make text, to_model text, new_model text, offer boolean)",
+    "app.catalog_entry_decide(for_entry uuid, shown integer, decision catalog_answer, to_make text, to_model text, new_make text, new_model text, offer boolean)",
     "app.catalog_makes()",
     "app.catalog_matches(query text, for_type vehicle_type)",
     "app.catalog_name_decide(for_model text, shown integer, decision catalog_answer, new_name text)",

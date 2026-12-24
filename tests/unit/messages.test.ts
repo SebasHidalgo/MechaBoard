@@ -161,6 +161,12 @@ describe("describeError", () => {
       "warning",
       false,
     ],
+    [
+      "invalid_make",
+      "Escriba otro nombre: de 1 a 60 caracteres, con alguna letra o número.",
+      "warning",
+      false,
+    ],
   ] as const)(
     "says why an answer over the catalog was not written: %s",
     (reason, text, tone, redrawn) => {

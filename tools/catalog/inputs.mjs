@@ -1,5 +1,5 @@
 // The catalog's inputs in the repository: F2-B's seed, the curated types and additions (docs/f2.md, "The catalog").
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 
 const SEED = "prisma/migrations/20261210110000_vehicle_catalog/migration.sql";
 export const RAW = "data.local/catalog";
@@ -39,10 +39,13 @@ export function readSeed() {
 
 const json = (path) => JSON.parse(readFileSync(path, "utf8"));
 
+const DECISIONS = "tools/catalog/curated/decisions";
 /** The curated types of the seed's models, the makes and models added since, and what Administración decided. */
 export function readCurated() {
   return {
-    decisions: json("tools/catalog/curated/decisions.json"),
+    decisions: readdirSync(DECISIONS)
+      .filter((f) => f.endsWith(".json"))
+      .map((f) => json(`${DECISIONS}/${f}`)),
     types: json("tools/catalog/curated/types.json"),
     additions: json("tools/catalog/curated/additions.json"),
   };

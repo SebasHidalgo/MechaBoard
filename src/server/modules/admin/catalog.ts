@@ -1,7 +1,6 @@
 import "server-only";
 import { z } from "zod";
 import type { VehicleType } from "@/lib/customers";
-import { fold } from "@/lib/vehicle-form";
 import {
   CatalogDecisionError,
   type OperatorContext,
@@ -32,6 +31,8 @@ export type TypedEntry = {
   toModelId: string | null;
   toModel: string | null;
   offered: boolean;
+  // Until the next deploy, or in the catalog since one.
+  waits: boolean;
   applied: boolean;
 };
 
@@ -45,19 +46,11 @@ const typed = (ctx: OperatorContext, entry: string | null) =>
       SELECT entry, type::text AS type, make_id AS "makeId", make, make_other AS "makeOther",
              model_other AS "modelOther", seen, coalesce(seq, 0) AS seq, answer::text AS answer,
              to_make_id AS "toMakeId", to_make AS "toMake",
-             to_model_id AS "toModelId", to_model AS "toModel", offered, applied
+             to_model_id AS "toModelId", to_model AS "toModel", offered, waits, applied
       FROM app.catalog_entries()
       WHERE ${entry}::uuid IS NULL OR entry = ${entry}::uuid
       ORDER BY seen DESC, coalesce(make, make_other), model_other`,
   );
-
-/** Whether an answer waits for the next deploy: it changes the catalog, and is not in it yet. */
-export const waits = (e: TypedEntry) =>
-  (e.answer === "added" || e.offered) && !e.applied;
-
-/** The same of a name: «Está bien» changes nothing, and a correction published is in it. */
-export const nameWaits = (n: NameUnderReview) =>
-  n.answer === "removed" || (n.answer === "corrected" && n.newName !== n.name);
 
 // Few enough that adding it stays near; a search finds the rest.
 const CLOSEST = 5;
@@ -82,14 +75,17 @@ export async function typedEntry(
   const [found] = await typed(ctx, entry);
   if (!found) return null;
   const text = query?.trim() || typedText(found);
-  const near = await withOperator(
-    ctx,
-    (tx) => tx.$queryRaw<CatalogMatch[]>`
+  const [near, listed] = await withOperator(ctx, async (tx) => [
+    await tx.$queryRaw<CatalogMatch[]>`
       SELECT make_id AS "makeId", make, model_id AS "modelId", model, offered
       FROM app.catalog_matches(${text}, ${found.type}::vehicle_type)`,
-  );
+    await tx.$queryRaw<unknown[]>`
+      SELECT id FROM app.catalog_names(${found.toModelId ?? ""})`,
+  ]);
   return {
     entry: found,
+    // Whether «Nombres» has the one it became: a source's own is reviewed by no one.
+    listed: listed.length > 0,
     matches: near
       .filter((m) => m.modelId || !found.modelOther)
       .slice(0, CLOSEST),
@@ -119,14 +115,11 @@ export type EntryDecision =
     }
   | { answer: "set_aside" | "undone" };
 
-/** Whether a text can be a name: one of signs alone is none. */
-export const isName = (text: string) => /[\p{L}\p{N}]/u.test(text);
-
-/** Why the catalog does not take a name, for its field; none for any other refusal. */
+/** Why the catalog does not take a name, and whether it is the make's; none for any other refusal. */
 export const nameProblem = (e: unknown) =>
   e instanceof CatalogDecisionError &&
-  (e.reason === "exists" || e.reason === "invalid")
-    ? describeError(e)
+  ["exists", "invalid", "invalid_make"].includes(e.reason)
+    ? { words: describeError(e) ?? "", ofMake: e.reason === "invalid_make" }
     : undefined;
 
 /** Whether an answer was over one that is no longer the last. */
@@ -140,32 +133,24 @@ export async function decideEntry(
   shown: number,
   d: EntryDecision,
 ) {
-  let makeId: string | null = null;
-  let newMake: string | null = null;
-  if (d.answer === "added") {
-    // As the vehicle form does: a make the catalog has, whatever its spelling, is that one.
-    const known = (await catalogMakes(ctx)).find(
-      (m) => fold(m.name) === fold(d.make),
-    );
-    makeId = known?.id ?? null;
-    newMake = known ? null : d.make;
-  } else if (d.answer === "matched" && !d.modelId) makeId = d.makeId ?? null;
+  const to = d.answer === "matched" ? d : null;
+  const added = d.answer === "added" ? d : null;
   await withOperator(
     ctx,
     (tx) => tx.$queryRaw`
-      SELECT app.catalog_entry_decide(${entry}::uuid, ${shown}::int, ${d.answer}::catalog_answer, ${makeId},
-        ${newMake}, ${d.answer === "matched" ? (d.modelId ?? null) : null},
-        ${d.answer === "added" ? d.model : null}, ${d.answer === "matched" && d.offer})::text`,
+      SELECT app.catalog_entry_decide(${entry}::uuid, ${shown}::int, ${d.answer}::catalog_answer,
+        ${to?.makeId ?? null}, ${to?.modelId ?? null}, ${added?.make ?? null}, ${added?.model ?? null},
+        ${to?.offer ?? false})::text`,
   );
 }
 
-/** The names no second source confirms, by make: the makes with none confirmed first, then the ones with more names, an order no answer changes. */
+/** The names no second source confirms, and any other answered here, by make: the makes with none confirmed first, then the ones with more names, an order no answer changes. */
 async function namesUnderReview(ctx: OperatorContext) {
   const rows = await withOperator(
     ctx,
     (tx) => tx.$queryRaw<NameUnderReview[]>`
       SELECT id, make_id AS "makeId", make, name, known, used, coalesce(seq, 0) AS seq, answer::text AS answer,
-             new_name AS "newName"
+             new_name AS "newName", waits, back
       FROM app.catalog_names() ORDER BY name`,
   );
   const makes = [...Map.groupBy(rows, (r) => r.makeId).values()].map(
@@ -218,29 +203,31 @@ export async function catalogCounts(ctx: OperatorContext) {
     decided: entries.filter((e) => e.answer).sort((a, b) => b.seq - a.seq),
     names,
     waiting:
-      entries.filter(waits).length +
-      names.makes.flatMap((m) => m.names).filter(nameWaits).length,
+      entries.filter((e) => e.waits).length +
+      names.makes.flatMap((m) => m.names).filter((n) => n.waits).length,
   };
 }
 export type CatalogCounts = Awaited<ReturnType<typeof catalogCounts>>;
 
-/** What the build puts into the dataset (tools/catalog/decisions.mjs), whole each time: names of vehicles alone, never what was typed, by whom or when. */
+/** What the build puts into the dataset (tools/catalog/decisions.mjs), over the last answer published; null when nothing waits. Names of vehicles alone, never what was typed, by whom or when. */
 export const decisionsFile = (ctx: OperatorContext) =>
   withOperator(ctx, async (tx) => {
     const [row] = await tx.$queryRaw<
       {
         file: {
+          after: string | null;
+          upto: string;
           add: {
             id: string;
             type: string;
-            makeId?: string;
+            makeId: string;
             make: string;
             model: string;
           }[];
           offer: { model: string; type: string }[];
           rename: Record<string, string>;
           remove: string[];
-        };
+        } | null;
       }[]
     >`SELECT app.catalog_decided() AS file`;
     return row.file;

@@ -151,6 +151,7 @@ const typed: TypedEntry = {
   toModelId: null,
   toModel: null,
   offered: false,
+  waits: false,
   applied: false,
 };
 

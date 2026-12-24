@@ -105,13 +105,15 @@ export function describeError(e: unknown): string | undefined {
   return undefined;
 }
 
+const CATALOG_NAME =
+  "Escriba otro nombre: de 1 a 60 caracteres, con alguna letra o número.";
 const CATALOG: Record<CatalogDecisionError["reason"], string> = {
   changed: `Eso se respondió en otra pestaña, o el catálogo cambió, ${MEANWHILE}. Así está ahora.`,
   in_use:
     "Un vehículo ya usa ese nombre: no se puede quitar. Si está mal escrito, corríjalo.",
   exists: "Eso ya está en el catálogo: elíjalo con «Es este».",
-  invalid:
-    "Escriba otro nombre: de 1 a 60 caracteres, con alguna letra o número.",
+  invalid: CATALOG_NAME,
+  invalid_make: CATALOG_NAME,
 };
 // Administración's invitations to open a shop: the limits are Guillermo's (answer 5).
 const ADMIN_INVITATION: Record<AdminInvitationError["reason"], string> = {
