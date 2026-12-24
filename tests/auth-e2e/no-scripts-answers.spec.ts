@@ -41,6 +41,23 @@ test.describe
     await atTop(p, toast(p, "status", "Cambios guardados.", "success"));
   });
 
+  test("the sign-in's code step says nothing of a sixth digit that sends itself (F2-K2)", async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      ...test.info().project.use,
+      javaScriptEnabled: false,
+    });
+    const p = await context.newPage();
+    await p.goto("/entrar");
+    await p.getByLabel("Correo").fill(`sexto+${Date.now()}@mechaboard.test`);
+    await p.getByRole("button", { name: "Enviarme un código" }).click();
+    await expect(p).toHaveURL(/\/entrar\/codigo/);
+    await expect(p.getByText("Puede pegarlo completo.")).toBeVisible();
+    await expect(p.getByText(/sexto dígito/)).toBeHidden();
+    await context.close();
+  });
+
   test("an error after a redirect", async ({ browser }) => {
     const p = await plain(browser, page);
     await p.goto("/app?aviso=sesion-abierta");

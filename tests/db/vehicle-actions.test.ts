@@ -13,6 +13,7 @@ import { fold, lastYear } from "@/lib/vehicle-form";
 import type { Role } from "@/shared/permissions";
 import { eraseCustomer } from "./support/erase";
 import { teamShop } from "./support/team";
+import { drawnNow } from "./support/open-page";
 import { mobile, plateOf, serial } from "../support/unique";
 
 // The vehicle screens' actions (F2-E), called directly: each rule the screen shows, the server holds (docs/tenancy.md).
@@ -74,6 +75,9 @@ const form = (fields: Record<string, string>, s = shop) => {
   for (const [k, v] of Object.entries(fields)) f.set(k, v);
   return f;
 };
+// An edit form opened now, and what it sends.
+const opened = async (fields: Record<string, string>, s = shop) =>
+  form({ ...(await drawnNow(fields)), ...fields }, s);
 const landing = (e: unknown) =>
   String((e as { digest?: string }).digest ?? "").split(";")[2];
 const customer = async (name: string, s = shop) =>
@@ -473,7 +477,7 @@ describe("editing a vehicle", () => {
     });
     expect(
       await updateVehicleAction(
-        form({ vehicleId: id, plate: taken, type: "automobile" }),
+        await opened({ vehicleId: id, plate: taken, type: "automobile" }),
       ),
     ).toMatchObject({
       ok: false,
@@ -481,7 +485,7 @@ describe("editing a vehicle", () => {
     });
     const fresh = plate();
     const thrown = await updateVehicleAction(
-      form({
+      await opened({
         vehicleId: id,
         plate: fresh,
         type: "suv",
@@ -512,7 +516,11 @@ describe("editing a vehicle", () => {
     as("reception");
     fake.scripts = false;
     const thrown = await updateVehicleAction(
-      form({ vehicleId: randomUUID(), plate: plate(), type: "automobile" }),
+      await opened({
+        vehicleId: randomUUID(),
+        plate: plate(),
+        type: "automobile",
+      }),
     ).catch((e: unknown) => e);
     expect(landing(thrown)).toBe("/app/clientes?aviso=vehiculo-no-esta");
   });
@@ -528,7 +536,7 @@ describe("editing a vehicle", () => {
     await added({ customerId: ana, plate: ours });
     expect(
       await updateVehicleAction(
-        form({ vehicleId: theirs, plate: ours, type: "automobile" }),
+        await opened({ vehicleId: theirs, plate: ours, type: "automobile" }),
       ),
     ).toMatchObject({
       ok: false,
@@ -582,7 +590,7 @@ describe("changing the owner", () => {
     const next = await customer("Fabio Ñ Después");
     const id = await added({ customerId: old, plate: plate() });
     const thrown = await changeOwnerAction(
-      form({ vehicleId: id, ownerId: next }),
+      await opened({ vehicleId: id, ownerId: next }),
     ).catch((e: unknown) => e);
     expect(landing(thrown)).toBe(`/app/vehiculos/${id}?aviso=dueno-cambiado`);
     const v = await vehicleById(shop.ctx.owner, id);
@@ -614,11 +622,13 @@ describe("changing the owner", () => {
     const old = await customer("Iris Ñ Antes");
     const next = await customer("Jaime Ñ Después");
     const id = await added({ customerId: old, plate: plate() });
-    const sent = () =>
-      changeOwnerAction(
-        form({ vehicleId: id, ownerId: next, formToken: token }),
-      ).catch((e: unknown) => e);
-    const token = newFormToken();
+    // The same form sent twice.
+    const once = await opened({
+      vehicleId: id,
+      ownerId: next,
+      formToken: newFormToken(),
+    });
+    const sent = () => changeOwnerAction(once).catch((e: unknown) => e);
     expect(landing(await sent())).toBe(
       `/app/vehiculos/${id}?aviso=dueno-cambiado`,
     );
@@ -636,8 +646,8 @@ describe("changing the owner", () => {
     const id = await added({ customerId: ana, plate: plate() });
     const step =
       "/app/recibir?recepcion=0b9c6a3e-5f1d-4c2b-8a7e-2d4f6b8c0e1a&paso=2";
-    const change = (ownerId: string, volver: string) =>
-      changeOwnerAction(form({ vehicleId: id, ownerId, volver })).catch(
+    const change = async (ownerId: string, volver: string) =>
+      changeOwnerAction(await opened({ vehicleId: id, ownerId, volver })).catch(
         (e: unknown) => e,
       );
     expect(landing(await change(beto, step))).toBe(
@@ -658,8 +668,8 @@ describe("changing the owner", () => {
   it("refuses the same owner, an erased customer and another shop's, at the choice", async () => {
     as("reception");
     const id = await added({ customerId: ana, plate: plate() });
-    const change = (ownerId: string) =>
-      changeOwnerAction(form({ vehicleId: id, ownerId }));
+    const change = async (ownerId: string) =>
+      changeOwnerAction(await opened({ vehicleId: id, ownerId }));
     expect(await change(ana)).toMatchObject({
       fieldErrors: { ownerId: "Ese cliente ya es el dueño." },
     });

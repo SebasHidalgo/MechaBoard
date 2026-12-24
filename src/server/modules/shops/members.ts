@@ -425,6 +425,7 @@ export function listMembershipEvents(
           createdAt: true,
           vehicle: { select: { id: true, plate: true, noPlate: true } },
           reception: { select: { id: true, number: true } },
+          customer: { select: { id: true, name: true } },
         },
       });
       const ids = [

@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { fieldClass } from "@/components/ui/field";
 import { Notice } from "@/components/ui/notice";
+import { PressButton } from "@/components/ui/press-button";
 import { toast } from "@/components/ui/toast";
 import { fields, useAction } from "@/lib/use-action";
 import { cn } from "@/lib/utils";
@@ -242,29 +243,27 @@ export function CustomerLink({
         !revokeOnly &&
         (before ? (
           // The one before ended: nothing to confirm, the new one goes out as «Reenviar enlace» does.
-          <Button
+          <PressButton
             type="button"
             size="lg"
             className="w-full sm:w-auto sm:justify-self-start"
-            disabled={again.pending}
-            aria-busy={again.pending || undefined}
+            pending={again.pending}
             onClick={() => again.run()}
           >
             <ArrowsClockwise aria-hidden="true" weight="bold" />
             {again.pending ? "Creando…" : "Reenviar enlace"}
-          </Button>
+          </PressButton>
         ) : (
-          <Button
+          <PressButton
             type="button"
             size="lg"
             className="w-full sm:w-auto sm:justify-self-start"
-            disabled={first.pending}
-            aria-busy={first.pending || undefined}
+            pending={first.pending}
             onClick={async () => shown(await first.run())}
           >
             <LinkSimple aria-hidden="true" weight="bold" />
             {first.pending ? "Creando…" : "Crear enlace"}
-          </Button>
+          </PressButton>
         ))
       )}
       <noscript>

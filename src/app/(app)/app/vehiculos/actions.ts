@@ -116,7 +116,14 @@ export const createVehicleAction = shopAction(
 );
 
 export const updateVehicleAction = shopAction(
-  { schema: sent, page: formPage, refused: gone, reload: true },
+  {
+    schema: sent,
+    page: formPage,
+    refused: gone,
+    reload: true,
+    // Refused as stale, the page brings what was saved meanwhile.
+    revalidate: [["/app/vehiculos/[id]/editar", "page"]],
+  },
   async (form, { ctx }) => {
     const vehicleId = form.vehicleId ?? "";
     if (!UUID.test(vehicleId)) refuse({ codes: ["vehiculo.no-esta"] });
@@ -126,11 +133,25 @@ export const updateVehicleAction = shopAction(
 );
 
 export const changeOwnerAction = shopAction(
-  { schema: sent, once: "owner", page: ownerPage, refused: gone },
+  {
+    schema: sent,
+    once: "owner",
+    page: ownerPage,
+    refused: gone,
+    revalidate: [
+      ["/app/vehiculos/[id]/dueno", "page"],
+      ["/app/recibir", "layout"],
+    ],
+  },
   async (form, { ctx }) => {
     const vehicleId = form.vehicleId ?? "";
     if (!UUID.test(vehicleId)) refuse({ codes: ["vehiculo.no-esta"] });
-    const answer = await changeOwnerForm(ctx, vehicleId, form.ownerId ?? "");
+    const answer = await changeOwnerForm(
+      ctx,
+      vehicleId,
+      form.ownerId ?? "",
+      form.base_ownerId ?? "",
+    );
     if (!answer.ok) return refuse(answer);
     // Changed from a reception's step 2 (F2-F): back to it.
     const volver = ownerReturn(form.volver);

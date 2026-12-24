@@ -2,20 +2,26 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 import { KeptForm } from "@/components/kept-form";
+import { LiveRefresh } from "@/components/live/live";
 import { NotFoundHere } from "@/components/page-answers";
 import { ShopShown } from "@/components/session-guard";
 import { buttonVariants } from "@/components/ui/button";
 import { HowItWorks } from "@/components/ui/how-it-works";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
-import { crDay, lastEstimateDay, receptionNumber } from "@/lib/acceptance";
+import {
+  crDay,
+  estimateFields,
+  lastEstimateDay,
+  receptionNumber,
+} from "@/lib/acceptance";
 import { plateShown } from "@/lib/customer-display";
 import { receptionHref } from "@/lib/reception";
-import { crTime } from "@/lib/time-of-day";
 import { requireShopSession } from "@/server/auth/session";
 import { carriedAnswer } from "@/server/actions/carry";
 import { newFormToken } from "@/server/actions/once";
 import { receptionById } from "@/server/modules/receptions/receptions";
+import { liveSince, topics } from "@/shared/live";
 import { roleName } from "@/shared/roles";
 import { EstimateForm } from "../../EstimateForm";
 
@@ -41,6 +47,10 @@ const CLOSED = {
     title: `La fecha estimada la ponen ${roleName("owner")}, ${roleName("admin")} y ${roleName("reception")}`,
     text: `Con el rol ${roleName("mechanic")} usted la ve, sin cambiarla.`,
   },
+  borrado: {
+    title: "Los datos de su cliente se borraron",
+    text: "Una recepción cuyo cliente se borró ya no lleva fecha estimada: no hay a quién informársela.",
+  },
 } as const;
 
 // «Poner fecha estimada» and «Cambiar fecha estimada» (F2-J3): the shared pickers, within the receipt's year.
@@ -49,6 +59,7 @@ export default async function Page({
   searchParams,
 }: PageProps<"/app/recepciones/[id]/fecha">) {
   await connection();
+  const since = liveSince();
   const { ctx } = await requireShopSession();
   const { id } = await params;
   const r = await receptionById(ctx, id);
@@ -93,16 +104,17 @@ export default async function Page({
   }
   const answer = await carriedAnswer(await searchParams);
   const today = crDay(new Date());
-  const pickers = {
-    today,
-    // Within a year of the receipt, as the server and the database hold it.
-    max: lastEstimateDay(r.receivedAt),
-    date: r.promisedAt ? crDay(r.promisedAt) : "",
-    time: r.promisedAt ? crTime(r.promisedAt) : "",
-  };
+  const values = estimateFields(r.promisedAt);
+  const last = r.estimates[0];
   return (
     <div className="grid gap-8 md:gap-10">
       <ShopShown shopId={ctx.shopId} />
+      {/* Set by another, voided or erased meanwhile: the page says so (docs/forms.md, "Someone else's save"). */}
+      <LiveRefresh
+        topic={topics.customers(ctx.shopId)}
+        since={since}
+        ids={[r.id, ...(r.owner.id ? [r.owner.id] : [])]}
+      />
       {header}
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-10">
         <div className="grid gap-5 rounded-panel border-2 border-border-strong bg-surface-raised p-4 sm:p-6 lg:p-8">
@@ -110,13 +122,20 @@ export default async function Page({
             owner={`${ctx.profileId}:${ctx.shopId}`}
             name="fecha-estimada"
             answer={answer}
-            saved={{ date: pickers.date, time: pickers.time }}
+            saved={values}
           >
             <EstimateForm
               shopId={ctx.shopId}
               receptionId={r.id}
               formToken={newFormToken()}
-              pickers={pickers}
+              today={today}
+              // Within a year of the receipt, as the server and the database hold it.
+              max={lastEstimateDay(r.receivedAt)}
+              now={{
+                values,
+                by: last ? { id: last.actorId, name: last.by } : null,
+              }}
+              me={ctx.profileId}
               cancelHref={back.href}
             />
           </KeptForm>

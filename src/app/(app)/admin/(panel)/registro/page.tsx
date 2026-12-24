@@ -149,7 +149,7 @@ export default async function Page({
                       {hour(e.createdAt)}
                     </time>
                     <div className="min-w-0">
-                      <p className="break-words">{sentence(e)}</p>
+                      <p>{sentence(e)}</p>
                       {e.invitationGone && (
                         <p className="text-app-label text-ink-muted">
                           La invitación ya se borró: del correo queda solo esta

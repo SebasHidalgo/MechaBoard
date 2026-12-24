@@ -183,6 +183,7 @@ describe("which actions carry a one-time token", () => {
       removeMemberAction: null,
       removePhotoAction: null,
       handOverAction: null,
+      keepCustomerAction: null,
       leaveAction: null,
       createCustomerAction: "customer",
       updateCustomerAction: null,

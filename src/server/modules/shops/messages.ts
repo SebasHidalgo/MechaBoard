@@ -8,6 +8,7 @@ import {
   LastOwnerError,
   NotMemberError,
   RoleChangedError,
+  StaleSaveError,
 } from "@/server/db";
 import {
   SHOP_INVITATIONS_PER_DAY,
@@ -39,9 +40,14 @@ export const COULD_NOT_SAVE = "No pudimos guardar el cambio. Intente de nuevo.";
 export const NO_NUL =
   "Este texto trae un carácter que no se puede guardar. Bórrelo y escríbalo de nuevo.";
 
+/** A form's save refused because someone else saved first (docs/forms.md, "Someone else's save"): the form shows whose and what; these words, when there is nothing to compare. */
+export const SAVED_ELSEWHERE =
+  "Alguien guardó otros cambios mientras usted escribía. Revise los datos y guarde de nuevo.";
+
 // A row the page still shows changed: the page renders again as it is now, and its dialog closes.
 export const rowChanged = (e: unknown) =>
   e instanceof RowChangedError ||
+  e instanceof StaleSaveError ||
   (e instanceof AdminInvitationError && e.reason === "changed");
 
 const MEANWHILE = "mientras usted tenía esto abierto";
@@ -69,6 +75,7 @@ export function describeError(e: unknown): string | undefined {
     return "Nadie más tiene el rol Dueño en este taller. Antes de salir o de cambiar su rol, dé el rol Dueño a otra persona.";
   if (e instanceof ForbiddenError) return "Su rol no permite esta acción.";
   if (e instanceof RowChangedError) return describeChange(e.change);
+  if (e instanceof StaleSaveError) return SAVED_ELSEWHERE;
   if (e instanceof NotMemberError)
     return "Usted ya no es parte de este taller. Vuelva a cargar la página.";
   if (e instanceof RoleChangedError)
@@ -114,6 +121,7 @@ export function toneOf(e: unknown): Tone | undefined {
   if (e instanceof AdminInvitationError) return "warning";
   if (
     e instanceof BusyError ||
+    e instanceof StaleSaveError ||
     e instanceof RoleChangedError ||
     e instanceof NotMemberError ||
     e instanceof InviteLimitError ||

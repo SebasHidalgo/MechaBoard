@@ -268,7 +268,7 @@ function List({
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => onPick(i)}
         className={cn(
-          "flex min-h-tap cursor-pointer items-center gap-2.5 rounded-[0.625rem] px-3 py-2 text-app-field break-words",
+          "flex min-h-tap cursor-pointer items-center gap-2.5 rounded-[0.625rem] px-3 py-2 text-app-field",
           "data-active:bg-surface-sunken",
           selected && "font-bold",
           item.more && "font-semibold underline underline-offset-4",

@@ -1,0 +1,251 @@
+import type { Browser, BrowserContext, Page } from "@playwright/test";
+import { signIn } from "../support/auth";
+import { EDIT_FORMS, running, type EditForm } from "../support/edit-forms";
+import { liveFetches } from "../support/live";
+import { shopDb, type Team } from "../support/team";
+import { expect, test } from "../support/test";
+import { toast } from "../support/toasts";
+import { mobile, plateOf } from "../support/unique";
+
+// A live update while an edit form is open (F2-K2; docs/realtime.md, rule 6): never under who types, said, and theirs to load.
+const db = shopDb();
+let t: Team;
+const signed: Partial<
+  Record<EditForm["me"], Awaited<ReturnType<BrowserContext["storageState"]>>>
+> = {};
+test.beforeAll(async ({ browser }) => {
+  test.setTimeout(90_000);
+  t = await db.team("envivo");
+  for (const me of ["admin", "reception"] as const) {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await signIn(page, t[me].email);
+    signed[me] = await context.storageState();
+    await context.close();
+  }
+});
+test.afterAll(() => db.db.end());
+
+let context: BrowserContext | undefined;
+let page: Page;
+test.afterEach(() => context?.close());
+
+for (const f of EDIT_FORMS)
+  test(`${f.name}: a change arriving under who types moves no field and is said; «Ver cambios» loads it`, async ({
+    browser,
+  }) => {
+    context = await browser.newContext({ storageState: signed[f.me] });
+    page = await context.newPage();
+    const it = await f.arrange(db, t);
+    await page.goto(it.href);
+    await running(page);
+    const field = f.field(page);
+    await field.fill(f.mine);
+    await it.theirs();
+    const notice = page.getByRole("status").filter({ hasText: f.title(t) });
+    await expect(notice).toBeVisible();
+    await expect(field).toHaveValue(f.mine);
+    await expect(field).toBeFocused();
+
+    await notice.getByRole("button", { name: "Ver cambios" }).click();
+    const dialog = page.getByRole("dialog", { name: f.title(t) });
+    await expect(dialog).toContainText(f.row.theirs);
+    await expect(dialog).toContainText(f.row.mine);
+    await dialog.getByRole("button", { name: /^Usar lo de / }).click();
+    await expect(dialog).toBeHidden();
+    await expect(field).toHaveValue(f.theirsShown);
+    await expect(notice).toHaveCount(0);
+    expect(await it.now()).toMatchObject(f.saved.theirs);
+  });
+
+test("«Cambiar dueño»: the owner changed while choosing the new one is said, the choice as it was", async ({
+  browser,
+}) => {
+  context = await browser.newContext({ storageState: signed.reception });
+  page = await context.newPage();
+  const [marta, ana, beto] = await Promise.all(
+    ["Marta Ñ Dueña", "Ana Ñ Nueva", "Beto Ñ Otro"].map((n) =>
+      db.customer(t, n),
+    ),
+  );
+  const car = await db.vehicle(t, marta, plateOf("GL"));
+  await page.goto(`/app/vehiculos/${car}/dueno?dueno=${ana}`);
+  await running(page);
+  await db.written(
+    t.owner,
+    "UPDATE vehicles SET customer_id = $2 WHERE id = $1 RETURNING id",
+    [car, beto],
+  );
+  const notice = page
+    .getByRole("status")
+    .filter({ hasText: "El dueño cambió mientras usted elegía" });
+  await expect(notice).toContainText("Ahora es de Beto Ñ Otro");
+  await expect(page.getByText("Ana Ñ Nueva")).toBeVisible();
+  await notice.getByRole("button", { name: "Ver cambios" }).click();
+  await expect(
+    page.getByRole("dialog", { name: "El dueño cambió mientras usted elegía" }),
+  ).toContainText("Beto Ñ Otro");
+});
+
+test("saved in place, twice in a row: a person's own save is never someone else's", async ({
+  browser,
+}) => {
+  context = await browser.newContext({ storageState: signed.admin });
+  page = await context.newPage();
+  for (const [href, field, save, said] of [
+    ["/app/perfil", "Nombre y apellido", "Guardar", /./],
+    [
+      "/app/ajustes",
+      "Nombre del taller",
+      "Guardar cambios",
+      "Datos del taller guardados.",
+    ],
+  ] as const) {
+    await page.goto(href);
+    await running(page);
+    const box = page.getByRole("textbox", { name: field, exact: true });
+    for (const name of [`Uno Ñ ${mobile()}`, `Dos Ñ ${mobile()}`]) {
+      await box.fill(name);
+      await page.getByRole("button", { name: save, exact: true }).click();
+      await expect(toast(page, "status", said)).toBeVisible();
+      await expect(box).toHaveValue(name);
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await expect(
+        page.getByRole("button", { name: "Ver cambios" }),
+      ).toHaveCount(0);
+    }
+    await page.reload();
+    await expect(box).toHaveValue(/^Dos Ñ /);
+  }
+});
+
+// Open, the comparison holds still (docs/realtime.md, rule 6): opened again until the fetch is in.
+const comparedWith = (text: string) =>
+  expect(async () => {
+    await page.getByRole("button", { name: "Ver cambios" }).click();
+    const dialog = page.getByRole("dialog");
+    const said = await dialog.textContent();
+    await dialog.getByRole("button", { name: "Decidir después" }).click();
+    expect(said).toContain(text);
+  }).toPass();
+
+for (const name of ["Ajustes", "«Mi perfil»"])
+  test(`${name}: after a save in place, every later save of someone else's is said over what is typed, and none replaces it`, async ({
+    browser,
+  }) => {
+    const f = EDIT_FORMS.find((e) => e.name === name)!;
+    context = await browser.newContext({ storageState: signed[f.me] });
+    page = await context.newPage();
+    const it = await f.arrange(db, t);
+    await page.goto(it.href);
+    await running(page);
+    const field = f.field(page);
+    await field.fill("Guardado Ñ Antes");
+    await page.getByRole("button", { name: f.save, exact: true }).click();
+    await expect
+      .poll(async () => (await it.now()).name)
+      .toBe("Guardado Ñ Antes");
+    await expect(toast(page, "status", /./)).toBeVisible();
+    await field.fill(f.mine);
+    await it.theirs();
+    const notice = page.getByRole("status").filter({ hasText: f.title(t) });
+    await expect(notice).toBeVisible();
+    await expect(field).toHaveValue(f.mine);
+    // Another one: said still, with the newest.
+    const newest = `${f.theirsShown} dos`;
+    await db.written(
+      f.me === "admin" && name === "Ajustes" ? t.owner : t.admin,
+      name === "Ajustes"
+        ? "UPDATE shops SET name = $2 WHERE id = $1 RETURNING id"
+        : "UPDATE profiles SET name = $2 WHERE id = $1 RETURNING id",
+      [name === "Ajustes" ? t.shopId : t.admin.id, newest],
+    );
+    await comparedWith(newest);
+    await expect(field).toHaveValue(f.mine);
+  });
+
+for (const name of ["Ajustes", "«Mi perfil»"])
+  test(`${name}: saved in place, the focus still on the button, the next save of someone else's is drawn, the focus where it was`, async ({
+    browser,
+  }) => {
+    const f = EDIT_FORMS.find((e) => e.name === name)!;
+    context = await browser.newContext({ storageState: signed[f.me] });
+    page = await context.newPage();
+    const it = await f.arrange(db, t);
+    await page.goto(it.href);
+    await running(page);
+    const send = page.getByRole("button", { name: f.save, exact: true });
+    await f.field(page).fill("Guardado Ñ Antes");
+    await send.click();
+    await expect(toast(page, "status", /./)).toBeVisible();
+    await expect(send).toBeFocused();
+    await it.theirs();
+    await expect(f.field(page)).toHaveValue(f.theirsShown);
+    await expect(send).toBeFocused();
+    await expect(page.getByRole("button", { name: "Ver cambios" })).toHaveCount(
+      0,
+    );
+  });
+
+const notesOf = (id: string, notes: string) =>
+  db.written(
+    t.owner,
+    "UPDATE customers SET notes = $2 WHERE id = $1 RETURNING id",
+    [id, notes],
+  );
+async function editing(browser: Browser, notes: string) {
+  context = await browser.newContext({ storageState: signed.reception });
+  page = await context.newPage();
+  const id = (await db.customer(t, "Marta Ñ Viva"))!;
+  await page.goto(`/app/clientes/${id}/editar`);
+  await running(page);
+  const field = page.getByRole("textbox", { name: /^Notas/ });
+  await field.fill(notes);
+  return { id, field };
+}
+
+test("the comparison open, it stays as the person reads it; closed, the newest is there", async ({
+  browser,
+}) => {
+  const { id, field } = await editing(browser, "Lo mío");
+  await notesOf(id, "Primera");
+  const see = page.getByRole("button", { name: "Ver cambios" });
+  await see.click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Primera");
+  const fetched = liveFetches(page);
+  await notesOf(id, "Segunda");
+  // Time for a live fetch to have come and gone, were it not held.
+  await page.waitForTimeout(3000);
+  expect(fetched()).toBe(0);
+  await expect(dialog).toContainText("Primera");
+  await dialog.getByRole("button", { name: "Decidir después" }).click();
+  await expect.poll(fetched).toBeGreaterThan(0);
+  await comparedWith("Segunda");
+  await expect(field).toHaveValue("Lo mío");
+});
+
+test("both wrote the same: nothing to choose, so nothing is said, and leaving asks nothing", async ({
+  browser,
+}) => {
+  const { id, field } = await editing(browser, "Lo mismo");
+  const fetched = liveFetches(page);
+  await notesOf(id, "Lo mismo");
+  await expect.poll(fetched).toBeGreaterThan(0);
+  await expect(field).toHaveValue("Lo mismo");
+  await page.getByRole("link", { name: "Cancelar" }).click();
+  await expect(page).toHaveURL(new RegExp(`/app/clientes/${id}$`));
+});
+
+test("a second save while the comparison is open: «Usar lo de…» ends with the newest in the field", async ({
+  browser,
+}) => {
+  const { id, field } = await editing(browser, "Lo mío");
+  await notesOf(id, "Primera");
+  await page.getByRole("button", { name: "Ver cambios" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Primera");
+  await notesOf(id, "Segunda");
+  await dialog.getByRole("button", { name: /^Usar lo de / }).click();
+  await expect(field).toHaveValue("Segunda");
+});

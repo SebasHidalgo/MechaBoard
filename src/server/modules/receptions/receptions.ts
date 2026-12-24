@@ -6,6 +6,7 @@ import { Prisma } from "@/generated/prisma/client";
 import {
   ACCEPTED_BY_MAX,
   crDay,
+  estimateFields,
   estimateOf,
   lastEstimateDay,
   reviewChange,
@@ -13,6 +14,7 @@ import {
   termsText,
 } from "@/lib/acceptance";
 import { yearOn } from "@/lib/calendar";
+import { NOTICE } from "@/lib/customer-notice";
 import { phoneShown, vehicleLine } from "@/lib/customer-display";
 import { isCorrectable, type Part, VOID_REASON_MAX } from "@/lib/corrections";
 import { phoneE164, plateKey } from "@/lib/normalize";
@@ -68,6 +70,7 @@ import { assertCan, can, type Role } from "@/shared/permissions";
 import { contactsOf, namesOf } from "../customers/customers";
 import { NotFoundError } from "../customers/errors";
 import { customerEmail } from "../customers/schemas";
+import { revisionOf } from "../revision";
 
 // Receiving a vehicle (docs/f2.md, R8; F2-F): drafts on the server, a step at a time; the database holds the owner, the number and the trail.
 
@@ -673,10 +676,7 @@ export async function saveStep(
   form: Form,
   { replacing = false, moving = false } = {},
 ): Promise<StepAnswer> {
-  // A revision that is none matches no row: the draft is either gone or changed.
-  const revision = Number.isSafeInteger(Number(form.revision))
-    ? Number(form.revision)
-    : -1;
+  const revision = revisionOf(form.revision);
   if (!uuid.safeParse(id).success)
     return { ok: false, codes: ["recepcion.no-esta"] };
   if (!isFormStep(step)) return { ok: false, codes: ["recepcion.cambio"] };
@@ -880,6 +880,8 @@ export async function receiveReception(
         ...(link ? { acceptedVia: "link" as const } : { acceptedBy: name }),
         termsVersion: terms.version,
         termsText: terms.text,
+        // Pending, the customer's own «Acepto» writes the notice's (app.reception_accept).
+        ...(!link && { noticeVersion: NOTICE.version }),
       },
     });
     const after = await db.reception.findFirst({
@@ -935,9 +937,7 @@ export async function correctReception(
   form: Form,
   now = new Date(),
 ): Promise<Answer> {
-  const revision = Number.isSafeInteger(Number(form.revision))
-    ? Number(form.revision)
-    : -1;
+  const revision = revisionOf(form.revision);
   if (!uuid.safeParse(id).success)
     return { ok: false, codes: ["recepcion.no-esta"] };
   if (!isCorrectable(step)) return { ok: false, codes: ["correccion.parte"] };
@@ -1008,7 +1008,7 @@ function unchanged(fields: object, now: object) {
   );
 }
 
-/** Sets or changes a received reception's estimated date (docs/f2.md, R8, F2-J3): the roles that receive, any day, after an erasure too; never past, within the receipt's year; the database writes its history's line, who and when. */
+/** Sets or changes a received reception's estimated date (docs/f2.md, R8, F2-J3): the roles that receive, any day, never once its customer is erased (F2-K2); never past, within the receipt's year; the database writes its history's line, who and when. */
 export async function setEstimate(
   ctx: ShopContext,
   id: string,
@@ -1021,12 +1021,18 @@ export async function setEstimate(
     assertCan(me.role, { action: "receiveVehicles" });
     const r = await db.reception.findFirst({
       where: { id },
-      select: { status: true, receivedAt: true, promisedAt: true },
+      select: {
+        status: true,
+        receivedAt: true,
+        promisedAt: true,
+        customer: { select: { erasedAt: true } },
+      },
     });
     if (!r || r.status === "draft" || !r.receivedAt)
       return { ok: false, codes: ["recepcion.no-esta"] };
     if (r.status === "voided")
       return { ok: false, codes: ["recepcion.anulada"] };
+    if (r.customer.erasedAt) return { ok: false, codes: ["cliente.borrado"] };
     const estimate = estimateOf(form, now, r.receivedAt);
     if ("codes" in estimate)
       return {
@@ -1036,10 +1042,14 @@ export async function setEstimate(
       };
     if (r.promisedAt?.getTime() === estimate.at.getTime())
       return { ok: false, codes: ["fecha.igual"] };
+    // Set by someone else since the page showed it (docs/forms.md, "Someone else's save"): only the date counts, not a correction.
+    const { date, time } = estimateFields(r.promisedAt);
+    if (date !== (form.base_date ?? "") || time !== (form.base_time ?? ""))
+      return { ok: false, codes: ["recepcion.cambio"] };
     // The policy reaches a received reception only for a statement that says what it does (receptions_writers_change).
     await db.$executeRaw`SELECT set_config('app.estimating', 'on', true)`;
     const { count } = await db.reception.updateMany({
-      where: { id, status: "received" },
+      where: { id, status: "received", promisedAt: r.promisedAt },
       data: { promisedAt: estimate.at },
     });
     if (count !== 1) return { ok: false, codes: [await whyNotNow(db, id)] };
@@ -1145,6 +1155,7 @@ export async function receptionById(
           acceptedAt: true,
           termsVersion: true,
           termsText: true,
+          noticeVersion: true,
           plateSnapshot: true,
           customerSnapshot: true,
           broughtByName: true,
@@ -1265,6 +1276,7 @@ export async function receptionById(
           after: keptWords.get(c.id)?.after ?? c.after,
           phones: seesContacts ? (phonesOf.get(c.id) ?? null) : null,
           by: who(c.actorId),
+          actorId: c.actorId,
           at: c.createdAt,
         })),
         correctionClosed: !received
@@ -1291,14 +1303,17 @@ export async function receptionById(
           id: e.id,
           at: e.estimatedAt,
           by: who(e.actorId),
+          actorId: e.actorId,
           setAt: e.createdAt,
         })),
-        // Why this person may not set it: voided, or a role that does not receive.
+        // Why this person may not set it: voided, a role that does not receive, or its customer erased (F2-K2).
         estimateClosed: !received
           ? ("anulada" as const)
           : !can(me.role, { action: "receiveVehicles" })
             ? ("rol" as const)
-            : null,
+            : r.customerSnapshot === null
+              ? ("borrado" as const)
+              : null,
         accepted: {
           via: r.acceptedVia,
           by: kept?.acceptedBy ?? r.acceptedBy,
@@ -1310,6 +1325,8 @@ export async function receptionById(
           pending: r.acceptedVia === "link" && r.acceptedAt === null,
           version: r.termsVersion ?? "",
           text: r.termsText ?? "",
+          // The privacy notice in force then; none on those accepted before F2-K2.
+          notice: r.noticeVersion,
         },
         // The plate as received; the vehicle's line as it is now.
         vehicle: { ...vehicle, plate: r.plateSnapshot ?? vehicle.plate },

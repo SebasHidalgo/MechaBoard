@@ -3,9 +3,9 @@ import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { NotMemberError, RoleChangedError, withShop } from "@/server/db";
 import { ForbiddenError } from "@/shared/permissions";
-import { updateShop } from "@/server/modules/shops/admin";
 import { changeRole } from "@/server/modules/shops/members";
 import seed from "../../prisma/seed.json";
+import { saveShop } from "./support/open-page";
 import { rollback } from "./support/rollback";
 
 const [A, B] = seed.shops.map((s) => s.id);
@@ -324,7 +324,7 @@ describe("permissions on the server", () => {
   it("a mechanic cannot edit the shop or change roles", async () => {
     const ctx = { profileId: mechanicA, shopId: A, role: "mechanic" } as const;
     await expect(
-      updateShop(ctx, { ...seed.shops[0], name: "Otro nombre" }),
+      saveShop(ctx, { ...seed.shops[0], name: "Otro nombre" }),
     ).rejects.toThrow(ForbiddenError);
     await expect(
       changeRole(ctx, seed.memberships[1].id, "admin"),
@@ -333,7 +333,7 @@ describe("permissions on the server", () => {
 
   it("the owner edits its own shop, never shop B", async () => {
     const before = seed.shops[0].name;
-    await updateShop(ctxA, {
+    await saveShop(ctxA, {
       ...seed.shops[0],
       name: "Taller Ñandú Renombrado",
     });
@@ -341,7 +341,7 @@ describe("permissions on the server", () => {
       (await owner.query("SELECT name FROM shops WHERE id = $1", [A])).rows[0]
         .name,
     ).toBe("Taller Ñandú Renombrado");
-    await updateShop(ctxA, { ...seed.shops[0], name: before });
+    await saveShop(ctxA, { ...seed.shops[0], name: before });
     expect(
       (await owner.query("SELECT name FROM shops WHERE id = $1", [B])).rows[0]
         .name,
@@ -412,6 +412,10 @@ beforeAll(async () => {
   await owner.query(
     "INSERT INTO vehicles (id, shop_id, customer_id, plate, type) VALUES ($1, $2, $3, $4, 'automobile')",
     [shopB.vehicle, B, shopB.customer, `ÑB${Date.now() % 10_000_000}`],
+  );
+  await owner.query(
+    "INSERT INTO customer_retention (shop_id, customer_id, noticed_at) VALUES ($1, $2, now())",
+    [B, shopB.customer],
   );
   await owner.query(
     "INSERT INTO customer_id_checks (id, shop_id, profile_id, id_hash) VALUES ($1, $2, $3, $4)",
@@ -526,6 +530,7 @@ type ShopTable = {
     | "vehicle"
     | "vehicleOwner"
     | "customerEvent"
+    | "customerRetention"
     | "customerIdCheck"
     | "reception"
     | "receptionConflict"
@@ -602,6 +607,14 @@ const SHOP_TABLES: Record<string, ShopTable> = {
     insertForB: () => ({
       sql: "INSERT INTO customer_events (shop_id, action) VALUES ($1, 'customer.created')",
       params: [B],
+    }),
+  },
+  customer_retention: {
+    writable: "kept_until",
+    model: "customerRetention",
+    insertForB: () => ({
+      sql: "INSERT INTO customer_retention (shop_id, customer_id, kept_until) VALUES ($1, $2, now())",
+      params: [B, shopB.customer],
     }),
   },
   customer_id_checks: {
@@ -804,6 +817,14 @@ const CROSS_SHOP: Record<string, () => { sql: string; params: unknown[] }> = {
   "reception_conflicts.reception_id → receptions": () => ({
     sql: "INSERT INTO reception_conflicts (shop_id, reception_id, profile_id, step, typed) VALUES ($1, $2, $3, 2, '{}')",
     params: [A, shopB.reception, ownerA],
+  }),
+  "customer_retention.customer_id → customers": () => ({
+    sql: "INSERT INTO customer_retention (shop_id, customer_id, noticed_at) VALUES ($1, $2, now())",
+    params: [A, shopB.customer],
+  }),
+  "membership_events.customer_id → customers": () => ({
+    sql: "INSERT INTO membership_events (shop_id, action, customer_id) VALUES ($1, 'customer.kept', $2)",
+    params: [A, shopB.customer],
   }),
   "customer_events.customer_id → customers": () => ({
     sql: "INSERT INTO customer_events (shop_id, action, customer_id) VALUES ($1, 'customer.created', $2)",

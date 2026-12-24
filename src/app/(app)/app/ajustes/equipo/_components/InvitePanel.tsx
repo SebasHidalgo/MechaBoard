@@ -16,6 +16,7 @@ import { useFieldErrors } from "@/lib/use-field-errors";
 import { Button } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/field";
 import { Notice } from "@/components/ui/notice";
+import { PressButton } from "@/components/ui/press-button";
 import { brand } from "@/lib/brand";
 import { cn } from "@/lib/utils";
 import { inviteAction } from "../actions";
@@ -184,10 +185,9 @@ export function InvitePanel({
             traspasar el taller.
           </Notice>
         )}
-        <Button
+        <PressButton
           type="submit"
-          disabled={pending}
-          aria-busy={pending || undefined}
+          pending={pending}
           size="lg"
           className="w-full"
         >
@@ -203,7 +203,7 @@ export function InvitePanel({
             : pending
               ? "Creando…"
               : "Crear enlace"}
-        </Button>
+        </PressButton>
       </form>
       {link && mode === "link" && (
         <div

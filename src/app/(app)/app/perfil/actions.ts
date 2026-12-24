@@ -4,6 +4,7 @@ import type { FlashCode } from "@/lib/flash";
 import { z } from "zod";
 import { sessionAction } from "@/server/actions/build";
 import { phoneSchema, updateProfile } from "@/server/modules/people/profile";
+import { revisionField } from "@/server/modules/revision";
 
 // The layout is revalidated because the name and role label show in every page's shell.
 export const saveProfileAction = sessionAction(
@@ -18,6 +19,7 @@ export const saveProfileAction = sessionAction(
         (v) => (v === "" || v === undefined ? null : v),
         z.enum(["masculine", "feminine"]).nullable(),
       ),
+      revision: revisionField,
     }),
     fields: {
       name: "Escriba su nombre, por lo menos 2 letras.",
@@ -30,7 +32,7 @@ export const saveProfileAction = sessionAction(
     after: () => `/app/perfil?aviso=${"perfil-guardado" satisfies FlashCode}`,
   },
   async (input, user) => {
-    await updateProfile(user.id, input);
+    await updateProfile(user.id, input, input.revision);
     return null;
   },
 );

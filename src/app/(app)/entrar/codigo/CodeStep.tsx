@@ -146,7 +146,8 @@ export function CodeStep({
         <input type="hidden" name="next" value={next} />
         <CodeField
           lead={lead}
-          hint="Puede pegarlo completo. Al completar el sexto dígito, entra de una vez."
+          hint="Puede pegarlo completo."
+          sends="Al completar el sexto dígito, entra de una vez."
           digits={code.digits}
           error={error}
           onAdopt={adopt}

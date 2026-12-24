@@ -4,6 +4,7 @@ import pg from "pg";
 import { signIn } from "../support/auth";
 import { arranged } from "../support/damages";
 import { linked } from "../support/link-code";
+import { choose } from "../support/select";
 import { expect, test } from "../support/test";
 import { stamp } from "../support/unique";
 
@@ -69,4 +70,32 @@ test("revoking the customer's link: its button goes, and the focus stays in its 
   await expect(page.getByRole("button", { name: "Revocar" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Entrega" })).toBeFocused();
   expect(await focused(page)).not.toBe("BODY");
+});
+
+test("«Crear enlace» keeps the focus: on its button in Equipo, and in its section on a reception, whose button leaves (F2-K2)", async ({
+  page,
+}) => {
+  const t = await team("focoCrear");
+  await signIn(page, t.owner.email);
+  await page.goto("/app/ajustes/equipo");
+  await page.getByText("Por enlace", { exact: true }).click();
+  await choose(page, "Rol de la persona invitada", "Mecánico");
+  const create = page.getByRole("button", { name: "Crear enlace" });
+  await create.focus();
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("textbox", { name: "Enlace de invitación" }),
+  ).toBeVisible();
+  await expect(create).toBeFocused();
+
+  const { id } = await linked(arrange, t);
+  await db.query("DELETE FROM reception_links WHERE reception_id = $1", [id]);
+  await page.goto(`/app/recepciones/${id}`);
+  await create.focus();
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("textbox", { name: "Enlace del cliente" }),
+  ).toBeVisible();
+  await expect(create).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Entrega" })).toBeFocused();
 });

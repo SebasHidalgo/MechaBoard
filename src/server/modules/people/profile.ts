@@ -57,10 +57,11 @@ export async function recordSignIn(
   if (user.email) await setProfileEmail(user.id, normalizeEmail(user.email));
 }
 
-// The person's own row only: name, phone and how their role reads.
+/** The person's own row only: name, phone and how their role reads, as the page showed them (`seen`, the row's revision). */
 export async function updateProfile(
   profileId: string,
   input: z.input<typeof profileSchema>,
+  seen: number,
 ) {
-  await writeProfile(profileId, profileSchema.parse(input));
+  await writeProfile(profileId, profileSchema.parse(input), seen);
 }

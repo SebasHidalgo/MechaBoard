@@ -10,7 +10,7 @@ import {
   RENAMED,
 } from "@/lib/customer-form";
 import { ID_TYPES, LIMITS, sameName } from "@/lib/customers";
-import type { FlashCode } from "@/lib/flash";
+import { flashOf, type FlashCode } from "@/lib/flash";
 import { plateKey } from "@/lib/normalize";
 import {
   ownerChangeHref,
@@ -30,11 +30,18 @@ import {
   NotFoundError,
   OtherNameError,
 } from "@/server/modules/customers/errors";
+import { keepCustomer } from "@/server/modules/customers/retention";
 import { drainPhotoDeletions } from "@/server/modules/receptions/photos";
 import { saveCustomerForm } from "@/server/modules/customers/form";
 import { assertCan } from "@/shared/permissions";
 import { customerList } from "@/server/modules/customers/list";
-import { foundOf, ownerFrom, type Found, type Owner } from "../vehiculos/owner";
+import {
+  foundOf,
+  overIn,
+  ownerFrom,
+  type Found,
+  type Owner,
+} from "../vehiculos/owner";
 
 // New and edit customer (F2-D): the module checks the fields; a refusal says each at its field, before the scripts too.
 
@@ -55,7 +62,7 @@ function ownerFor(form: FormData | Record<string, string>) {
     String((form instanceof FormData ? form.get(k) : form[k]) ?? "");
   const vehicle = get("paraVehiculo");
   return UUID.test(vehicle)
-    ? { vehicle, volver: ownerReturn(get("volver")) }
+    ? { vehicle, volver: ownerReturn(get("volver")), over: overIn(get("de")) }
     : null;
 }
 
@@ -80,6 +87,7 @@ function savedPage(form: Record<string, string>, id: string, done: FlashCode) {
   if (owner)
     return ownerChangeHref(owner.vehicle, owner.volver, {
       dueno: id,
+      ...(owner.over && { de: owner.over }),
       aviso: done,
     });
   return `/app/clientes/${id}?aviso=${done}`;
@@ -125,7 +133,13 @@ export const createCustomerAction = shopAction<typeof sent, Owner | undefined>(
 );
 
 export const updateCustomerAction = shopAction<typeof sent, Owner | undefined>(
-  { schema: sent, page: formPage, refused: gone },
+  {
+    schema: sent,
+    page: formPage,
+    refused: gone,
+    // Refused as stale, the page brings what was saved meanwhile.
+    revalidate: [["/app/clientes/[id]/editar", "page"]],
+  },
   async (form, { ctx }) => {
     const id = form.customerId ?? "";
     if (!UUID.test(id))
@@ -182,6 +196,27 @@ export const eraseCustomerAction = shopAction(
         ),
       );
     redirect(`/app/clientes/${id}?aviso=${done}`);
+  },
+);
+
+// «Conservar» in Inicio (R15, F2-K2): in place with the scripts; before them, Inicio again with the same words.
+export const keepCustomerAction = shopAction(
+  {
+    schema: z.object({ customerId: z.uuid() }),
+    revalidate: [["/app", "page"]],
+    after: () => "/app?aviso=cliente-conservado",
+    refused: (refusal) =>
+      refusal ? "/app?aviso=cliente-ya-respondido" : undefined,
+    page: "/app",
+  },
+  async ({ customerId }, { ctx }) => {
+    if (!(await keepCustomer(ctx, customerId)))
+      throw new Refusal(flashOf("cliente-ya-respondido")!.text, {
+        reason: "cliente.ya-respondido",
+        rowChanged: true,
+        tone: "info",
+      });
+    return null;
   },
 );
 

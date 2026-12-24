@@ -47,5 +47,6 @@ export {
   ReloadLimitError,
   ShopInvitationError,
   sqlState,
+  StaleSaveError,
 } from "./errors";
 export { formStore, reloadStore } from "./forms";

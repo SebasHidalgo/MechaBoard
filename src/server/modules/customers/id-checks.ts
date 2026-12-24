@@ -3,7 +3,8 @@ import { createHash } from "node:crypto";
 import type { Prisma } from "@/generated/prisma/client";
 import type { IdType } from "@/lib/customers";
 import { EDGES, idNumberKey, phoneE164 } from "@/lib/normalize";
-import { IdCheckLimitError } from "@/server/db";
+import { IdCheckLimitError, inBatches, JOB_BATCH, withJob } from "@/server/db";
+import { logStep } from "@/server/log";
 import type { Role } from "@/shared/permissions";
 
 /** @internal app.customer_id_checks_per_hour(), the database's own (tests/db/customer-id-checks.test.ts keeps them equal). */
@@ -41,7 +42,7 @@ export function searchedId(
   return null;
 }
 
-/** Reception's count first, by the database's clock; app.record_id_check holds it again (MB031). One already checked today is free. */
+/** Reception's count first, by the database's clock; app.record_id_check holds it again (MB031). One already checked that day, Costa Rica's, is free. */
 export async function assertIdCheckAllowed(
   db: Prisma.TransactionClient,
   me: { role: Role; profileId: string },
@@ -57,10 +58,25 @@ export async function assertIdCheckAllowed(
     { hour: number; day: number; seen: boolean }[]
   >`
     SELECT count(*) FILTER (WHERE created_at > now() - interval '1 hour')::int AS hour,
-           count(*)::int AS day, coalesce(bool_or(id_hash = ${hash}), false) AS seen
+           count(*) FILTER (WHERE created_at >= date_trunc('day', now(), 'America/Costa_Rica'))::int AS day,
+           coalesce(bool_or(id_hash = ${hash}), false) AS seen
     FROM customer_id_checks
     WHERE shop_id = ${shopId}::uuid AND profile_id = ${me.profileId}::uuid
-      AND created_at > now() - interval '1 day'`;
+      AND created_at >= app.id_checks_from()`;
   if (!r.seen && (r.hour >= ID_CHECKS_PER_HOUR || r.day >= ID_CHECKS_PER_DAY))
     throw new IdCheckLimitError("customer_id_check_limit");
+}
+
+/** The daily run: every check whose day, Costa Rica's, ended (docs/f2.md, F2-K2); its limits count no other. */
+export async function deleteEndedIdChecks() {
+  const { deleted, batches } = await inBatches(() =>
+    withJob(
+      "id_check_retention",
+      (tx) =>
+        tx.$executeRaw`DELETE FROM customer_id_checks WHERE id IN (
+          SELECT id FROM customer_id_checks ORDER BY created_at LIMIT ${JOB_BATCH})`,
+    ),
+  );
+  logStep("job.id_check_retention", { deleted, batches });
+  return deleted;
 }

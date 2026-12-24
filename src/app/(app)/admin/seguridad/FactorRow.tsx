@@ -30,7 +30,7 @@ export function FactorRow({
         <DeviceMobile weight="bold" className="size-5" />
       </span>
       <div className="min-w-0">
-        <p className="font-bold break-words">{name}</p>
+        <p className="font-bold">{name}</p>
         <p className="text-app-label text-ink-muted">Desde el {since}</p>
       </div>
       {removable && (

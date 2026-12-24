@@ -52,6 +52,7 @@ const { listMembershipEvents } = await import("@/server/modules/shops/members");
 const { draftById, receptionById, receiveReception, startReception, saveStep } =
   await import("@/server/modules/receptions/receptions");
 const { carriedAnswer } = await import("@/server/actions/carry");
+const { SAVED_ELSEWHERE } = await import("@/server/modules/shops/messages");
 const { newFormToken } = await import("@/server/actions/once");
 const { crDay } = await import("@/lib/acceptance");
 
@@ -275,15 +276,46 @@ describe("correcting (F2-H2, R12)", () => {
     );
   });
 
-  it("two people at once: the second, from a page left behind, is refused and lands on what the first saved", async () => {
+  it("two people at once: the second, from a page left behind, is refused, its form told to compare (F2-K2)", async () => {
     const r = await received();
     as("owner");
-    await correct(r, 3, { reported: "Primero." });
+    await correct(r, 3, { base_reported: "Frenos.", reported: "Primero." });
     as("admin");
-    expect(landing(await correct(r, 3, { reported: "Segundo." }))).toBe(
-      `/app/recepciones/${r.id}?aviso=correccion-cambio`,
-    );
+    const second = { base_reported: "Frenos.", reported: "Segundo." };
+    expect(await correct(r, 3, second)).toMatchObject({
+      ok: false,
+      error: SAVED_ELSEWHERE,
+      rowChanged: true,
+      tone: "warning",
+      values: { reported: "Segundo." },
+    });
+    // Forged, without saying what its page showed: refused the same.
+    expect(await correct(r, 3, { reported: "Segundo." })).toMatchObject({
+      ok: false,
+      rowChanged: true,
+    });
     expect((await row(r.id)).reported).toBe("Primero.");
+  });
+
+  it("another part corrected meanwhile is no conflict: this one is saved over the newer revision, the other kept (F2-K2)", async () => {
+    const r = await received();
+    as("owner");
+    await correct(r, 6, {
+      base_belongings: "[]",
+      base_belongingsNote: "",
+      nothingLeft: "1",
+      belongingsNote: "Deja las placas viejas.",
+    });
+    as("admin");
+    expect(
+      landing(
+        await correct(r, 3, { base_reported: "Frenos.", reported: "Bujías." }),
+      ),
+    ).toBe(`/app/recepciones/${r.id}?aviso=recepcion-corregida`);
+    expect(await row(r.id)).toMatchObject({
+      reported: "Bujías.",
+      belongings_note: "Deja las placas viejas.",
+    });
   });
 
   it("a mechanic and another shop's member are refused; nothing is written", async () => {

@@ -34,6 +34,15 @@ const FLASH = {
     variant: "info",
     text: "Los datos de ese cliente ya estaban borrados.",
   },
+  // «Conservar» in Inicio's list (R15, F2-K2), or a customer someone answered for meanwhile.
+  "cliente-conservado": {
+    variant: "success",
+    text: "Se conservan los datos. En un año se le pregunta de nuevo.",
+  },
+  "cliente-ya-respondido": {
+    variant: "info",
+    text: "Ese cliente ya no está en la lista: alguien ya respondió.",
+  },
   "cliente-no-esta": {
     variant: "warning",
     text: "Ese cliente ya no está en el taller.",
@@ -83,9 +92,9 @@ const FLASH = {
     variant: "warning",
     text: "Esta recepción está anulada: ya no lleva fecha estimada.",
   },
-  "correccion-cambio": {
+  "fecha-borrado": {
     variant: "warning",
-    text: "Alguien más corrigió esta recepción mientras usted la tenía abierta: su corrección no se guardó. Revise cómo quedó y corrija de nuevo.",
+    text: "Los datos del cliente de esta recepción se borraron: ya no lleva fecha estimada.",
   },
   "correccion-anulada": {
     variant: "warning",

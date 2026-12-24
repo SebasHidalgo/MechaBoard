@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { KeptForm } from "@/components/kept-form";
+import { LiveRefresh } from "@/components/live/live";
 import { HowItWorks } from "@/components/ui/how-it-works";
 import { PageHeader } from "@/components/ui/page-header";
 import { ShopShown } from "@/components/session-guard";
@@ -10,6 +11,7 @@ import { requireShopSession } from "@/server/auth/session";
 import { carriedAnswer } from "@/server/actions/carry";
 import { vehicleFormStart } from "@/server/modules/customers/catalog";
 import { vehicleById } from "@/server/modules/customers/vehicles";
+import { liveSince, topics } from "@/shared/live";
 import { can } from "@/shared/permissions";
 import { NoAccess } from "../../../clientes/NoAccess";
 import { HOW } from "../../how";
@@ -29,6 +31,7 @@ export default async function Page({
   searchParams,
 }: PageProps<"/app/vehiculos/[id]/editar">) {
   await connection();
+  const since = liveSince();
   const { ctx } = await requireShopSession();
   if (!can(ctx.role, { action: "editCustomers" }))
     return (
@@ -49,6 +52,12 @@ export default async function Page({
   return (
     <div className="grid gap-8 md:gap-10">
       <ShopShown shopId={ctx.shopId} />
+      {/* Saved by another: the form says so (docs/forms.md, "Someone else's save"). */}
+      <LiveRefresh
+        topic={topics.customers(ctx.shopId)}
+        since={since}
+        ids={[v.id]}
+      />
       <PageHeader
         back={back}
         title="Editar vehículo"
@@ -65,6 +74,11 @@ export default async function Page({
               shopId={ctx.shopId}
               vehicleId={v.id}
               initial={initial}
+              saved={{
+                revision: v.revision,
+                by: v.updatedBy,
+                me: ctx.profileId,
+              }}
               catalog={catalog}
               lastYear={lastYear()}
               cancelHref={back.href}

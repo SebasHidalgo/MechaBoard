@@ -10,7 +10,7 @@ const words = "flex min-w-0 flex-1 items-center py-2 pr-8 pl-3";
 const ring =
   "focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus";
 
-/** The tiles' grid: two columns, three from 28 rem of room and four from 42; every row as tall as the tallest. */
+/** The tiles' grid: one column under 19 rem of room, two from there, three from 28 and four from 42; every row as tall as the tallest. */
 export function OptionTiles({
   className,
   ...props
@@ -20,7 +20,7 @@ export function OptionTiles({
       <div
         {...props}
         className={cn(
-          "grid auto-rows-fr grid-cols-2 gap-2 @md:grid-cols-3 @2xl:grid-cols-4",
+          "grid auto-rows-fr gap-2 @[19rem]:grid-cols-2 @md:grid-cols-3 @2xl:grid-cols-4",
           className,
         )}
       />
@@ -58,7 +58,7 @@ export function OptionButton({
       className={cn(tile, ring, "cursor-pointer", className)}
     >
       <span className={words}>
-        <span className="min-w-0 break-words">{children}</span>
+        <span className="min-w-0">{children}</span>
       </span>
       <Corner />
     </button>
@@ -99,7 +99,7 @@ export function OptionCheckbox({
         )}
       >
         {input}
-        <span className="min-w-0 break-words">{label}</span>
+        <span className="min-w-0">{label}</span>
       </label>
       {extra}
       <Corner />

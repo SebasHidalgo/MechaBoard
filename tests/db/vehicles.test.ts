@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import pg from "pg";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { VEHICLE_TYPES } from "@/lib/customers";
 import { lastYear } from "@/lib/vehicle-form";
 import { as } from "./support/contexts";
@@ -406,6 +406,50 @@ describe("one vehicle per plate in a shop (R5)", () => {
 });
 
 describe("an erased customer gets no vehicle (MB029)", () => {
+  // Erased by hand in another connection, committed once `add` waits for it.
+  async function beingErased(add: (id: string) => Promise<unknown>) {
+    const id = await customer(shop.shopId, "Ñ Se Borra");
+    const c = await owner.connect();
+    try {
+      await c.query("BEGIN");
+      await c.query("UPDATE customers SET erased_at = now() WHERE id = $1", [
+        id,
+      ]);
+      const { rows } = await c.query("SELECT pg_backend_pid() AS pid");
+      const answer = refusal(add(id));
+      await vi.waitFor(
+        async () => {
+          const waiting = await owner.query(
+            "SELECT 1 FROM pg_stat_activity WHERE $1::int = ANY (pg_blocking_pids(pid))",
+            [rows[0].pid],
+          );
+          expect(waiting.rowCount).toBe(1);
+        },
+        { timeout: 1_500, interval: 20 },
+      );
+      await c.query("COMMIT");
+      return await answer;
+    } finally {
+      await c.query("ROLLBACK");
+      c.release();
+    }
+  }
+
+  it("nor while they are being erased: a new one, or one passed to them, waits and is refused", async () => {
+    expect(await beingErased((id) => insert({ customer_id: id }))).toBe(
+      "MB029",
+    );
+    const v = await insert({});
+    expect(
+      await beingErased((id) =>
+        owner.query("UPDATE vehicles SET customer_id = $2 WHERE id = $1", [
+          v.id,
+          id,
+        ]),
+      ),
+    ).toBe("MB029");
+  });
+
   it("not a new one", async () => {
     expect(await refusal(insert({ customer_id: erased }))).toBe("MB029");
   });

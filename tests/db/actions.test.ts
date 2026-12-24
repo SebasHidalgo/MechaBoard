@@ -305,6 +305,7 @@ describe("server actions, called directly", () => {
       name: "Taller Ñ",
       canton: "103",
       phone: "123",
+      revision: "1",
     };
     const answer = await updateShopAction(form(sent));
     expect(answer).toEqual({

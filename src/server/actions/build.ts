@@ -1,6 +1,7 @@
 import "server-only";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
+import { isRedirectError } from "next/dist/client/components/redirect-error";
 import { notFound, redirect, unstable_rethrow } from "next/navigation";
 import { ZodObject, type z } from "zod";
 import { currentUser, requireShopSession } from "@/server/auth/session";
@@ -81,15 +82,17 @@ type Action<T> = {
 const formOf = (args: unknown[]) =>
   (args[1] ?? args[0]) as FormData | undefined;
 
-// The text fields a person sent, without React's own ($ACTION_…) or the form's token.
+// The text fields a person sent, without React's own ($ACTION_…) or the form's token; a line break is one character, as its field counts it.
 const sentValues = (form: FormData) =>
   Object.fromEntries(
-    [...form].filter(
-      (e): e is [string, string] =>
-        typeof e[1] === "string" &&
-        !e[0].startsWith("$ACTION_") &&
-        e[0] !== FORM_TOKEN,
-    ),
+    [...form]
+      .filter(
+        (e): e is [string, string] =>
+          typeof e[1] === "string" &&
+          !e[0].startsWith("$ACTION_") &&
+          e[0] !== FORM_TOKEN,
+      )
+      .map(([name, value]) => [name, value.replace(/\r\n/g, "\n")]),
   );
 const onceName = <I>(
   spec: string | { name: string; when?: (input: I) => boolean } | undefined,
@@ -205,6 +208,12 @@ function run<S extends z.ZodType, T>(
         redirect(await spec.after(data, parsed.data));
       return { ok: true, data };
     } catch (e) {
+      // A one-time form of the shop's landed: the browser's copy of its page goes, its token used (docs/forms.md, "One-time tokens").
+      if (kind === "shop" && spec.once && isRedirectError(e)) {
+        const page =
+          typeof spec.page === "function" ? spec.page(form) : spec.page;
+        if (page) revalidatePath(page.split("?")[0]);
+      }
       unstable_rethrow(e);
       if (e instanceof Refusal) {
         logStep("action.rejected", {

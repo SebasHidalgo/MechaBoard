@@ -183,12 +183,12 @@ export function Recorded({
                             {i + 1}
                           </span>
                           <span className="grid min-w-0 flex-1 gap-0.5 pt-0.5">
-                            <span className="font-semibold break-words">
+                            <span className="font-semibold">
                               {zoneLabel(m.zone)}:{" "}
                               {kindLabel(m.kind).toLowerCase()}
                             </span>
                             {m.note && (
-                              <span className="text-app-label break-words text-ink-muted">
+                              <span className="text-app-label text-ink-muted">
                                 {m.note}
                               </span>
                             )}
@@ -223,7 +223,7 @@ export function Recorded({
                 // Each thing on its line, then the note.
                 <dd className="grid gap-1.5 pb-1">
                   {d.belongings && (
-                    <ul className="grid gap-0.5 font-semibold break-words">
+                    <ul className="grid gap-0.5 font-semibold">
                       {d.belongings.length === 0 ? (
                         <li>{belongingsShown(d.belongings)}</li>
                       ) : (
@@ -234,7 +234,7 @@ export function Recorded({
                     </ul>
                   )}
                   {d.belongingsNote && (
-                    <p className="text-app-label break-words whitespace-pre-line text-ink-muted">
+                    <p className="text-app-label whitespace-pre-line text-ink-muted">
                       Nota: {d.belongingsNote}
                     </p>
                   )}
@@ -243,7 +243,7 @@ export function Recorded({
                 // Each photo small; the full one only when opened (R9).
                 <dd className="grid gap-2 pb-1">
                   {d.photosNoneReason && (
-                    <p className="font-semibold break-words whitespace-pre-line">
+                    <p className="font-semibold whitespace-pre-line">
                       {photosLine(d)}
                     </p>
                   )}
@@ -274,7 +274,7 @@ export function Recorded({
                               </span>
                             )}
                           </PhotoLink>
-                          <span className="text-app-meta font-semibold break-words">
+                          <span className="text-app-meta font-semibold">
                             {name}
                           </span>
                           {p.seen === false && (
@@ -294,7 +294,7 @@ export function Recorded({
                   <dd className="font-semibold">{readingShown(d)}</dd>
                 )
               ) : (
-                <dd className="font-semibold break-words whitespace-pre-line">
+                <dd className="font-semibold whitespace-pre-line">
                   {summaryOf(d, s.n) || "Nada anotado"}
                 </dd>
               )}

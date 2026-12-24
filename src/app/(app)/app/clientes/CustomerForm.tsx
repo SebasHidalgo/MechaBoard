@@ -12,12 +12,14 @@ import {
   type FormEvent,
 } from "react";
 import { useKept } from "@/components/kept-form";
+import { useSavedElsewhere, type Saved } from "@/components/saved-elsewhere";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { groupLegendClass, legendClass } from "@/components/ui/field";
 import { FieldError } from "@/components/ui/field-error";
 import { Input } from "@/components/ui/input";
 import { MaskedInput } from "@/components/ui/masked-input";
+import { PressButton } from "@/components/ui/press-button";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { AnswerToast, ToastGone } from "@/components/ui/toast";
@@ -25,6 +27,7 @@ import { refusalToast } from "@/lib/answer";
 import { ID_TYPE_LABEL } from "@/lib/customer-display";
 import { customerFieldErrors, ID_EXAMPLE, ID_HINT } from "@/lib/customer-form";
 import { LIMITS, type IdType } from "@/lib/customers";
+import { customerParts, type CustomerFormValues } from "@/lib/form-parts";
 import { phoneE164 } from "@/lib/normalize";
 import { staleSafe } from "@/lib/stale-action";
 import { useFieldErrors } from "@/lib/use-field-errors";
@@ -58,10 +61,8 @@ const FIELDS = [
   "notes",
 ] as const;
 type Field = (typeof FIELDS)[number];
-export type CustomerValues = Record<
-  Exclude<Field, "idChange"> | "landlineWhatsapp",
-  string
->;
+export type CustomerValues = Omit<CustomerFormValues, "idChange" | "keptId">;
+const NO_PARTS: typeof customerParts = [];
 const PERSON_TYPES = ["cedula_fisica", "dimex", "nite", "passport"] as const;
 // A change to one field also takes away the errors it decided.
 const LINKED = {
@@ -135,6 +136,7 @@ export function CustomerForm({
   formToken,
   initial,
   keptId,
+  saved,
   cancelHref,
   forOwner,
 }: {
@@ -145,12 +147,12 @@ export function CustomerForm({
   initial: CustomerValues;
   // Reception's edit: the stored identification it only sees the end of (or nothing of), kept unless changed.
   keptId: string | null;
+  // Editing: who saved it last, at which revision, and who this is.
+  saved?: Omit<Saved<CustomerFormValues>, "values"> & { me: string };
   cancelHref: string;
   // A vehicle's new owner (F2-F2): saved, it is chosen in the vehicle's form.
   forOwner?: NewOwnerOf;
 }) {
-  // As the page first showed it: a live fetch changes no field under who types; KeptForm draws the form again (docs/realtime.md, rule 6).
-  const [shown] = useState(() => ({ initial, keptId }));
   const kept = useKept();
   const uid = useId();
   const id = (name: string) => `${uid}-${name}`;
@@ -163,14 +165,24 @@ export function CustomerForm({
     state,
     LINKED,
   );
-  const sent = state?.ok === false ? state.values : undefined;
+  const elsewhere = useSavedElsewhere({
+    form,
+    parts: customerId ? customerParts : NO_PARTS,
+    what: "este cliente",
+    now: {
+      values: { ...initial, idChange: "", keptId: keptId ?? "" },
+      revision: saved?.revision,
+      by: saved?.by ?? null,
+    },
+    me: saved?.me ?? "",
+    page: `/app/clientes/${customerId}/editar`,
+    state,
+    pending,
+  });
+  const { drawn, sent } = elsewhere;
   const v: CustomerValues = sent
-    ? {
-        ...shown.initial,
-        ...sent,
-        landlineWhatsapp: sent.landlineWhatsapp ?? "",
-      }
-    : shown.initial;
+    ? { ...drawn, ...sent, landlineWhatsapp: sent.landlineWhatsapp ?? "" }
+    : drawn;
   const changeId = sent ? sent.idChange === "on" : false;
   const [idType, setIdType] = useState<IdType | null>(
     (v.idType || null) as IdType | null,
@@ -200,7 +212,7 @@ export function CustomerForm({
     (state?.ok === false && state.existing?.field === name
       ? state.existing
       : undefined);
-  const refused = refusalToast(state, FIELDS);
+  const refused = elsewhere.said ? null : refusalToast(state, FIELDS);
   const emailTwin = useEmailTwin(shopId, customerId);
 
   const check = (
@@ -342,6 +354,8 @@ export function CustomerForm({
           <input key={k} type="hidden" name={k} value={value} />
         ))}
       {inPlace && <input type="hidden" name="enSitio" value="1" />}
+      {elsewhere.hidden}
+      {elsewhere.comparison}
       <fieldset disabled={pending} className="grid gap-6">
         <fieldset className="grid gap-2" {...field("kind")}>
           <legend className={legendClass}>Es</legend>
@@ -458,10 +472,11 @@ export function CustomerForm({
             </span>
             <span className={companyWord}>Cédula jurídica</span>
           </legend>
-          {shown.keptId && (
+          {drawn.keptId && (
             <div className="grid gap-3 rounded-control border-2 border-border-subtle bg-surface-paper px-3.5 py-3">
               <input type="hidden" name="idKept" value="1" />
-              <p className="numeric font-semibold">{shown.keptId}</p>
+              <input type="hidden" name="keptId" value={drawn.keptId} />
+              <p className="numeric font-semibold">{drawn.keptId}</p>
               <label className="flex min-h-tap cursor-pointer items-center gap-3">
                 <input
                   type="checkbox"
@@ -475,7 +490,7 @@ export function CustomerForm({
               {err("idChange")}
             </div>
           )}
-          <div className={cn("grid gap-3", shown.keptId && whenChanging)}>
+          <div className={cn("grid gap-3", drawn.keptId && whenChanging)}>
             <div
               className={cn(
                 "grid gap-x-4 gap-y-6 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]",
@@ -651,13 +666,13 @@ export function CustomerForm({
           {err("notes")}
         </div>
       </fieldset>
+      {elsewhere.notice}
 
       <div className="flex flex-col gap-3 border-t-2 border-border-subtle pt-6 sm:flex-row sm:items-center">
-        <Button
+        <PressButton
           type="submit"
           size="lg"
-          disabled={pending}
-          aria-busy={pending || undefined}
+          pending={pending}
           className="w-full sm:w-auto"
         >
           {pending
@@ -665,7 +680,7 @@ export function CustomerForm({
             : customerId
               ? "Guardar cambios"
               : "Guardar cliente"}
-        </Button>
+        </PressButton>
         {inPlace ? (
           <Button
             type="button"

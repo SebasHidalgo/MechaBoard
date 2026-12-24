@@ -159,7 +159,7 @@ export function BelongingFields({
                 key={id}
                 className={cn(
                   "grid content-start gap-1.5",
-                  counted && "col-span-2",
+                  counted && "@[19rem]:col-span-2",
                 )}
               >
                 <OptionCheckbox

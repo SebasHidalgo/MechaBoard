@@ -13,10 +13,10 @@ const parts = customerNotice(shop);
 const text = parts.flatMap((p) => [p.title, ...p.lines]).join("\n");
 
 describe("the customer's privacy notice", () => {
-  it("is version 1.0", () => {
+  it("is version 1.1", () => {
     expect(NOTICE).toEqual({
-      version: "1.0",
-      date: "22 de diciembre de 2026",
+      version: "1.1",
+      date: "23 de diciembre de 2026",
     });
   });
 
@@ -59,12 +59,15 @@ describe("the customer's privacy notice", () => {
     expect(text).toContain("si usted toca «Enviarme el código»");
   });
 
-  it("says what an erasure leaves, for whom and until when, and that nothing goes on its own before (R15, R16)", () => {
+  it("says what an erasure leaves, for whom and until when, and when the data ends on its own (R15, R16)", () => {
     expect(text).toContain("se borran de una vez");
     expect(text).toContain("Lo que usted reportó, las notas de cada recepción");
     expect(text).toContain("12 meses");
     expect(text).toContain("roles Dueño y Administración");
-    expect(text).not.toMatch(/5 años|automátic/);
+    // R15 (F2-K2): 5 years, the shop's notice, 30 days.
+    expect(text).toContain(
+      "Si pasan 5 años sin una recepción suya, el taller recibe un aviso: si en 30 días no decide conservarlos un año más, se borran solos.",
+    );
   });
 
   it("names PRODHAB beside the shop", () => {

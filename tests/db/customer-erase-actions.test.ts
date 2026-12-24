@@ -441,7 +441,7 @@ describe("a pending reception of an erased customer (F2-K)", () => {
     // Past the link, which ended with the erasure: the database refuses it for the customer too.
     const refused = await owner
       .query(
-        "SELECT app.link_accept($1, $2, 'Zoraida', app.receipt_seen($1, $2), $3)",
+        "SELECT app.link_accept($1, $2, 'Zoraida', app.receipt_seen($1, $2), $3, '1.1')",
         [shop.shopId, id, EMAIL],
       )
       .then(

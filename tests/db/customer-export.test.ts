@@ -13,6 +13,8 @@ import { momentShown } from "@/lib/corrections";
 import { plateShown } from "@/lib/customer-display";
 import type { CustomerData } from "@/lib/customer-export";
 import { type ShopContext, withShop } from "@/server/db";
+import { customerTrail } from "@/server/modules/customers/customers";
+import { listMembershipEvents } from "@/server/modules/shops/members";
 import type { Role } from "@/shared/permissions";
 import { RECEIVED, TO_CUSTOMER } from "../support/received";
 import { fisica, mobile, plateOf } from "../support/unique";
@@ -281,7 +283,6 @@ describe("what it holds", () => {
       "Zeta reporta",
       "Zeta silla",
       "Zeta valija",
-      "Zeta trae",
       "Zeta sin cámara",
       "Zeta dijo antes",
       "Ana Ñ Acepta",
@@ -319,6 +320,137 @@ describe("what it holds", () => {
       expect.stringMatching(/^fotos\/R-\d{4}\/01-zeta-foto-1\.jpg$/),
       expect.stringMatching(/^fotos\/R-\d{4}\/02-zeta-foto-2\.jpg$/),
     ]);
+  });
+
+  it("never who brought the vehicle, in any file: their name, their phone, what was corrected of them, nor as who accepted; LEAME.txt says so (F2-K2)", async () => {
+    const who = await customer(shop, "Traida");
+    const phone = `+506${mobile()}`;
+    const { rows } = await owner.query<{ id: string }>(
+      "SELECT id FROM receptions WHERE customer_id = $1 AND status = 'received'",
+      [who.id],
+    );
+    await owner.query("ALTER TABLE receptions DISABLE TRIGGER USER");
+    await owner.query(
+      "UPDATE receptions SET brought_by_name = 'Nuria Trajo', brought_by_phone = $2, accepted_by = 'NURIA trajo' WHERE id = $1",
+      [rows[0].id, phone],
+    );
+    await owner.query("ALTER TABLE receptions ENABLE TRIGGER USER");
+    await owner.query(
+      "INSERT INTO reception_corrections (shop_id, reception_id, part, before, after, phone_before) VALUES ($1, $2, 'brought_by', $3, $4, $5)",
+      [
+        shop.shopId,
+        rows[0].id,
+        JSON.stringify({ name: "Nubia Trajo" }),
+        JSON.stringify({ name: "Nuria Trajo" }),
+        phone,
+      ],
+    );
+    const [data, zip] = [
+      await held(shop.ctx.owner, who.id),
+      await opened(await download(who.id)),
+    ];
+    for (const all of [JSON.stringify(data), zip.all]) {
+      expect(all).not.toMatch(/N(uria|ubia) trajo/i);
+      expect(all).not.toContain(phone.slice(4));
+      expect(all).not.toContain(`${phone.slice(4, 8)}-${phone.slice(8)}`);
+    }
+    const [r] = JSON.parse(zip.text("datos.json")).recepciones;
+    expect(r.acepto).toBe("Quien trajo el vehículo");
+    expect(Object.keys(r)).not.toContain("lo_trajo");
+    expect(zip.text("LEAME.txt")).toContain(
+      "No incluye quién trajo el vehículo cada vez, ni su nombre ni su teléfono: son datos de otra persona.",
+    );
+    // Who accepted is said when it was not them.
+    expect(
+      JSON.parse((await opened(await download(c.id))).text("datos.json"))
+        .recepciones[0].acepto,
+    ).toBe("Ana Ñ Acepta");
+  });
+
+  it("each download leaves a line: who, whose data and when, in Equipo's Historial and in the customer's; a refused one none (F2-K2)", async () => {
+    const who = await customer(shop, "Anotada");
+    const lines = async (table: string) =>
+      (
+        await owner.query(
+          `SELECT actor_id, customer_id, created_at > now() - interval '1 minute' AS now FROM ${table} WHERE shop_id = $1 AND action = 'customer.exported' AND customer_id = $2`,
+          [shop.shopId, who.id],
+        )
+      ).rows;
+    const line = {
+      actor_id: shop.ctx.owner.profileId,
+      customer_id: who.id,
+      now: true,
+    };
+    await download(who.id, "admin");
+    await download(who.id, "owner", other);
+    expect(await lines("membership_events")).toEqual([]);
+    await download(who.id);
+    await download(who.id);
+    for (const table of ["membership_events", "customer_events"])
+      expect(await lines(table), table).toEqual([line, line]);
+    expect(
+      (await customerTrail(shop.ctx.owner, who.id)).events
+        .slice(0, 2)
+        .map((e) => [e.action, e.actorId]),
+    ).toEqual(Array(2).fill(["customer.exported", line.actor_id]));
+    const said = async () =>
+      (
+        await listMembershipEvents(shop.ctx.owner, { size: "todos" })
+      ).events.filter((e) => e.action === "customer.exported");
+    expect((await said())[0].customer).toEqual({
+      id: who.id,
+      name: "Anotada Nombre",
+    });
+    // Erased later: the line stays and says no one.
+    const before = (await said()).length;
+    await eraseCustomer(shop.ctx.owner, who.id);
+    expect(await lines("membership_events")).toEqual([]);
+    expect(await said()).toHaveLength(before);
+  });
+
+  it("both of who brought it come empty from the database: main's code, until the merge, prints an absent one as «undefined» (docs/deploy.md §5.1)", async () => {
+    const [first] = (await held(shop.ctx.owner))!.receptions;
+    expect(first).toMatchObject({
+      brought_by_name: null,
+      brought_by_phone: null,
+    });
+  });
+
+  it("an erasure at the same moment is waited for: nothing handed over, and no line that says who it was", async () => {
+    const was = await customer(shop, "Simultánea");
+    const c = await owner.connect();
+    try {
+      await c.query("BEGIN");
+      await c.query(
+        "SELECT set_config('app.profile_id', $1, true), set_config('app.shop_id', $2, true)",
+        [shop.ctx.owner.profileId, shop.shopId],
+      );
+      await c.query("UPDATE customers SET erased_at = now() WHERE id = $1", [
+        was.id,
+      ]);
+      const { rows } = await c.query("SELECT pg_backend_pid() AS pid");
+      const data = held(shop.ctx.owner, was.id);
+      await vi.waitFor(
+        async () => {
+          const waiting = await owner.query(
+            "SELECT 1 FROM pg_stat_activity WHERE $1::int = ANY (pg_blocking_pids(pid))",
+            [rows[0].pid],
+          );
+          expect(waiting.rowCount).toBe(1);
+        },
+        { timeout: 1_500, interval: 20 },
+      );
+      await c.query("COMMIT");
+      expect(await data).toBeNull();
+    } finally {
+      await c.query("ROLLBACK");
+      c.release();
+    }
+    const { rowCount } = await owner.query(
+      "SELECT 1 FROM membership_events WHERE customer_id = $1",
+      [was.id],
+    );
+    expect(rowCount).toBe(0);
   });
 
   it("a photo Storage does not hand over is said, and the rest still comes", async () => {
@@ -365,6 +497,26 @@ describe("what it holds", () => {
     expect(fake.most).toBe(4);
   });
 
+  it("a reception in progress of a car since passed on: its new owner's, with their plate, never the one before's (F2-K2)", async () => {
+    const was = await customer(shop, "Pasa");
+    const next = await customer(shop, "Hereda");
+    const { rows } = await owner.query<{ vehicle_id: string }>(
+      "SELECT vehicle_id FROM receptions WHERE customer_id = $1 AND status = 'draft'",
+      [was.id],
+    );
+    const plate = plateOf("NC");
+    await owner.query(
+      "UPDATE vehicles SET customer_id = $2, plate = $3 WHERE id = $1",
+      [rows[0].vehicle_id, next.id, plate],
+    );
+    const drafts = async (id: string) =>
+      (await held(shop.ctx.owner, id))!.receptions.filter(
+        (r) => r.status === "draft",
+      );
+    expect(await drafts(was.id)).toEqual([]);
+    expect((await drafts(next.id)).map((r) => r.plate)).toContain(plate);
+  });
+
   it("a car sold and given another plate since: its new owner's plate is not in it", async () => {
     const plate = plateOf("NP");
     const was = await customer(shop, "Vende");
@@ -395,7 +547,8 @@ describe("what it holds", () => {
     ];
     const LEFT_OUT = {
       customer_events: "who of the shop did what, and when: never a value",
-      membership_events: "the shop's own record, naming no customer",
+      customer_retention: "the shop's notice of an old customer, no data",
+      membership_events: "the shop's own record of what it did",
       reception_conflicts: "a draft's unsaved copy, one person's",
       reception_evidence: "only an erased customer's, who has no export",
       reception_links: "when one was made and ended; the email holds the link",
@@ -413,7 +566,7 @@ describe("what it holds", () => {
 
   it("every column that tells of the customer is in it", async () => {
     const LEFT_OUT: Record<string, string[]> = {
-      // Ids, and what the database derives.
+      // Ids, what the database derives, the save's own count and the staff who did it.
       customers: [
         "id",
         "shop_id",
@@ -421,6 +574,8 @@ describe("what it holds", () => {
         "erased_at",
         "phone_line",
         "landline_whatsapp",
+        "revision",
+        "updated_by",
         "search_name",
         "search_phone",
       ],
@@ -429,6 +584,8 @@ describe("what it holds", () => {
         "shop_id",
         "customer_id",
         "updated_at",
+        "revision",
+        "updated_by",
         "make_id",
         "make_other",
         "model_id",
@@ -438,6 +595,9 @@ describe("what it holds", () => {
       ],
       // Ids, the save's own counts, and the staff who did it; the copies come under their own names.
       receptions: [
+        // Another person's data, until the lawyer says otherwise (F2-K2).
+        "brought_by_name",
+        "brought_by_phone",
         "id",
         "shop_id",
         "vehicle_id",

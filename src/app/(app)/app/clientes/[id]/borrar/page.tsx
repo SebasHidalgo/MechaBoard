@@ -154,7 +154,7 @@ function Part({
       </div>
       <ul className="divide-y-2 divide-border-subtle">
         {lines.map((line) => (
-          <li key={line} className="px-4 py-3 numeric break-words sm:px-5">
+          <li key={line} className="px-4 py-3 numeric sm:px-5">
             {line}
           </li>
         ))}

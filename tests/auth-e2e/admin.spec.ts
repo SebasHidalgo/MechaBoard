@@ -174,6 +174,8 @@ test("Administración: a listed admin with two factors invites, resends, annuls,
     page.getByRole("heading", { level: 1, name: "Escanee el código" }),
   ).toBeVisible();
   const backup = await secretOn(page);
+  // No code sends itself before them, so the page does not say so (F2-K2).
+  await expect(page.getByText(/sexto dígito/)).toBeHidden();
   // Its refusal shows once the scripts run (Next puts it in the page's data); the QR is the same.
   await page.getByLabel("Código").fill("000000");
   await saved(page, () =>

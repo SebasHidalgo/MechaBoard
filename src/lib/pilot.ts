@@ -3,7 +3,7 @@ import { z } from "zod";
 // Shared by the form (instant errors) and the Server Action (the rule that counts).
 
 // Stored with each request; bump the version whenever /privacidad changes.
-export const PRIVACY = { version: "1.14", date: "22 de diciembre de 2026" };
+export const PRIVACY = { version: "1.15", date: "23 de diciembre de 2026" };
 export const RATE_LIMIT = { max: 5, windowMs: 60 * 60 * 1000 };
 // The answer is a toast; the next step stays on the page where the form was.
 export const SUCCESS = "Recibimos su solicitud.";

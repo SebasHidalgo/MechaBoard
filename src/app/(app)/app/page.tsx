@@ -17,6 +17,8 @@ import {
   awaitingAcceptance,
   draftsInProgress,
 } from "@/server/modules/receptions/receptions";
+import { customersDue } from "@/server/modules/customers/retention";
+import { DueCustomers } from "./clientes/Due";
 import { AwaitingAcceptance, InProgress } from "./recibir/parts";
 import { liveSince } from "@/shared/live";
 import { ShopShown } from "@/components/session-guard";
@@ -39,14 +41,15 @@ const today = new Intl.DateTimeFormat("es-CR", {
   timeZone: "America/Costa_Rica",
 });
 
-// Home: the order board as on the landing, empty and honest about it, the receptions waiting for acceptance and those in progress, then the shop's own facts.
+// Home: the order board as on the landing, empty and honest about it, the receptions waiting for acceptance and those in progress, then the shop's own facts; the owner's customers whose data ends soon first (F2-K2).
 export default async function Page() {
   await connection();
   const since = liveSince();
   const { ctx, person } = await requireShopSession();
   const receives = can(ctx.role, { action: "receiveVehicles" });
-  const [shop, drafts, awaiting] = await Promise.all([
+  const [shop, due, drafts, awaiting] = await Promise.all([
     shopDetails(ctx),
+    can(ctx.role, { action: "keepCustomer" }) ? customersDue(ctx) : null,
     receives ? draftsInProgress(ctx) : null,
     receives ? awaitingAcceptance(ctx) : null,
   ]);
@@ -73,7 +76,7 @@ export default async function Page() {
       >
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b-2 border-border-strong bg-surface-paper px-4 py-3 sm:px-5">
           <p className="font-display text-app-title font-extrabold">Pizarra</p>
-          <p className="min-w-0 text-app-label break-words text-ink-muted">
+          <p className="min-w-0 text-app-label text-ink-muted">
             {shop.name} · hoy
           </p>
         </div>
@@ -122,6 +125,10 @@ export default async function Page() {
         </div>
       </section>
 
+      {due && due.total > 0 && (
+        <DueCustomers shopId={ctx.shopId} since={since} due={due} />
+      )}
+
       {awaiting && (
         <AwaitingAcceptance
           shopId={ctx.shopId}
@@ -142,7 +149,7 @@ export default async function Page() {
           <p className="text-app-meta font-bold tracking-[0.14em] text-ink-inverse-muted uppercase">
             Su taller
           </p>
-          <RegionTitle className="mt-1 font-display text-app-title font-extrabold break-words text-ink-inverse">
+          <RegionTitle className="mt-1 font-display text-app-title font-extrabold text-ink-inverse">
             {shop.name}
           </RegionTitle>
         </div>
@@ -157,7 +164,7 @@ export default async function Page() {
                 className={
                   term === "Teléfono"
                     ? "numeric font-semibold"
-                    : "font-semibold break-words"
+                    : "font-semibold"
                 }
               >
                 {value}

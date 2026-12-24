@@ -10,6 +10,7 @@ import { createCustomer, updateCustomer } from "./customers";
 import { NotFoundError } from "./errors";
 import { idProblems, type CustomerEditInput } from "./schemas";
 import { ID_TYPES } from "@/lib/customers";
+import { revisionOf } from "../revision";
 
 // The customer form (F2-D) as the module's input, and its refusals as codes (src/lib/customer-form.ts).
 
@@ -92,7 +93,7 @@ export async function saveCustomerForm(
   try {
     if (customerId === null)
       return { ok: true, ...(await createCustomer(ctx, input)) };
-    await updateCustomer(ctx, customerId, input);
+    await updateCustomer(ctx, customerId, input, revisionOf(form.revision));
     return { ok: true, id: customerId };
   } catch (e) {
     if (e instanceof ZodError)

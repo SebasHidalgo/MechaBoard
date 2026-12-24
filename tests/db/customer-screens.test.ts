@@ -2,13 +2,13 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   createCustomer,
   customerTrail,
-  updateCustomer,
 } from "@/server/modules/customers/customers";
 import { customerList } from "@/server/modules/customers/list";
 import { createVehicle, vehiclesOf } from "@/server/modules/customers/vehicles";
 import { ForbiddenError } from "@/shared/permissions";
 import { eraseCustomer } from "./support/erase";
 import { teamShop } from "./support/team";
+import { saveCustomer } from "./support/open-page";
 import { juridica, mobile, serial } from "../support/unique";
 
 // What the customer screens read (F2-D, docs/f2.md): the list, the search's rows, the vehicles and the trail's pages.
@@ -162,7 +162,7 @@ describe("a customer's vehicles", () => {
 describe("a customer's trail, in pages", () => {
   it("pages the newest first, 10 to a page, each vehicle by its plate", async () => {
     for (let n = 0; n < 7; n++)
-      await updateCustomer(shop.ctx.owner, acme, {
+      await saveCustomer(shop.ctx.owner, acme, {
         kind: "company",
         name: `Acarreos Ñandú ${n}`,
         phone: (await customerList(shop.ctx.owner, { query: "acarreos" }))

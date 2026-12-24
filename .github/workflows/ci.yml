@@ -126,12 +126,12 @@ jobs:
     needs: checks
     if: needs.checks.outputs.code != 'false'
     runs-on: ubuntu-latest
-    # A fifth of the tests on one worker, after a build and the stack's start (docs/deploy.md §5.10).
+    # A seventh of the tests on one worker, after a build and the stack's start (docs/deploy.md §5.10).
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5]
+        shard: [1, 2, 3, 4, 5, 6, 7]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

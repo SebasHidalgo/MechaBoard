@@ -2,8 +2,8 @@ import { brand } from "@/lib/brand";
 
 // What every shop tells its customers about their data (docs/f2.md, R14, F2-K): one template with each shop's name and phone; the shop does not write it.
 
-/** A change to the text is a new version. For the lawyer before the first pilot (docs/later.md). */
-export const NOTICE = { version: "1.0", date: "22 de diciembre de 2026" };
+/** A change to the text is a new version, and the database's check lists each (`receptions_notice_version`). For the lawyer before the first pilot (docs/later.md). */
+export const NOTICE = { version: "1.1", date: "23 de diciembre de 2026" };
 
 export function customerNotice(shop: { name: string; phone: string }): {
   title: string;
@@ -55,8 +55,8 @@ export function customerNotice(shop: { name: string; phone: string }): {
     {
       title: "Cuánto tiempo",
       lines: [
-        "Mientras el taller no los borre.",
-        "Si usted pide que los borren, su nombre, sus contactos, su identificación, las notas sobre usted y quién trajo el vehículo se borran de una vez. Sus vehículos y sus recepciones quedan sin nombre.",
+        "Mientras usted sea cliente del taller. Si pasan 5 años sin una recepción suya, el taller recibe un aviso: si en 30 días no decide conservarlos un año más, se borran solos.",
+        "Cuando se borran, por ese plazo o porque usted lo pide, su nombre, sus contactos, su identificación, las notas sobre usted y quién trajo el vehículo se borran de una vez. Sus vehículos y sus recepciones quedan sin nombre.",
         "Lo que usted reportó, las notas de cada recepción, quién aceptó, el correo de esa aceptación y las fotos quedan aparte, como respaldo, solo para los roles Dueño y Administración del taller, hasta que cada recepción cumple 12 meses. Después se borran también.",
       ],
     },

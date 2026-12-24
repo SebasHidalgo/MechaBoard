@@ -63,6 +63,7 @@ type OwnProfile = {
   name: string;
   phone: string | null;
   roleForm: RoleForm | null;
+  revision: number;
 };
 
 // The person's own profile, or null before the first-run name step.
@@ -72,7 +73,7 @@ export const profileOf = (person: string): Promise<OwnProfile | null> =>
     async (tx) =>
       (
         await tx.$queryRaw<OwnProfile[]>`
-          SELECT name, phone, role_form::text AS "roleForm" FROM profiles`
+          SELECT name, phone, role_form::text AS "roleForm", revision FROM profiles`
       )[0] ?? null,
   );
 
@@ -100,12 +101,13 @@ export const setProfileEmail = (person: string, email: string) =>
 export const writeProfile = (
   person: string,
   p: { name: string; phone: string | null; roleForm: RoleForm | null },
+  seen: number,
 ) =>
   withSelf(
     person,
     (tx) => tx.$executeRaw`
       UPDATE profiles SET name = ${p.name}, phone = ${p.phone}, role_form = ${p.roleForm}::"role_form",
-        updated_at = now()`,
+        revision = ${seen}, updated_at = now()`,
   );
 
 // A problem the database names, as the app's error; anything else is a bug.

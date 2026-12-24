@@ -81,7 +81,7 @@ export function EraseForm({
           <label htmlFor={field} className="text-app-label font-bold">
             Para confirmar, escriba el nombre del cliente
           </label>
-          <p id={`${field}-hint`} className="text-app-body break-words">
+          <p id={`${field}-hint`} className="text-app-body">
             <strong>{name}</strong>
           </p>
           <Input

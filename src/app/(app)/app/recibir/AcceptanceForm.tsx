@@ -187,7 +187,7 @@ export function AcceptanceForm({
           </OptionTiles>
           {said("via")}
         </div>
-        <p className={`${BY_LINK} gap-1 break-words`}>
+        <p className={`${BY_LINK} gap-1`}>
           Al tocar «Recibir», la recepción queda con su número y «Pendiente de
           aceptación». Envíele el enlace: ahí el cliente revisa lo anotado,
           escribe su nombre y toca «Acepto».
@@ -197,7 +197,7 @@ export function AcceptanceForm({
             {/* One grid item: the text and the address read as one line. */}
             <span>
               Para abrirlo, le llega un código a{" "}
-              <strong className="font-bold wrap-anywhere">{email}</strong>.
+              <strong className="font-bold">{email}</strong>.
             </span>
           </p>
         ) : (
@@ -233,9 +233,7 @@ export function AcceptanceForm({
           </div>
         )}
         <div className={`${AT_COUNTER} grid gap-1.5`}>
-          <p id={id("terms")} className="break-words">
-            {terms.text}
-          </p>
+          <p id={id("terms")}>{terms.text}</p>
           <p className="numeric text-app-meta text-ink-muted">
             Texto de aceptación, versión {terms.version}
           </p>
@@ -316,7 +314,7 @@ export function AcceptanceForm({
                     type="button"
                     aria-pressed={accepted.trim() === n}
                     onClick={() => name(n)}
-                    className="inline-flex min-h-tap max-w-full cursor-pointer items-center gap-1.5 rounded-pill border-2 border-border-field bg-surface-raised px-4 font-bold break-words transition-colors duration-(--duration-fast) ease-standard select-none hover:border-border-strong focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus aria-pressed:border-border-strong aria-pressed:bg-surface-inverse aria-pressed:text-ink-inverse"
+                    className="inline-flex min-h-tap max-w-full cursor-pointer items-center gap-1.5 rounded-pill border-2 border-border-field bg-surface-raised px-4 font-bold transition-colors duration-(--duration-fast) ease-standard select-none hover:border-border-strong focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus aria-pressed:border-border-strong aria-pressed:bg-surface-inverse aria-pressed:text-ink-inverse"
                   >
                     {n}
                   </button>

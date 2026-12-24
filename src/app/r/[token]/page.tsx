@@ -280,7 +280,7 @@ function ReceiptPage({
           </div>
           <div className="flex flex-wrap items-center gap-4 border-t-2 border-border-subtle pt-5">
             <PlateBadge plate={plate} size="md" />
-            <p className="font-display text-app-heading font-extrabold wrap-break-word">
+            <p className="font-display text-app-heading font-extrabold">
               {vehicleLine({
                 make: r.make,
                 model: r.model,
@@ -324,7 +324,7 @@ function ReceiptPage({
         </section>
 
         <Block id="reporte" title="Lo que usted nos dijo">
-          <p className="text-app-field break-words whitespace-pre-line">
+          <p className="text-app-field whitespace-pre-line">
             {r.reported ?? "Nada anotado."}
           </p>
           {corrected("reported")}
@@ -411,12 +411,12 @@ function ReceiptPage({
                             {i + 1}
                           </span>
                           <span className="grid min-w-0 flex-1 gap-0.5 pt-0.5">
-                            <span className="font-semibold break-words">
+                            <span className="font-semibold">
                               {zoneLabel(m.zone)}:{" "}
                               {kindLabel(m.kind).toLowerCase()}
                             </span>
                             {m.note && (
-                              <span className="text-app-label break-words text-ink-muted">
+                              <span className="text-app-label text-ink-muted">
                                 {m.note}
                               </span>
                             )}
@@ -458,7 +458,7 @@ function ReceiptPage({
                 <p>No dejó nada adentro.</p>
               )}
               {r.belongings_note && (
-                <p className="text-app-label break-words whitespace-pre-line text-ink-muted">
+                <p className="text-app-label whitespace-pre-line text-ink-muted">
                   Nota: {r.belongings_note}
                 </p>
               )}
@@ -478,7 +478,7 @@ function ReceiptPage({
                       >
                         <Thumb src={p.thumb} />
                       </PhotoLink>
-                      <span className="text-app-meta font-semibold break-words">
+                      <span className="text-app-meta font-semibold">
                         {photoName(p)}
                       </span>
                       {!p.seen && (
@@ -490,7 +490,7 @@ function ReceiptPage({
                   ))}
                 </ul>
               ) : (
-                <p className="break-words whitespace-pre-line">
+                <p className="whitespace-pre-line">
                   {r.photos_none_reason
                     ? `No se pudieron tomar fotos: ${r.photos_none_reason}`
                     : "Sin fotos."}
@@ -515,10 +515,7 @@ function ReceiptPage({
                 Texto que acepta, versión{" "}
                 <span className="numeric">{r.terms_version}</span>
               </figcaption>
-              <blockquote
-                id="texto"
-                className="break-words whitespace-pre-line"
-              >
+              <blockquote id="texto" className="whitespace-pre-line">
                 {r.terms_text}
               </blockquote>
             </figure>
@@ -587,7 +584,7 @@ function ReceiptPage({
                   Texto aceptado, versión{" "}
                   <span className="numeric">{r.terms_version}</span>
                 </figcaption>
-                <blockquote className="break-words whitespace-pre-line">
+                <blockquote className="whitespace-pre-line">
                   {r.terms_text}
                 </blockquote>
               </figure>

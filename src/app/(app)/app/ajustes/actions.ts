@@ -16,7 +16,7 @@ export const updateShopAction = shopAction(
     after: () => `/app/ajustes?aviso=${"taller-guardado" satisfies FlashCode}`,
   },
   async (input, { ctx }) => {
-    await updateShop(ctx, input);
+    await updateShop(ctx, input, input.revision);
     return null;
   },
 );

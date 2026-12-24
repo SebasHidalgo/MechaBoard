@@ -3,6 +3,7 @@ import { createHmac, randomBytes } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { z } from "zod";
 import { ANSWER_PARAM } from "@/lib/answer";
+import { BASE } from "@/lib/form-changes";
 import { requestOrigin, SHOP_COOKIE } from "@/server/auth/rules";
 import { seal, unseal } from "@/server/auth/sealed";
 import { currentUser } from "@/server/auth/session";
@@ -15,7 +16,7 @@ export const ANSWER_COOKIE = "mechaboard_respuesta";
 // A reload's values, sealed in their own store under the address's nonce (F2-H, F2-H2): never in the address or a cookie.
 const RELOAD_PARAM = "recarga";
 const NONCE = /^[\w-]{22}$/;
-// Longer than any field takes: left out, as the field would refuse it.
+// Longer than any field takes: left out, as the field would refuse it; never how the form was drawn (a step's marks as one value).
 const VALUE_MAX = 2000;
 // In bytes: sealed and in base64, it stays under the store's 48 000 (form_reloads_sealed).
 const VALUES_MAX = 32_000;
@@ -33,6 +34,7 @@ const carried = z.object({
     error: z.string(),
     fieldErrors: z.record(z.string(), z.string()).optional(),
     tone: z.enum(["warning", "info"]).optional(),
+    rowChanged: z.boolean().optional(),
     existing: z
       .object({ field: z.string(), id: z.uuid(), name: z.string().nullable() })
       .optional(),
@@ -53,8 +55,8 @@ export async function carryAnswer(
 ) {
   const n = randomBytes(12).toString("base64url");
   const url = new URL(page, "http://page.invalid");
-  const { error, fieldErrors, tone, existing } = answer;
-  const a = { error, fieldErrors, tone, existing };
+  const { error, fieldErrors, tone, rowChanged, existing } = answer;
+  const a = { error, fieldErrors, tone, rowChanged, existing };
   const w = await holder();
   // A full store keeps the answer alone: the fields come back empty, and the toast says to retype.
   const v =
@@ -96,7 +98,9 @@ export const RELOADS_FULL =
 async function kept(values: Record<string, string>, w: string) {
   const n = randomBytes(16).toString("base64url");
   const v = Object.fromEntries(
-    Object.entries(values).filter(([, value]) => value.length <= VALUE_MAX),
+    Object.entries(values).filter(
+      ([name, value]) => name.startsWith(BASE) || value.length <= VALUE_MAX,
+    ),
   );
   const user = await currentUser();
   const text = JSON.stringify({ w, v });
@@ -164,7 +168,7 @@ export async function carriedAnswer(
   try {
     const c = carried.parse(JSON.parse(unseal(USE, sealedAnswer)));
     if (c.n !== n || c.w !== (await holder())) return null;
-    const { error, fieldErrors, tone, existing } = c.a;
+    const { error, fieldErrors, tone, rowChanged, existing } = c.a;
     const values = c.v && NONCE.test(c.v) ? await reloaded(c.v) : null;
     return {
       ok: false,
@@ -172,6 +176,7 @@ export async function carriedAnswer(
       ...(values && { values }),
       ...(fieldErrors && { fieldErrors }),
       ...(tone && { tone }),
+      ...(rowChanged && { rowChanged }),
       ...(existing && { existing }),
       carried: true,
     };

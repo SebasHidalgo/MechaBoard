@@ -9,6 +9,7 @@ import {
   vi,
 } from "vitest";
 import { yearOn } from "@/lib/calendar";
+import { NOTICE } from "@/lib/customer-notice";
 import { flashOf } from "@/lib/flash";
 import type { Role } from "@/shared/permissions";
 import { eraseCustomer } from "./support/erase";
@@ -218,7 +219,12 @@ describe("receiving (F2-H)", () => {
       accepted_by: "Ana Ñ Recibe",
       accepted_staff_id: shop.ctx.reception.profileId,
       terms_version: "1.1",
+      // The privacy notice in force, beside the text's version (F2-K2).
+      notice_version: NOTICE.version,
     });
+    expect(
+      (await receptionById(shop.ctx.reception, d.id))!.accepted!.notice,
+    ).toBe(NOTICE.version);
     expect(r.number).toBeGreaterThan(0);
     const { rows: names } = await owner.query(
       "SELECT name FROM shops WHERE id = $1",

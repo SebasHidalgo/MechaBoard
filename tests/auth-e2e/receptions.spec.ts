@@ -1109,7 +1109,9 @@ test("without scripts, step 2's change of owner: opened, searched, chosen and sa
   await find.press("Enter");
   await expect(page).toHaveURL(/&paso=2&cambiar=1&q=luis/);
   await owner.getByRole("link", { name: /Luis Ñ Segundo/ }).click();
-  await expect(page).toHaveURL(/&paso=2&cambiar=1&dueno=[0-9a-f-]{36}$/);
+  await expect(page).toHaveURL(
+    /&paso=2&cambiar=1&dueno=[0-9a-f-]{36}&de=[0-9a-f-]{36}$/,
+  );
   await page.getByRole("button", { name: "Cambiar dueño" }).click();
   await expect(page).toHaveURL(
     new RegExp(`recepcion=${draft}&paso=2&aviso=dueno-cambiado$`),
@@ -1240,7 +1242,9 @@ test("two saves of one step: the second asks which stays; the owner changed from
   await expect(
     owner.getByRole("group", { name: /Marta Ñ Nueva/ }),
   ).toBeVisible();
-  await expect(page).toHaveURL(/&paso=2&cambiar=1&dueno=[0-9a-f-]{36}$/);
+  await expect(page).toHaveURL(
+    /&paso=2&cambiar=1&dueno=[0-9a-f-]{36}&de=[0-9a-f-]{36}$/,
+  );
   await shots(page, "recibir-cambia-dueno");
   await page.getByRole("button", { name: "Cambiar dueño" }).click();
   await expect(page).toHaveURL(STEP(2));

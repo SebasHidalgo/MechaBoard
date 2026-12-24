@@ -90,17 +90,18 @@ const accept = (
   name: string,
   seen: string,
   from = ip(),
+  notice: string | null = "1.1",
 ) =>
   as(
     "app_guest",
     {},
-    "SELECT app.reception_accept($1, $2, $3, $4, $5) AS answer",
-    [hash(token), from, hash(session), name, seen],
+    "SELECT app.reception_accept($1, $2, $3, $4, $5, $6) AS answer",
+    [hash(token), from, hash(session), name, seen, notice],
   ).then((r) => (typeof r === "string" ? r : r[0].answer));
 const row = (id: string) =>
   owner
     .query(
-      "SELECT status, number, accepted_via, accepted_by, accepted_staff_id, accepted_at, terms_version FROM receptions WHERE id = $1",
+      "SELECT status, number, accepted_via, accepted_by, accepted_staff_id, accepted_at, terms_version, notice_version FROM receptions WHERE id = $1",
       [id],
     )
     .then((r) => r.rows[0]);
@@ -216,9 +217,37 @@ describe("app.reception_accept", () => {
       accepted_via: "link",
       accepted_by: "Ana Ñ Núñez Rojas",
       accepted_staff_id: null,
+      notice_version: "1.1",
     });
     expect(r.accepted_at).toBeInstanceOf(Date);
     expect((await receipt(link)).pending).toBe(false);
+  });
+
+  it("keeps the notice's version with the acceptance (F2-K2): none while it waits, none from a page of before, never an unknown one, and no member changes it after", async () => {
+    const [waiting, old, wrong] = [
+      await receivedAs(`${PENDING}, notice_version = '1.1'`),
+      await receivedAs(PENDING),
+      await receivedAs(PENDING),
+    ];
+    expect((await row(waiting.id)).notice_version).toBeNull();
+    const link = await linkTo(old.id);
+    const { seen } = await receipt(link);
+    expect(await accept(link, "Ana Ñ", seen as string, ip(), null)).toBe(
+      "aceptada",
+    );
+    expect((await row(old.id)).notice_version).toBeNull();
+    const third = await linkTo(wrong.id);
+    const shown = (await receipt(third)).seen as string;
+    expect(await accept(third, "Ana Ñ", shown, ip(), "9.9")).toBe("23514");
+    expect((await row(wrong.id)).accepted_at).toBeNull();
+    expect(await accept(third, "Ana Ñ", shown)).toBe("aceptada");
+    await as(
+      "app_user",
+      { ...ctx(shop, "owner"), settings: { "app.correcting": "on" } },
+      "UPDATE receptions SET reported = 'Otra cosa.', notice_version = '1.0' WHERE id = $1",
+      [wrong.id],
+    );
+    expect((await row(wrong.id)).notice_version).toBe("1.1");
   });
 
   it("answers a second «Acepto» that it is already accepted, changing nothing", async () => {

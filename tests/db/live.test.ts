@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { signalOf } from "@/shared/live";
 import type { Role } from "@/shared/permissions";
 import { as, hash, owner } from "./support/contexts";
 import { teamShop } from "./support/team";
@@ -334,6 +335,31 @@ describe("signals", () => {
     );
   });
 
+  it("a customer noticed, kept and no longer due (R15, F2-K2): the owner's list in Inicio hears each", async () => {
+    const c = await customer(shop);
+    const heard = [`shop:${shop.shopId}:customers customer ${c}`];
+    await clear();
+    await owner.query(
+      "INSERT INTO customer_retention (shop_id, customer_id, noticed_at) VALUES ($1, $2, now())",
+      [shop.shopId, c],
+    );
+    expect(said(await sent())).toEqual(heard);
+    await clear();
+    const kept = await as(
+      "app_user",
+      ctx(shop, "owner"),
+      "UPDATE customer_retention SET kept_until = now() WHERE customer_id = $1 RETURNING customer_id",
+      [c],
+    );
+    expect(kept).toEqual([{ customer_id: c }]);
+    expect(said(await sent())).toEqual(heard);
+    await clear();
+    await owner.query("DELETE FROM customer_retention WHERE customer_id = $1", [
+      c,
+    ]);
+    expect(said(await sent())).toEqual(heard);
+  });
+
   it("a reception started, saved and discarded", async () => {
     const d = await draft();
     const own = `shop:${shop.shopId}:reception:${d.id}`;
@@ -526,6 +552,37 @@ describe("signals", () => {
     expect(said(await sent())).toEqual([
       `shop:${shop.shopId}:team invitation ${rows[0].id}`,
     ]);
+  });
+
+  it("Ajustes and «Mi perfil»: what their forms show, saved, reaches who edits the shop and the person's own tabs; anything else says nothing (F2-K2)", async () => {
+    const me = person(shop, "admin");
+    const heard = async () =>
+      (
+        await owner.query(
+          "SELECT topic, payload FROM realtime.messages WHERE topic IN ($1, $2) ORDER BY topic",
+          [`shop:${shop.shopId}:team`, `person:${me}`],
+        )
+      ).rows.map((r) => `${r.topic} ${r.payload.kind} ${r.payload.id}`);
+    await owner.query("UPDATE shops SET updated_at = now() WHERE id = $1", [
+      shop.shopId,
+    ]);
+    await owner.query("UPDATE profiles SET updated_at = now() WHERE id = $1", [
+      me,
+    ]);
+    expect(await heard()).toEqual([]);
+    await owner.query("UPDATE shops SET name = 'Taller Ñ Vivo' WHERE id = $1", [
+      shop.shopId,
+    ]);
+    await owner.query("UPDATE profiles SET name = 'Ana Ñ Viva' WHERE id = $1", [
+      me,
+    ]);
+    expect(await heard()).toEqual([
+      `person:${me} profile ${me}`,
+      `shop:${shop.shopId}:team shop ${shop.shopId}`,
+    ]);
+    // The browser reads both kinds.
+    for (const kind of ["shop", "profile"])
+      expect(signalOf({ kind, id: me })).toEqual({ kind, id: me });
   });
 
   it("a change that is undone sends nothing", async () => {

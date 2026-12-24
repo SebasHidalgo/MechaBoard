@@ -643,6 +643,27 @@ test("a field's error goes as soon as the field changes, in the customer's form 
   await expect(own).not.toHaveAccessibleDescription(/Escriba/);
 });
 
+test("Enter in a field sends the form and leaves the page where it was, with the problem's field on screen", async ({
+  page,
+}) => {
+  const t = await team("intro");
+  await signIn(page, t.reception.email);
+  await page.setViewportSize({ width: 390, height: 640 });
+  await page.goto("/app/clientes/nuevo");
+  const phone = page.getByRole("textbox", { name: "Teléfono", exact: true });
+  const name = page.getByRole("textbox", {
+    name: "Nombre completo",
+    exact: true,
+  });
+  await phone.fill("12");
+  await name.fill("Begoña Ñ Intro");
+  const at = await page.evaluate(() => window.scrollY);
+  await name.press("Enter");
+  await expect(phone).toHaveAttribute("aria-invalid", "true");
+  await expect(phone).toBeInViewport();
+  expect(await page.evaluate(() => window.scrollY)).toBe(at);
+});
+
 test("a phone or an identification already in the shop is found while typing, before saving", async ({
   page,
 }) => {

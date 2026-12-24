@@ -56,8 +56,10 @@ const {
   startReception,
 } = await import("@/server/modules/receptions/receptions");
 const { carriedAnswer } = await import("@/server/actions/carry");
+const { SAVED_ELSEWHERE } = await import("@/server/modules/shops/messages");
 const { newFormToken } = await import("@/server/actions/once");
-const { crDay, lastEstimateDay } = await import("@/lib/acceptance");
+const { crDay, estimateFields, lastEstimateDay } =
+  await import("@/lib/acceptance");
 const { addDays, dayLong } = await import("@/lib/calendar");
 
 const owner = new pg.Pool({ connectionString: process.env.DIRECT_URL });
@@ -143,12 +145,16 @@ async function received(via: "counter" | "link" = "counter") {
   return { id, customer };
 }
 
-const estimate = (
+// From a form opened now: it names the date it showed.
+const estimate = async (
   id: string,
   fields: Record<string, string>,
   s: Team = shop,
 ) => {
+  const { date, time } = estimateFields((await row(id))?.promised_at ?? null);
   const f = new FormData();
+  f.set("base_date", date);
+  f.set("base_time", time);
   f.set("shopId", s.shopId);
   f.set("formToken", newFormToken());
   f.set("receptionId", id);
@@ -171,6 +177,45 @@ beforeEach(() => {
 });
 
 describe("the estimated date (F2-J3)", () => {
+  it("set by someone else since the page showed it: refused, its form told to compare; a correction meanwhile is no conflict (F2-K2)", async () => {
+    const r = await received();
+    as("reception");
+    const day = (n: number) => crDay(new Date(Date.now() + n * 86_400_000));
+    const page = { base_date: "", base_time: "" };
+    expect(
+      landing(await estimate(r.id, { ...page, date: day(3), time: "10:00" })),
+    ).toBe(`/app/recepciones/${r.id}?aviso=fecha-estimada`);
+    const set = await row(r.id);
+    as("admin");
+    const late = { ...page, date: day(4), time: "11:00" };
+    expect(await estimate(r.id, late)).toMatchObject({
+      ok: false,
+      error: SAVED_ELSEWHERE,
+      rowChanged: true,
+      tone: "warning",
+      values: { date: day(4), time: "11:00" },
+    });
+    // Forged, without saying the date its page showed.
+    expect(
+      await estimate(r.id, { ...late, base_date: "", base_time: "" }),
+    ).toMatchObject({ ok: false, rowChanged: true });
+    expect((await row(r.id)).promised_at).toEqual(set.promised_at);
+    await owner.query(
+      "UPDATE receptions SET revision = revision + 1 WHERE id = $1",
+      [r.id],
+    );
+    expect(
+      landing(
+        await estimate(r.id, {
+          base_date: day(3),
+          base_time: "10:00",
+          date: day(4),
+          time: "11:00",
+        }),
+      ),
+    ).toBe(`/app/recepciones/${r.id}?aviso=fecha-estimada`);
+  });
+
   it("is set by the roles that receive, on any day, and changed: each time a line with who and when, newest first; the record says who, never the date", async () => {
     const r = await received();
     expect(await row(r.id)).toMatchObject({ promised_at: null });
@@ -279,7 +324,7 @@ describe("the estimated date (F2-J3)", () => {
     expect(await row(r.id)).toMatchObject({ promised_at: null });
   });
 
-  it("a reception voided while the page was open lands on its page, said; its customer erased, it is still set", async () => {
+  it("a reception voided while the page was open lands on its page, said; its customer erased, too (F2-K2)", async () => {
     const voided = await received();
     as("owner");
     const f = new FormData();
@@ -297,7 +342,8 @@ describe("the estimated date (F2-J3)", () => {
     await eraseCustomer(shop.ctx.owner, erased.customer);
     expect(
       landing(await estimate(erased.id, { date: inDays(2), time: "10:00" })),
-    ).toBe(`/app/recepciones/${erased.id}?aviso=fecha-estimada`);
+    ).toBe(`/app/recepciones/${erased.id}?aviso=fecha-borrado`);
+    expect(await row(erased.id)).toMatchObject({ promised_at: null });
   });
 
   it("one waiting for the customer's acceptance takes it too", async () => {

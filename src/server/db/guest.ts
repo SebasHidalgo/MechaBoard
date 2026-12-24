@@ -254,11 +254,12 @@ export const acceptForGuest = (
   sessionHash: string,
   name: string,
   seen: string,
+  noticeVersion: string,
 ) =>
   limited(
     withGuest(
       (tx) => tx.$queryRaw<{ answer: AcceptAnswer | null }[]>`
-        SELECT app.reception_accept(${linkHash}, ${ipHash}, ${sessionHash}, ${name}, ${seen}) AS answer`,
+        SELECT app.reception_accept(${linkHash}, ${ipHash}, ${sessionHash}, ${name}, ${seen}, ${noticeVersion}) AS answer`,
     ).then((rows) => rows[0]?.answer ?? null),
   );
 

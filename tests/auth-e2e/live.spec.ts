@@ -4,90 +4,25 @@ import type {
   Page,
   WebSocketRoute,
 } from "@playwright/test";
-import pg from "pg";
 import { brand } from "../../src/lib/brand";
-import { createAccount, named, signIn } from "../support/auth";
+import { signIn } from "../support/auth";
 import { choose } from "../support/select";
-import { shopWithOwner } from "../support/shops";
+import { shopDb, type Person, type Team } from "../support/team";
 import { expect, test } from "../support/test";
 import { liveFetches } from "../support/live";
 import { toast } from "../support/toasts";
 import { ANSWERED, RECEIVED, TO_CUSTOMER } from "../support/received";
-import { fisica, mobile, plateOf, stamp } from "../support/unique";
+import { fisica, plateOf, stamp } from "../support/unique";
 
 // Live updates (F2-F2; docs/realtime.md): two people, two browsers; what one saves reaches the other's open screen.
-const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
+const { db, person, team, written, customer, vehicle: added } = shopDb();
 test.afterAll(() => db.end());
 
 const plate = () => plateOf("LV");
 const shown = (p: string) => `${p.slice(0, 2)}-${p.slice(2)}`;
 
-type Person = { email: string; id: string; name: string };
-async function person(tag: string, name: string): Promise<Person> {
-  const email = `live-${tag}+${stamp()}@mechaboard.test`;
-  await createAccount(email);
-  await named(email, name);
-  const { rows } = await db.query<{ id: string }>(
-    "SELECT id FROM auth.users WHERE email = lower($1)",
-    [email],
-  );
-  return { email, id: rows[0].id, name };
-}
-
-// A shop with its owner, an admin and a receptionist, written directly: the screens are what is tested.
-async function team(label: string) {
-  const owner = await person(`${label}-d`, `Dueña ${label}`);
-  const admin = await person(`${label}-a`, `Admin ${label}`);
-  const reception = await person(`${label}-r`, `Lucía ${label}`);
-  const { id: shopId } = await shopWithOwner(owner.id, {
-    name: `Taller Ñ ${label}`,
-    canton: "103",
-    phone: "2222-3333",
-  });
-  for (const [p, role] of [
-    [admin, "admin"],
-    [reception, "reception"],
-  ] as const)
-    await db.query(
-      "INSERT INTO memberships (shop_id, profile_id, role) VALUES ($1, $2, $3)",
-      [shopId, p.id, role],
-    );
-  return { shopId, owner, admin, reception };
-}
-type Team = Awaited<ReturnType<typeof team>>;
-
-// As the database's owner, by someone of the shop (the trail's actor).
-async function written(by: Person, sql: string, params: unknown[]) {
-  const client = await db.connect();
-  try {
-    await client.query("BEGIN");
-    await client.query("SELECT set_config('app.profile_id', $1, true)", [
-      by.id,
-    ]);
-    const { rows } = await client.query<{ id: string }>(sql, params);
-    await client.query("COMMIT");
-    return rows[0]?.id;
-  } catch (e) {
-    await client.query("ROLLBACK").catch(() => {});
-    throw e;
-  } finally {
-    client.release();
-  }
-}
-const customer = (t: Team, name: string) =>
-  written(
-    t.owner,
-    `INSERT INTO customers (shop_id, kind, name, phone)
-     VALUES ($1, 'person', $2, $3) RETURNING id`,
-    [t.shopId, name, `+506${mobile()}`],
-  );
 const vehicle = (t: Team, customerId: string, p = plate()) =>
-  written(
-    t.owner,
-    `INSERT INTO vehicles (shop_id, customer_id, plate, type, make_id, model_id, year, color)
-     VALUES ($1, $2, $3, 'suv', 'toyota', 'toyota-rush', 2020, 'red') RETURNING id`,
-    [t.shopId, customerId, p],
-  );
+  added(t, customerId, p);
 // A draft that reached step 2, started by the receptionist.
 async function draft(t: Team, vehicleId: string) {
   const id = await written(
@@ -299,13 +234,47 @@ test("a customer edited by someone else while their form is open: nothing change
   await expect(phone).toBeFocused();
   await phone.blur();
   await expect
-    .poll(async () => (await read()).slice(0, 4))
+    .poll(read)
     .toEqual([
       "Marta Ñ Tercera",
       before[1],
-      expect.anything(),
+      expect.stringMatching(/^m\d+@example\.com$/),
       "cedula_fisica",
+      `${second[0]}-${second.slice(1, 5)}-${second.slice(5)}`,
+      "",
     ]);
+});
+
+test("a draft brought back by a reload is typed too: someone else's save never takes it away (F2-K2)", async ({
+  browser,
+}) => {
+  const t = await team("recarga");
+  const marta = await customer(t, "Marta Ñ Antes");
+  const page = await as(browser, t.admin);
+  await page.goto(`/app/clientes/${marta}/editar`);
+  const notes = page.getByRole("textbox", { name: "Notas" });
+  await notes.fill("Prefiere la tarde");
+  // Kept for the reload a moment after the last key.
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        Object.keys(sessionStorage).some((k) => k.includes("borrador")),
+      ),
+    )
+    .toBe(true);
+  await page.reload();
+  await expect(notes).toHaveValue("Prefiere la tarde");
+  await written(
+    t.owner,
+    "UPDATE customers SET notes = 'Paga por SINPE' WHERE id = $1 RETURNING id",
+    [marta],
+  );
+  await expect(
+    page.getByText(
+      `${t.owner.name} guardó este cliente mientras usted escribía`,
+    ),
+  ).toBeVisible();
+  await expect(notes).toHaveValue("Prefiere la tarde");
 });
 
 test("«Nuevo vehículo»: a second tap on a save whose answer was lost is the same send, a live update in between (F2-K)", async ({
@@ -1164,17 +1133,13 @@ test("a correction typed on a page left open keeps the revision it showed throug
   await draft(t, await vehicle(t, ana));
   await expect(recibir(admin)).toHaveAccessibleName("Recibir, 1 en curso");
 
-  // What the admin typed stays, on the page as it was read: its save is refused and lands on the owner's correction.
+  // What the admin typed stays, on the page as it was read: its save is refused, next to the owner's correction (F2-K2).
   await expect(said).toHaveValue("La corrigió la administradora.");
   await admin.getByRole("button", { name: "Guardar corrección" }).click();
-  await expect(admin).toHaveURL(new RegExp(`/app/recepciones/${id}`));
   await expect(
-    toast(
-      admin,
-      "alert",
-      "Alguien más corrigió esta recepción mientras usted la tenía abierta: su corrección no se guardó. Revise cómo quedó y corrija de nuevo.",
-      "warning",
-    ),
-  ).toBeVisible();
+    admin.getByRole("dialog", {
+      name: `${t.owner.name} guardó esta parte mientras usted escribía`,
+    }),
+  ).toContainText("La corrigió la dueña.");
   expect((await saved(id)).reported).toBe("La corrigió la dueña.");
 });

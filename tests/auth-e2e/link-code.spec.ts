@@ -380,6 +380,10 @@ test("without scripts: one field, «Confirmar» and the wait's time; the box rem
   const page = await guest(browser, { scripts: false });
   const code = await askCode(page, path, email);
   await expect(boxes(page)).toHaveCount(0);
+  // Nothing sends itself here, so nothing says it does (F2-K2).
+  await expect(page.getByText("Puede pegarlo completo.")).toBeVisible();
+  await expect(page.getByText(/sexto dígito, se abre/)).toBeHidden();
+  await expect(codeField(page)).not.toHaveAccessibleDescription(/sexto dígito/);
   await expect(
     page.getByText(/^Puede pedir otro código (a las? \d|mañana)/),
   ).toBeVisible();

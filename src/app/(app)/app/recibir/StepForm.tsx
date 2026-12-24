@@ -12,14 +12,15 @@ import {
   useState,
 } from "react";
 import { flushSync } from "react-dom";
+import { ConflictDialog } from "@/components/conflict-dialog";
 import { useKept } from "@/components/kept-form";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { AnswerToast, ToastGone, toast } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
 import { asSent } from "@/lib/as-sent";
-import { belongingsText, typedBelongings } from "@/lib/belongings";
-import { damagesText, type Drawing, typedDamages } from "@/lib/damage";
+import type { Drawing } from "@/lib/damage";
+import { baseIn } from "@/lib/form-changes";
 import {
   LEAVE,
   MOVE,
@@ -35,6 +36,7 @@ import {
   otherOf,
   sameStep,
   STEP_FIELDS,
+  stepRows,
   type FormStep,
   type Other,
   type StepValues,
@@ -44,11 +46,11 @@ import { useHydrated } from "@/lib/use-hydrated";
 import { ActionBar } from "./ActionBar";
 import { saveStepAction } from "./actions";
 import { belongingsIn, putBelongings } from "./BelongingFields";
-import { ConflictDialog } from "./ConflictDialog";
 import { damagesIn, putDamages } from "./DamageFields";
 import {
   BROUGHT,
   LINKED,
+  meant,
   type PhotoStep,
   shownFields,
   StepFields,
@@ -56,14 +58,6 @@ import {
 import { holdTyped, sentTyped, takeTyped } from "./carried";
 import { write } from "./write";
 
-// What a sent step means, as the server reads it: the switch off, no one brings it; the zones' fields are the marks, the items' the list.
-const meant = (values: Record<string, string> | undefined) =>
-  values && {
-    ...values,
-    ...(values[BROUGHT] !== "1" && { broughtByName: "", broughtByPhone: "" }),
-    damages: damagesText(typedDamages(values)),
-    belongings: belongingsText(typedBelongings(values)),
-  };
 const broughtOn = (form: HTMLFormElement | null) => {
   const f = form?.elements.namedItem(BROUGHT);
   return f instanceof HTMLInputElement && f.checked;
@@ -190,6 +184,7 @@ export function StepForm({
   const router = useRouter();
   // The button that sent the step last (a step of the list, «Atrás», «Seguir»): «Guardar lo mío» sends it again.
   const last = useRef<HTMLElement | null>(null);
+  const onward = useRef<HTMLButtonElement>(null);
   // «Guardar y salir» (KeptForm's prompt, F2-I3): the step saves as a move, then the page goes there.
   const leaveTo = useRef<string | null>(null);
   const leaveButton = useRef<HTMLButtonElement>(null);
@@ -210,15 +205,31 @@ export function StepForm({
     } else if (!state.rowChanged) leaveTo.current = null;
   }, [state, kept, router]);
   const fields = useRef<HTMLFieldSetElement>(null);
+  // Typed over an older save than the page's: a draft back from a reload, or a field refused before the scripts (docs/forms.md, "Someone else's save").
+  const [older] = useState(() => {
+    const from =
+      kept.from ?? (state?.ok === false ? state.values : undefined) ?? {};
+    const was = baseIn<StepValues>(from, STEP_FIELDS[step]);
+    return was && !sameStep(step, was, initial)
+      ? { revision: Number(from.revision), initial: { ...NO_VALUES, ...was } }
+      : null;
+  });
   // The saved draft the fields were drawn from; a newer one waits while something here is unsaved.
-  const [base, setBase] = useState({ revision, initial });
+  const [base, setBase] = useState(older ?? { revision, initial });
   // Quiet: nothing typed, the cursor in the fields; drawn once it leaves them, a notice once something is typed.
   const [waiting, setWaiting] = useState<{
     revision: number;
     initial: StepValues;
     other: Other;
     quiet: boolean;
-  } | null>(null);
+  } | null>(
+    older && {
+      revision,
+      initial,
+      other: otherOf(updatedBy, me),
+      quiet: false,
+    },
+  );
   const [updated, setUpdated] = useState<Other | null>(null);
   const [comparing, setComparing] = useState<StepValues | null>(null);
   // «Guardar lo mío»: the revision it saves over, sent with replace and stay.
@@ -241,7 +252,7 @@ export function StepForm({
     state.rowChanged &&
     (!!waiting ||
       (!sameStep(step, initial, base.initial) &&
-        !sameStep(step, { ...NO_VALUES, ...meant(sent) }, initial)));
+        !sameStep(step, meant(sent ?? {}), initial)));
   const live = useHydrated();
   // The list's fields with a place say their own problems; the zones' only before the scripts (the drawing has no place for them), «Sin daños visibles» always.
   const refused = conflict
@@ -276,16 +287,28 @@ export function StepForm({
   // Someone is on the step's fields: the cursor in them, or a zone's editor open beside the drawing.
   const editing = (el: Element | null) =>
     within(el) || !!fields.current?.querySelector("[data-zone-editor]");
+  // What someone saved is what is here: the newer revision, and nothing to choose or save.
+  const settled = (newer: { revision: number; initial: StepValues }) => {
+    if (!sameStep(step, valuesIn(form.current), newer.initial)) return false;
+    setBase(newer);
+    setWaiting(null);
+    setComparing(null);
+    kept.saved();
+    return true;
+  };
+  // A draft typed over an older save is back in its fields.
+  const returned = useEffectEvent(() => {
+    if (kept.waiting && waiting) settled(waiting);
+  });
+  useLayoutEffect(() => returned(), [kept.waiting]);
   // Another save of this draft reached the page (a live update, or a refused one).
   const arrived = useEffectEvent(() => {
     if (revision === base.revision || revision === waiting?.revision) return;
     const mine = valuesIn(form.current);
     const other = otherOf(updatedBy, me);
-    if (
-      sameStep(step, initial, base.initial) ||
-      sameStep(step, mine, initial)
-    ) {
-      // Nothing of this step changed, or it is what is here: the same fields, the newer revision.
+    if (settled({ revision, initial })) return;
+    if (sameStep(step, initial, base.initial)) {
+      // Nothing of this step changed: the same fields, the newer revision.
       setBase({ revision, initial });
       setWaiting(null);
       setComparing(null);
@@ -301,6 +324,7 @@ export function StepForm({
     setUpdated(null);
     setWaiting({ revision, initial, other, quiet });
   });
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- read off the fields, before the notice is painted
   useLayoutEffect(() => arrived(), [revision]);
   // A save refused because another came first: the choice, at once, with what was sent.
   const [answer, setAnswer] = useState(state);
@@ -308,7 +332,7 @@ export function StepForm({
     setAnswer(state);
     setReplacing(null);
     if (state?.ok === false && state.rowChanged) {
-      setComparing({ ...NO_VALUES, ...meant(state.values) });
+      setComparing(meant(state.values ?? {}));
       if (waiting?.quiet) setWaiting({ ...waiting, quiet: false });
     }
   }
@@ -423,21 +447,23 @@ export function StepForm({
         tabIndex={-1}
       />
       <div role="status" className="empty:hidden">
-        {waiting && !waiting.quiet ? (
+        {waiting && !waiting.quiet && (!kept.from || kept.waiting) ? (
           <Notice
             tone="warning"
             title={`${waiting.other.name} guardó este paso mientras usted escribía`}
           >
             <span className="grid justify-items-start gap-3">
               <span>Lo que usted escribió sigue aquí; no se cambió nada.</span>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setComparing(valuesIn(form.current))}
-              >
-                Ver cambios
-              </Button>
+              {live && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setComparing(valuesIn(form.current))}
+                >
+                  Ver cambios
+                </Button>
+              )}
             </span>
           </Notice>
         ) : (
@@ -449,10 +475,19 @@ export function StepForm({
           open
           onOpenChange={(open) => !open && setComparing(null)}
           other={waiting.other}
-          fields={differing(step, waiting.initial, comparing)}
-          theirs={waiting.initial}
-          mine={comparing}
+          title={`${waiting.other.name} guardó este paso mientras usted escribía`}
+          rows={stepRows(
+            differing(step, waiting.initial, comparing),
+            waiting.initial,
+            comparing,
+          )}
           saving={pending}
+          opener={() =>
+            // Never the hidden ones: «Guardar y salir»'s, Enter's.
+            last.current?.closest("[hidden], [aria-hidden=true]")
+              ? onward.current
+              : (last.current ?? onward.current)
+          }
           onTheirs={theirs}
           onMine={mineOver}
         />
@@ -496,6 +531,7 @@ export function StepForm({
           Atrás
         </Button>
         <Button
+          ref={onward}
           type="submit"
           size="lg"
           disabled={pending}

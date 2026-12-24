@@ -48,7 +48,7 @@ export async function searchCustomers(
       ? await db.$queryRaw<{ n: number }[]>`
           SELECT count(*)::int AS n FROM customer_id_checks
           WHERE shop_id = ${ctx.shopId}::uuid AND profile_id = ${me.profileId}::uuid
-            AND created_at > now() - interval '1 day'
+            AND created_at >= app.id_checks_from()
             AND id_hash = ${idCheckHash(ctx.shopId, id.type, id.key)}`
       : [{ n: 1 }];
     const hits = rows.map((r) => ({

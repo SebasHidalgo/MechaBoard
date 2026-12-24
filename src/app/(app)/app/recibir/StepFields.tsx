@@ -11,13 +11,17 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   belongingFields,
   belongingsFrom,
+  belongingsText,
   saysBelongingError,
+  typedBelongings,
 } from "@/lib/belongings";
 import {
   damageFields,
   damagesFrom,
+  damagesText,
   type Drawing,
   isDamageField,
+  typedDamages,
 } from "@/lib/damage";
 import {
   BROUGHT_BY_MAX,
@@ -29,7 +33,7 @@ import {
   toggleShortcut,
 } from "@/lib/reception";
 import type { ShownPhoto } from "@/lib/photos";
-import type { FormStep, StepValues } from "@/lib/step-values";
+import { NO_VALUES, type FormStep, type StepValues } from "@/lib/step-values";
 import { useHydrated } from "@/lib/use-hydrated";
 import { BelongingFields } from "./BelongingFields";
 import { DamageFields } from "./DamageFields";
@@ -39,6 +43,22 @@ import { ReadingFields } from "./ReadingFields";
 // «Lo trae otra persona», step 2's switch: off, its fields are not sent as anyone's (F2-F4).
 export const BROUGHT = "broughtBy";
 const PHONE = { kind: "phone", world: true } as const;
+
+/** What a sent step means, as the server reads it: the switch off, no one brings it; the zones' fields are the marks, the items' the list. */
+export const meant = (sent: Record<string, string>): StepValues => ({
+  ...NO_VALUES,
+  ...sent,
+  ...(sent[BROUGHT] !== "1" && { broughtByName: "", broughtByPhone: "" }),
+  damages: damagesText(typedDamages(sent)),
+  belongings: belongingsText(typedBelongings(sent)),
+});
+/** The other way: a step's values as its fields hold them. */
+export const asFields = (v: StepValues): Record<string, string> => ({
+  ...v,
+  ...damageFields(damagesFrom(v.damages)),
+  ...belongingFields(belongingsFrom(v.belongings)),
+  ...((v.broughtByName || v.broughtByPhone) && { [BROUGHT]: "1" }),
+});
 
 // The steps' own fields, each with a place for its problem.
 const FIELDS = [

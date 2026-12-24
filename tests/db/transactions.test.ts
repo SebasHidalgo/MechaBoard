@@ -102,6 +102,30 @@ describe("withShop's transaction", () => {
     expect(role.rows[0].role).toBe("mechanic");
   });
 
+  it("a deadlock with another connection is the app's error too: nothing saved, try again", async () => {
+    const lock = (table: "shops" | "memberships", id: string) =>
+      `SELECT 1 FROM ${table} WHERE id = '${id}' FOR UPDATE`;
+    const holder = await owner.connect();
+    await holder.query("BEGIN");
+    await holder.query(lock("memberships", mechanicMembership));
+    let theirs: Promise<unknown> = Promise.resolve();
+    try {
+      await expect(
+        withShop(ctxA, async (db) => {
+          await db.$queryRawUnsafe(lock("shops", A));
+          // Theirs waits for ours just after ours waits for theirs: ours is the one Postgres ends.
+          theirs = new Promise((r) => setTimeout(r, 300)).then(() =>
+            holder.query(lock("shops", A)),
+          );
+          return db.$queryRawUnsafe(lock("memberships", mechanicMembership));
+        }),
+      ).rejects.toBeInstanceOf(BusyError);
+      await theirs;
+    } finally {
+      await rollback(holder);
+    }
+  });
+
   it("a statement that runs too long fails with the app's error", async () => {
     const t0 = Date.now();
     await expect(

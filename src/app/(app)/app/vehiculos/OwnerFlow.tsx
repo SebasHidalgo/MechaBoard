@@ -29,11 +29,16 @@ type Flow = {
   // The owner now, when the vehicle has one: shown, never chosen again.
   current: string | null;
   // Before the scripts, each choice is an address of this page.
-  param: string;
   path: string;
   keep: Record<string, string>;
   link: (set: Record<string, string>) => string;
+  // The address that chooses someone, over the owner of now.
+  chooseHref: (id: string) => string;
   chosen: Owner | null;
+  // The owner the choice was made over; null for a vehicle with none yet.
+  over: string | null;
+  // The choice stands over the owner of now too.
+  stand: () => void;
   // The owner the address named, gone or erased since: said at «Dueño» until another is chosen.
   gone: string | null;
   choose: (owner: Owner | null) => void;
@@ -53,6 +58,8 @@ type Flow = {
 const FlowContext = createContext<Flow | null>(null);
 // The address's mark of a search sent by Enter or «Buscar».
 const sent = (asked: boolean) => (asked ? "1" : "");
+// The address's owner a choice was made over (docs/forms.md, "Someone else's save"): a reload never lends it a newer one.
+const OVER = "de";
 
 export function useOwnerFlow() {
   const flow = useContext(FlowContext);
@@ -70,6 +77,7 @@ export function OwnerFlow({
   level = 2,
   current = null,
   chosen: first,
+  over: firstOver = null,
   gone: firstGone = null,
   query: firstQuery,
   asked: firstAsked = false,
@@ -89,6 +97,8 @@ export function OwnerFlow({
   level?: 2 | 3;
   current?: string | null;
   chosen: Owner | null;
+  // The owner the address says the choice was made over; without one, the owner now.
+  over?: string | null;
   gone?: string | null;
   query: string;
   asked?: boolean;
@@ -105,6 +115,7 @@ export function OwnerFlow({
   children: ReactNode;
 }) {
   const [chosen, setChosen] = useState(first);
+  const [over, setOver] = useState((first && firstOver) ?? current);
   const [gone, setGone] = useState(firstGone);
   const [query, setQuery] = useState(firstQuery);
   const [asked, setAsked] = useState(firstAsked);
@@ -123,18 +134,29 @@ export function OwnerFlow({
 
   const link = (set: Record<string, string>) =>
     `${path}?${new URLSearchParams({ ...keep, ...set })}`;
+  const choice = (id: string): Record<string, string> => ({
+    [param]: id,
+    ...(current && { [OVER]: current }),
+  });
+  const chooseHref = (id: string) => link(choice(id));
   // The address follows the flow, so a reload or Back finds it as it was; the router keeps its page.
   const mirror = (set: Record<string, string>) => {
     const url = new URL(location.href);
-    for (const k of [param, "q", "buscar", "nuevo"]) url.searchParams.delete(k);
+    for (const k of [param, OVER, "q", "buscar", "nuevo"])
+      url.searchParams.delete(k);
     for (const [k, v] of Object.entries(set)) if (v) url.searchParams.set(k, v);
     window.history.replaceState(null, "", url);
   };
   const choose = (owner: Owner | null) => {
     setChosen(owner);
+    setOver(current);
     if (owner) setGone(null);
     move(owner ? "card" : "search");
-    mirror(owner ? { [param]: owner.id } : { q: query, buscar: sent(asked) });
+    mirror(owner ? choice(owner.id) : { q: query, buscar: sent(asked) });
+  };
+  const stand = () => {
+    setOver(current);
+    if (chosen) mirror(choice(chosen.id));
   };
   const search = async (typed: string, byId = false) => {
     const q = typed.trim();
@@ -186,11 +208,13 @@ export function OwnerFlow({
     title,
     level,
     current,
-    param,
     path,
     keep,
     link,
+    chooseHref,
     chosen,
+    over,
+    stand,
     gone,
     choose,
     query,
@@ -236,8 +260,12 @@ export function OwnerFlow({
               keptId={null}
               cancelHref={link(query ? { q: query } : {})}
               forOwner={{
-                fields: { ...newOwner.fields, ...(query && { q: query }) },
-                chosenHref: (id) => link({ [param]: id }),
+                fields: {
+                  ...newOwner.fields,
+                  ...(query && { q: query }),
+                  ...(current && { [OVER]: current }),
+                },
+                chosenHref: chooseHref,
                 onCreated: (owner) => {
                   setCreated(owner);
                   back(owner);

@@ -26,15 +26,13 @@ export function PageHeader({
         {back && <BackLink href={back.href}>{back.label}</BackLink>}
         <h1
           className={cn(
-            "font-display text-app-hero font-extrabold text-balance break-words",
+            "font-display text-app-hero font-extrabold text-balance",
             back && "mt-1",
           )}
         >
           {title}
         </h1>
-        {lead && (
-          <p className="mt-2 max-w-[62ch] break-words text-ink-muted">{lead}</p>
-        )}
+        {lead && <p className="mt-2 max-w-[62ch] text-ink-muted">{lead}</p>}
       </div>
       {aside && (
         <div className="flex flex-wrap items-center gap-3 md:justify-end">

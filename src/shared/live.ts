@@ -8,7 +8,9 @@ export type LiveKind =
   | "reception"
   | "draft"
   | "member"
-  | "invitation";
+  | "invitation"
+  | "shop"
+  | "profile";
 export type Signal = { kind: LiveKind; id: string };
 
 const KINDS = new Set<string>([
@@ -19,6 +21,8 @@ const KINDS = new Set<string>([
   "draft",
   "member",
   "invitation",
+  "shop",
+  "profile",
 ]);
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
