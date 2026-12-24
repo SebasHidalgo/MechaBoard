@@ -1,4 +1,10 @@
-import { useLayoutEffect, useSyncExternalStore, type RefObject } from "react";
+import {
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useSyncExternalStore,
+  type RefObject,
+} from "react";
 
 const never = () => () => {};
 
@@ -20,3 +26,24 @@ export const useFocusHandedOver = (
     if (live && own.current && document.activeElement === own.current)
       ours.current?.focus();
   }, [live, own, ours]);
+
+/** The same for fields the scripts take out of the page: the ref for them, which lets go before they leave, and the text goes on at its end. */
+export function useFocusTakenOver(
+  live: boolean,
+  ours: RefObject<HTMLInputElement | null>,
+) {
+  const had = useRef(false);
+  useLayoutEffect(() => {
+    if (!live || !had.current) return;
+    had.current = false;
+    const { current: field } = ours;
+    field?.focus();
+    field?.setSelectionRange(field.value.length, field.value.length);
+  }, [live, ours]);
+  return useCallback(
+    (el: HTMLElement | null) => () => {
+      if (el && document.activeElement === el) had.current = true;
+    },
+    [],
+  );
+}
