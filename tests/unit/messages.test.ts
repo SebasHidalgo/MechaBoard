@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   AdminInvitationError,
+  CatalogDecisionError,
   BusyError,
   InviteLimitError,
   NotMemberError,
@@ -132,6 +133,41 @@ describe("describeError", () => {
     (reason, text, tone) => {
       expect(describeError(new AdminInvitationError(reason))).toBe(text);
       expect(toneOf(new AdminInvitationError(reason))).toBe(tone);
+    },
+  );
+
+  it.each([
+    [
+      "changed",
+      "Eso se respondió en otra pestaña, o el catálogo cambió, mientras usted tenía esto abierto. Así está ahora.",
+      "info",
+      true,
+    ],
+    [
+      "in_use",
+      "Un vehículo ya usa ese nombre: no se puede quitar. Si está mal escrito, corríjalo.",
+      "warning",
+      true,
+    ],
+    [
+      "exists",
+      "Eso ya está en el catálogo: elíjalo con «Es este».",
+      "warning",
+      false,
+    ],
+    [
+      "invalid",
+      "Escriba otro nombre: de 1 a 60 caracteres, con alguna letra o número.",
+      "warning",
+      false,
+    ],
+  ] as const)(
+    "says why an answer over the catalog was not written: %s",
+    (reason, text, tone, redrawn) => {
+      const e = new CatalogDecisionError(reason);
+      expect(describeError(e)).toBe(text);
+      expect(toneOf(e)).toBe(tone);
+      expect(rowChanged(e)).toBe(redrawn);
     },
   );
 

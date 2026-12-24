@@ -21,8 +21,7 @@ import { sendInvitation } from "../../actions";
 import { DRAFT_COOKIE } from "@/server/auth/rules";
 import { draftKey, readDraft } from "../../draft";
 import { HowItWorks } from "@/components/ui/how-it-works";
-import { Region, RegionTitle } from "@/components/ui/region";
-import { day } from "../parts";
+import { Card, day } from "../parts";
 import { type Draft, InviteForm } from "./InviteForm";
 
 export const generateMetadata = adminTitle({
@@ -290,25 +289,5 @@ function Steps({ step }: { step: 1 | 2 }) {
         );
       })}
     </ol>
-  );
-}
-
-// A white card with an ink head, as Equipo's «Invitar a alguien».
-function Card({
-  title,
-  children,
-}: {
-  title: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <Region className="overflow-hidden rounded-panel border-2 border-border-strong bg-surface-raised">
-      <div className="surface-inverse bg-surface-inverse px-5 py-4 sm:px-6">
-        <RegionTitle className="font-display text-app-title font-extrabold text-ink-inverse">
-          {title}
-        </RegionTitle>
-      </div>
-      <div className="grid gap-5 p-5 sm:p-6">{children}</div>
-    </Region>
   );
 }

@@ -1,0 +1,350 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { CatalogDecisionError } from "@/server/db";
+import {
+  catalogCounts,
+  catalogLog,
+  catalogMakes,
+  decideEntry,
+  decideNames,
+  decisionsFile,
+  logTotals,
+  nameProblem,
+  typedEntry,
+  typedText,
+} from "@/server/modules/admin/catalog";
+import { ForbiddenError } from "@/shared/permissions";
+import { account, admin, cleanUp, owner } from "./support/contexts";
+
+// The catalog's screen, through its module (src/server/modules/admin/catalog.ts); makes and texts of this run's own.
+const zz = `zz-pantalla-${randomUUID().slice(0, 8)}`;
+const tag = zz.slice(-8);
+const [TAIGA, KOMODO] = [`Taiga ${tag}`, `Komodo ${tag}`];
+let ctx: { profileId: string; aal: "aal2" };
+
+const typed = async (
+  type: string | null,
+  make: string | null,
+  makeOther: string | null,
+  modelOther: string | null,
+  seen = 1,
+) => {
+  await owner.query(
+    `INSERT INTO vehicle_catalog_misses (key, type, make_id, make_other, model_other, seen)
+     VALUES ($1, $2::vehicle_type, $3, $4, $5, $6)`,
+    [
+      `${type ?? ""}|${make ?? ""}|${makeOther ?? ""}|${modelOther ?? ""}|${tag}`,
+      type,
+      make,
+      makeOther,
+      modelOther,
+      seen,
+    ],
+  );
+};
+const mine = async () => {
+  const c = await catalogCounts(ctx);
+  const own = (e: Parameters<typeof typedText>[0]) =>
+    typedText(e).toLowerCase().includes(tag);
+  return {
+    undecided: c.undecided.filter(own),
+    decided: c.decided.filter(own),
+    makes: c.names.makes.filter((m) => m.id.startsWith(zz)),
+    all: c,
+  };
+};
+const group = async (text: string) => {
+  const { undecided, decided } = await mine();
+  return [...undecided, ...decided].find((e) => typedText(e) === text)!;
+};
+const name = async (id: string) =>
+  (await mine()).makes.flatMap((m) => m.names).find((n) => n.id === id)!;
+
+beforeAll(async () => {
+  ctx = { profileId: await admin(), aal: "aal2" };
+  await owner.query(
+    `INSERT INTO vehicle_makes (id, name) VALUES ($1 || '-taiga', $2), ($1 || '-komodo', $3)`,
+    [zz, TAIGA, KOMODO],
+  );
+  await owner.query(
+    `INSERT INTO vehicle_models (id, make_id, name, unconfirmed) VALUES
+       ($1 || '-taiga-uno', $1 || '-taiga', 'Uno', true), ($1 || '-taiga-dos', $1 || '-taiga', 'Dos', true),
+       ($1 || '-taiga-tres', $1 || '-taiga', 'Tres', false),
+       ($1 || '-komodo-a', $1 || '-komodo', 'A', true), ($1 || '-komodo-b', $1 || '-komodo', 'B', true),
+       ($1 || '-komodo-c', $1 || '-komodo', 'C', true)`,
+    [zz],
+  );
+  await owner.query(
+    `INSERT INTO vehicle_model_types (model_id, type)
+     SELECT id, 'motorcycle' FROM vehicle_models WHERE make_id LIKE $1 || '%'`,
+    [zz],
+  );
+});
+afterAll(async () => {
+  await owner.query(
+    "DELETE FROM vehicle_catalog_decisions WHERE was ILIKE '%' || $1 || '%' OR make_id LIKE $2 || '%'",
+    [tag, zz],
+  );
+  await owner.query(
+    "DELETE FROM vehicle_catalog_misses WHERE key LIKE '%' || $1",
+    [tag],
+  );
+  await owner.query("DELETE FROM vehicle_models WHERE make_id LIKE $1 || '%'", [
+    zz,
+  ]);
+  await owner.query("DELETE FROM vehicle_makes WHERE id LIKE $1 || '%'", [zz]);
+  await cleanUp();
+});
+
+describe("what the shops typed", () => {
+  it("is one group per type and text, whatever its case or accents, the most typed first, and says no shop, person or date", async () => {
+    await typed("motorcycle", null, `Ñandú ${tag}`, "Pampa 200", 3);
+    await typed("motorcycle", null, `NANDU ${tag}`, "pampa200", 2);
+    await typed("moped", null, `Ñandú ${tag}`, "Pampa 200", 9);
+    const { undecided } = await mine();
+    expect(undecided.map((e) => [e.type, typedText(e), e.seen])).toEqual([
+      ["moped", `Ñandú ${tag} Pampa 200`, 9],
+      ["motorcycle", `Ñandú ${tag} Pampa 200`, 5],
+    ]);
+    expect(Object.keys(undecided[0]).sort()).toEqual([
+      "answer",
+      "applied",
+      "entry",
+      "make",
+      "makeId",
+      "makeOther",
+      "modelOther",
+      "offered",
+      "seen",
+      "seq",
+      "toMake",
+      "toMakeId",
+      "toModel",
+      "type",
+    ]);
+  });
+
+  it("opens one group with the catalog's closest names, or those closest to other words", async () => {
+    await typed("suv", `${zz}-taiga`, null, `Unno ${tag}`);
+    const { entry } = await group(`${TAIGA} Unno ${tag}`);
+    const found = await typedEntry(ctx, entry);
+    expect(found?.matches.map((m) => m.modelId)).toContain(`${zz}-taiga-uno`);
+    // A model typed is never a make alone.
+    expect(found?.matches.every((m) => m.modelId)).toBe(true);
+    const other = await typedEntry(ctx, entry, `Komodo ${tag} B`);
+    expect(other?.matches[0]).toMatchObject({
+      modelId: `${zz}-komodo-b`,
+      offered: false,
+    });
+    expect(await typedEntry(ctx, randomUUID())).toBeNull();
+    expect(await typedEntry(ctx, "no-es-un-id")).toBeNull();
+  });
+
+  it("joins a make the catalog has, however it is written, and says a model it has is there", async () => {
+    await typed("motorcycle", null, `taiga-${tag}`, "Cuatro");
+    const e = await group(`taiga-${tag} Cuatro`);
+    const refused = await decideEntry(ctx, e.entry, 0, {
+      answer: "added",
+      make: `TAIGA ${tag}`,
+      model: "uno",
+    }).catch((x: unknown) => x);
+    expect(refused).toBeInstanceOf(CatalogDecisionError);
+    expect(nameProblem(refused)).toBe(
+      "Eso ya está en el catálogo: elíjalo con «Es este».",
+    );
+    await decideEntry(ctx, e.entry, 0, {
+      answer: "added",
+      make: `TAIGA ${tag}`,
+      model: "Cuatro",
+    });
+    expect(await group(`taiga-${tag} Cuatro`)).toMatchObject({
+      answer: "added",
+      toMakeId: `${zz}-taiga`,
+      toMake: TAIGA,
+      toModel: "Cuatro",
+      applied: false,
+    });
+  });
+
+  it("matches it, sets it aside and undoes it; only an answer that changes the catalog waits", async () => {
+    await typed("suv", `${zz}-taiga`, null, `Doss ${tag}`);
+    await typed("suv", null, `no sé ${tag}`, null);
+    const [dos, unknown] = [
+      await group(`${TAIGA} Doss ${tag}`),
+      await group(`no sé ${tag}`),
+    ];
+    const before = (await mine()).all.waiting;
+    await decideEntry(ctx, unknown.entry, 0, { answer: "set_aside" });
+    await decideEntry(ctx, dos.entry, 0, {
+      answer: "matched",
+      modelId: `${zz}-taiga-dos`,
+      offer: false,
+    });
+    expect((await mine()).all.waiting).toBe(before);
+    const { seq } = await group(`${TAIGA} Doss ${tag}`);
+    await decideEntry(ctx, dos.entry, seq, { answer: "undone" });
+    const undone = await group(`${TAIGA} Doss ${tag}`);
+    expect(undone.answer).toBeNull();
+    await decideEntry(ctx, dos.entry, undone.seq, {
+      answer: "matched",
+      modelId: `${zz}-taiga-dos`,
+      offer: true,
+    });
+    const after = await mine();
+    expect(after.all.waiting).toBe(before + 1);
+    expect(after.decided.map(typedText)).toEqual(
+      expect.arrayContaining([`no sé ${tag}`, `${TAIGA} Doss ${tag}`]),
+    );
+    // The answer of the page left open in another tab.
+    const stale = await decideEntry(ctx, dos.entry, seq, {
+      answer: "undone",
+    }).catch((x: unknown) => x);
+    expect(stale).toMatchObject({ reason: "changed" });
+    expect(nameProblem(stale)).toBeUndefined();
+  });
+});
+
+describe("the names no second source confirms", () => {
+  it("come by make, one without any confirmed first, with how many are left", async () => {
+    const { makes } = await mine();
+    expect(
+      makes.map((m) => [m.name, m.known, m.left, m.names.map((n) => n.name)]),
+    ).toEqual([
+      [KOMODO, false, 3, ["A", "B", "C"]],
+      [TAIGA, true, 2, ["Dos", "Uno"]],
+    ]);
+  });
+
+  it("takes several «Está bien» together, all or none", async () => {
+    const [a, b, c] = [`${zz}-komodo-a`, `${zz}-komodo-b`, `${zz}-komodo-c`];
+    await decideNames(ctx, [{ id: a, shown: 0 }], "removed");
+    // Drawn before that answer: none of the three is written.
+    await expect(
+      decideNames(
+        ctx,
+        [a, b, c].map((id) => ({ id, shown: 0 })),
+        "right",
+      ),
+    ).rejects.toMatchObject({ reason: "changed" });
+    expect((await name(b)).answer).toBeNull();
+    await decideNames(
+      ctx,
+      [b, c].map((id) => ({ id, shown: 0 })),
+      "right",
+    );
+    expect((await mine()).makes[0]).toMatchObject({
+      id: `${zz}-komodo`,
+      left: 0,
+    });
+  });
+
+  it("corrects one, and refuses a name with no letter or digit", async () => {
+    const id = `${zz}-taiga-uno`;
+    const refused = await decideNames(
+      ctx,
+      [{ id, shown: 0 }],
+      "corrected",
+      "···",
+    ).catch((x: unknown) => x);
+    expect(nameProblem(refused)).toBe(
+      "Escriba otro nombre: de 1 a 60 caracteres, con alguna letra o número.",
+    );
+    await decideNames(ctx, [{ id, shown: 0 }], "corrected", " Uno   Ñ ");
+    expect(await name(id)).toMatchObject({
+      answer: "corrected",
+      newName: "Uno Ñ",
+    });
+  });
+});
+
+describe("the decisions' file", () => {
+  it("holds each last answer that changes the catalog, by vehicle names alone", async () => {
+    const file = await decisionsFile(ctx);
+    expect(file.add).toContainEqual({
+      type: "motorcycle",
+      makeId: `${zz}-taiga`,
+      make: TAIGA,
+      model: "Cuatro",
+    });
+    expect(file.offer).toContainEqual({
+      model: `${zz}-taiga-dos`,
+      type: "suv",
+    });
+    expect(file.remove).toContain(`${zz}-komodo-a`);
+    expect(file.right).toEqual(
+      expect.arrayContaining([`${zz}-komodo-b`, `${zz}-komodo-c`]),
+    );
+    expect(file.rename[`${zz}-taiga-uno`]).toBe("Uno Ñ");
+    const text = JSON.stringify(file);
+    expect(text).not.toContain(`no sé ${tag}`);
+    expect(text).not.toContain(`Doss ${tag}`);
+    expect(text).not.toContain(ctx.profileId);
+  });
+});
+
+describe("the trail", () => {
+  it("says who answered what and when, the newest first, an undone answer too", async () => {
+    const log = await catalogLog(ctx, { size: "todos" });
+    const own = log.entries.filter(
+      (e) => e.was.includes(tag) || e.makeName?.includes(tag),
+    );
+    expect(own.map((e) => e.seq)).toEqual(
+      own.map((e) => e.seq).sort((a, b) => b - a),
+    );
+    const doss = own.filter((e) => e.was === `${TAIGA} Doss ${tag}`);
+    expect(doss.map((e) => [e.answer, e.offered])).toEqual([
+      ["matched", true],
+      ["undone", false],
+      ["matched", false],
+    ]);
+    expect(doss[0].actorName).toBeTruthy();
+    expect(doss[0].createdAt).toBeInstanceOf(Date);
+    expect((await logTotals(ctx)).catalog).toBeGreaterThanOrEqual(own.length);
+    expect(await catalogLog(ctx, { page: 2, size: 5 })).toMatchObject({
+      page: 2,
+      first: 6,
+    });
+  });
+});
+
+describe("anyone but a listed admin with the second factor", () => {
+  it.each([
+    [
+      "not listed",
+      async () => ({
+        profileId: await account(`no-${randomUUID()}@prueba.cr`, {
+          name: "No admin",
+        }),
+        aal: "aal2" as const,
+      }),
+    ],
+    [
+      "without the second factor",
+      async () => ({ ...ctx, aal: "aal1" as never }),
+    ],
+  ])("%s, reads nothing and changes nothing", async (_, who) => {
+    const other = await who();
+    const e = await group(`no sé ${tag}`);
+    expect(await catalogCounts(other)).toMatchObject({
+      undecided: [],
+      decided: [],
+      names: { makes: [], total: 0 },
+    });
+    expect(await catalogMakes(other)).toEqual([]);
+    expect(await typedEntry(other, e.entry)).toBeNull();
+    expect((await catalogLog(other)).total).toBe(0);
+    expect(await decisionsFile(other)).toEqual({
+      add: [],
+      offer: [],
+      right: [],
+      rename: {},
+      remove: [],
+    });
+    await expect(
+      decideEntry(other, e.entry, e.seq, { answer: "undone" }),
+    ).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(
+      decideNames(other, [{ id: `${zz}-taiga-dos`, shown: 0 }], "right"),
+    ).rejects.toBeInstanceOf(ForbiddenError);
+  });
+});

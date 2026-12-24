@@ -1,0 +1,37 @@
+import { VEHICLE_TYPE_LABEL } from "@/lib/customer-display";
+import type { TypedEntry } from "@/server/modules/admin/catalog";
+
+// The catalog's words (docs/f2.md, "The catalog"); a type is null only in a row older than F2-G3.
+export const typeName = (type: TypedEntry["type"]) =>
+  type ? VEHICLE_TYPE_LABEL[type] : "Sin tipo de vehículo";
+
+/** A type inside a sentence, as the forms quote it. */
+export const quoted = (type: TypedEntry["type"]) => `«${typeName(type)}»`;
+
+export const times = (n: number) => (n === 1 ? "1 vez" : `${n} veces`);
+
+/** The field it was typed in, as the vehicle's form names it. */
+export const typedWith = (e: Pick<TypedEntry, "make">) =>
+  e.make ? `con «Otro modelo» de ${e.make}` : "con «Otra marca»";
+
+export const nameOf = (make: string | null, model: string | null) =>
+  [make, model].filter(Boolean).join(" ");
+
+/** What was decided of a group, and whether the catalog has it. */
+export function decisionWords(e: TypedEntry) {
+  const name = nameOf(e.toMake, e.toModel);
+  const kind = quoted(e.type);
+  switch (e.answer) {
+    case "added":
+      return e.applied
+        ? `${name} ya está en el catálogo, para ${kind}.`
+        : `Se agrega ${name}, para ${kind}.`;
+    case "matched":
+      if (!e.offered) return `Es ${name}, que ya está en el catálogo.`;
+      return e.applied
+        ? `Es ${name}, que ya se ofrece también para ${kind}.`
+        : `Es ${name}, y se ofrecerá también para ${kind}.`;
+    default:
+      return "Quedó de lado: no entra al catálogo.";
+  }
+}

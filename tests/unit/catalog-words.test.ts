@@ -1,0 +1,200 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { catalogSentence } from "@/app/(app)/admin/(panel)/registro/catalogo/sentence";
+import {
+  decisionWords,
+  typedWith,
+} from "@/app/(app)/admin/(panel)/catalogo/words";
+import type {
+  CatalogLogEntry,
+  TypedEntry,
+} from "@/server/modules/admin/catalog";
+
+// What Administración says of the catalog's answers (docs/f2.md, "The catalog").
+const event: CatalogLogEntry = {
+  seq: 1,
+  createdAt: new Date("2026-12-24T15:00:00Z"),
+  answer: "added",
+  entry: null,
+  type: "motorcycle",
+  was: "Lifan X1",
+  makeName: null,
+  modelName: null,
+  offered: false,
+  actorName: "Ana",
+};
+const text = (html: string) =>
+  html
+    .split(/<[^>]*>/)
+    .join("")
+    .replaceAll("&quot;", '"');
+const said = (e: Partial<CatalogLogEntry>) =>
+  text(
+    renderToStaticMarkup(
+      createElement("p", null, catalogSentence({ ...event, ...e })),
+    ),
+  );
+
+describe("the catalog's trail", () => {
+  it.each<[Partial<CatalogLogEntry>, string]>([
+    [
+      { answer: "added", entry: "e", makeName: "Lifan", modelName: "X1" },
+      "Ana agregó «Lifan X1» al catálogo, para «Motocicleta».",
+    ],
+    [
+      {
+        answer: "added",
+        entry: "e",
+        was: "Lifan x-1",
+        makeName: "Lifan",
+        modelName: "X1",
+      },
+      "Ana agregó «Lifan X1» al catálogo, para «Motocicleta». Lo habían escrito «Lifan x-1».",
+    ],
+    [
+      {
+        answer: "matched",
+        entry: "e",
+        was: "Toyota Yarris",
+        makeName: "Toyota",
+        modelName: "Yaris",
+      },
+      "Ana respondió que «Toyota Yarris» es Toyota Yaris.",
+    ],
+    [
+      {
+        answer: "matched",
+        entry: "e",
+        was: "Toyota Yarris",
+        makeName: "Toyota",
+        modelName: "Yaris",
+        type: "suv",
+        offered: true,
+      },
+      "Ana respondió que «Toyota Yarris» es Toyota Yaris, y lo ofrece también para «SUV o todoterreno».",
+    ],
+    [
+      { answer: "matched", entry: "e", was: "Tollota", makeName: "Toyota" },
+      "Ana respondió que «Tollota» es Toyota.",
+    ],
+    [
+      { answer: "set_aside", entry: "e", was: "no sé" },
+      "Ana dejó de lado «no sé».",
+    ],
+    [
+      { answer: "undone", entry: "e", was: "no sé" },
+      "Ana deshizo la respuesta sobre «no sé».",
+    ],
+    [
+      { answer: "right", was: "X1", makeName: "Lifan" },
+      "Ana dijo que el nombre Lifan X1 está bien.",
+    ],
+    [
+      { answer: "corrected", was: "X1", makeName: "Lifan", modelName: "X-One" },
+      "Ana corrigió el nombre Lifan X1: pasa a ser Lifan X-One.",
+    ],
+    [
+      { answer: "removed", was: "X1", makeName: "Lifan" },
+      "Ana quitó del catálogo el nombre Lifan X1.",
+    ],
+    [
+      { answer: "undone", was: "X1", makeName: "Lifan" },
+      "Ana deshizo la respuesta sobre el nombre Lifan X1.",
+    ],
+    [
+      { answer: "set_aside", entry: "e", was: "no sé", actorName: null },
+      "Alguien que ya no está dejó de lado «no sé».",
+    ],
+  ])("%j", (e, words) => expect(said(e)).toBe(words));
+
+  it("links what was typed to its page, and no name", () => {
+    const html = renderToStaticMarkup(
+      createElement(
+        "p",
+        null,
+        catalogSentence({ ...event, answer: "set_aside", entry: "abc" }),
+      ),
+    );
+    expect(html).toContain('href="/admin/catalogo/abc"');
+    expect(
+      renderToStaticMarkup(
+        createElement(
+          "p",
+          null,
+          catalogSentence({ ...event, answer: "right", makeName: "Lifan" }),
+        ),
+      ),
+    ).not.toContain("href");
+  });
+
+  it("says an answer newer than the page in words, never by its key", () => {
+    const words = said({ answer: "merged" as never });
+    expect(words).toBe(
+      "Ana hizo un cambio que esta página todavía no sabe nombrar.",
+    );
+  });
+});
+
+const typed: TypedEntry = {
+  entry: "e",
+  type: "motorcycle",
+  makeId: null,
+  make: null,
+  makeOther: "Lifan",
+  modelOther: "X1",
+  seen: 3,
+  seq: 0,
+  answer: null,
+  toMakeId: null,
+  toMake: null,
+  toModel: null,
+  offered: false,
+  applied: false,
+};
+
+describe("a group typed", () => {
+  it("says which field it was typed in", () => {
+    expect(typedWith(typed)).toBe("con «Otra marca»");
+    expect(typedWith({ make: "Toyota" })).toBe("con «Otro modelo» de Toyota");
+  });
+
+  it.each<[Partial<TypedEntry>, string]>([
+    [
+      { answer: "added", toMake: "Lifan", toModel: "X1" },
+      "Se agrega Lifan X1, para «Motocicleta».",
+    ],
+    [
+      { answer: "added", toMake: "Lifan", toModel: "X1", applied: true },
+      "Lifan X1 ya está en el catálogo, para «Motocicleta».",
+    ],
+    [
+      { answer: "matched", toMake: "Toyota", toModel: "Yaris" },
+      "Es Toyota Yaris, que ya está en el catálogo.",
+    ],
+    [
+      {
+        answer: "matched",
+        toMake: "Toyota",
+        toModel: "Yaris",
+        offered: true,
+      },
+      "Es Toyota Yaris, y se ofrecerá también para «Motocicleta».",
+    ],
+    [
+      {
+        answer: "matched",
+        toMake: "Toyota",
+        toModel: "Yaris",
+        offered: true,
+        applied: true,
+      },
+      "Es Toyota Yaris, que ya se ofrece también para «Motocicleta».",
+    ],
+    [
+      { answer: "matched", toMake: "Toyota" },
+      "Es Toyota, que ya está en el catálogo.",
+    ],
+    [{ answer: "set_aside" }, "Quedó de lado: no entra al catálogo."],
+  ])("%j", (e, words) => expect(decisionWords({ ...typed, ...e })).toBe(words));
+});
