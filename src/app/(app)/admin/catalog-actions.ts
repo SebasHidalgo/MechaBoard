@@ -1,5 +1,6 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import type { FlashCode } from "@/lib/flash";
@@ -10,6 +11,7 @@ import {
   decideEntry,
   decideNames,
   type EntryDecision,
+  isName,
   nameProblem,
 } from "@/server/modules/admin/catalog";
 import { namesHref } from "./catalog-hrefs";
@@ -40,8 +42,11 @@ const atField =
       fieldErrors: { [field]: words },
     });
   };
-const done = (aviso: FlashCode, page = "/admin/catalogo"): never =>
+// Every page of the catalog the browser holds shows the answer, going back too.
+const done = (aviso: FlashCode, page = "/admin/catalogo"): never => {
+  revalidatePath(...CATALOG);
   redirect(`${page}?aviso=${aviso}`);
+};
 // Answered since: its form is gone from the page as it is now, so the page is opened again and says it.
 const orElse =
   (page: string, said: (e: unknown) => never = rethrow) =>
@@ -49,6 +54,7 @@ const orElse =
     if (!answeredSince(e)) return said(e);
     const url = new URL(page, "http://page.invalid");
     url.searchParams.set("aviso", "catalogo-cambiado" satisfies FlashCode);
+    revalidatePath(...CATALOG);
     redirect(`${url.pathname}${url.search}${url.hash}`);
   };
 const groupPage = (entry: string) => `/admin/catalogo/${entry}`;
@@ -76,14 +82,15 @@ export const addEntryAction = adminAction(
       .refine((v) => v.make, { path: ["make"] }),
     fields: { make: "Falta la marca.", model: "Falta el modelo." },
     page: entryPage,
-    revalidate: [CATALOG],
   },
   async ({ entry, shown, make, model }, { ctx }): Promise<never> => {
     await decideEntry(ctx, entry, shown, {
       answer: "added",
       make,
       model,
-    }).catch(orElse(groupPage(entry), atField("model")));
+    }).catch(
+      orElse(groupPage(entry), atField(isName(make) ? "model" : "make")),
+    );
     return done("catalogo-agregado");
   },
 );
@@ -100,7 +107,6 @@ export const matchEntryAction = adminAction(
       offer: z.literal("1").optional(),
     }),
     page: entryPage,
-    revalidate: [CATALOG],
   },
   async ({ entry, shown, makeId, modelId, offer }, { ctx }): Promise<never> => {
     await decideEntry(ctx, entry, shown, {
@@ -128,7 +134,6 @@ export const plainEntryAction = adminAction(
       answer: z.enum(["set_aside", "undone"]),
     }),
     page: entryPage,
-    revalidate: [CATALOG],
   },
   async ({ entry, shown, answer }, { ctx }): Promise<never> => {
     const decision: EntryDecision = { answer };

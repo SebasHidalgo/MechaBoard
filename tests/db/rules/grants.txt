@@ -307,12 +307,13 @@ function app.allow_signup(text,text): app_guest EXECUTE
 function app.before_user_created(jsonb): supabase_auth_admin EXECUTE
 function app.belonging_items(): app_user EXECUTE
 function app.belongings_ok(jsonb): app_user EXECUTE
+function app.catalog_decided(): app_operator EXECUTE
 function app.catalog_entries(): app_operator EXECUTE
 function app.catalog_entry_decide(uuid,integer,catalog_answer,text,text,: app_operator EXECUTE
 function app.catalog_makes(): app_operator EXECUTE
 function app.catalog_matches(text,vehicle_type): app_operator EXECUTE
 function app.catalog_name_decide(text,integer,catalog_answer,text): app_operator EXECUTE
-function app.catalog_names(): app_operator EXECUTE
+function app.catalog_names(text): app_operator EXECUTE
 function app.code_requests_since(text,text,timestamp with time zone): app_guest EXECUTE
 function app.correction_contacts(uuid[]): app_user EXECUTE
 function app.cr_day(timestamp with time zone): app_user EXECUTE

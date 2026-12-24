@@ -84,7 +84,7 @@ export default async function Page({
                 {`. En todo el catálogo ${left === 1 ? "queda" : "quedan"} ${left} de ${total}.`}
               </p>
             </div>
-            {!make.known && (
+            {!make.known && make.left > 0 && (
               <Notice>
                 Ninguna otra fuente conoce esta marca. Si no existe, quite todos
                 sus nombres: la marca se va con el último.
@@ -138,8 +138,8 @@ export default async function Page({
                 tone="success"
                 title="No queda ningún nombre por revisar."
               >
-                Lo respondido llega a los talleres con la próxima versión del
-                catálogo.
+                Lo que corrigió y lo que quitó llega a los talleres con la
+                próxima versión del catálogo.
               </Notice>
             )}
           </div>

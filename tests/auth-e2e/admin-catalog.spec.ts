@@ -1,10 +1,14 @@
 import type { Locator, Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import pg from "pg";
-import { applyDecisions } from "../../tools/catalog/decisions.mjs";
+import {
+  applyDecisions,
+  NO_DECISIONS,
+} from "../../tools/catalog/decisions.mjs";
 import { loadCatalog } from "../../tools/db/catalog-loader.mjs";
 import { signedInAdmin } from "../support/admin";
 import { createAccount, named, signIn } from "../support/auth";
+import { drafted } from "../support/edit-forms";
 import { choose } from "../support/select";
 import { shopWithOwner } from "../support/shops";
 import { shots } from "../support/shots";
@@ -238,6 +242,15 @@ test("what the shops typed is added, matched or set aside, undone while not publ
   await button(page, "Agregar al catálogo").click();
   await expect(model).toHaveAccessibleDescription(/Falta el modelo\./);
   await model.fill("X 1");
+  // A make that is no name is said at the make, not at the model.
+  const make = page.getByRole("combobox", { name: "Marca" });
+  await make.fill("···");
+  await make.press("Tab");
+  await button(page, "Agregar al catálogo").click();
+  await expect(make).toHaveAccessibleDescription(/Escriba otro nombre/);
+  await expect(model).not.toHaveAccessibleDescription(/Escriba otro nombre/);
+  await make.fill(`Lifán ${tag}`);
+  await make.press("Tab");
   await button(page, "Agregar al catálogo").click();
   await expect(toast(page, "status", /próxima versión/)).toBeVisible();
   await expect(page).toHaveURL(
@@ -249,9 +262,12 @@ test("what the shops typed is added, matched or set aside, undone while not publ
   await row(page, `Yarris ${tag}`)
     .getByRole("link", { name: /^Decidir/ })
     .click();
+  await model.fill("Yaris a medias");
   await field(page, "Buscar otro nombre").fill("Toyota Yaris");
   await button(page, "Buscar").click();
   await expect(page).toHaveURL(/buscar=Toyota\+Yaris$/);
+  // What was being written to add it is still there.
+  await expect(model).toHaveValue("Yaris a medias");
   const yaris = page
     .getByRole("listitem")
     .filter({ has: button(page, "Es este: Toyota Yaris") })
@@ -423,7 +439,7 @@ test("the names are answered a make at a time, with what is left; one in use is 
   await correct.fill("Beta Ñ");
   await shots(page, "catalogo-corregir");
   await sits(page);
-  await page.waitForTimeout(400);
+  await drafted(page, "Beta Ñ");
   await page.reload();
   await expect(correct).toHaveValue("Beta Ñ");
   await button(page, "Guardar el nombre").click();
@@ -466,7 +482,7 @@ test("the names are answered a make at a time, with what is left; one in use is 
 // As the build and the deploy put what was decided in the catalog, over these makes alone; the version goes back after.
 async function publishing(
   tag: string,
-  add: { type: string; make: string; model: string }[],
+  add: { id: string; type: string; make: string; model: string }[],
   then: () => Promise<void>,
 ) {
   const { rows } = await db.query<{ version: string }>(
@@ -474,7 +490,7 @@ async function publishing(
   );
   const built = applyDecisions(
     { makes: [], models: [], merges: { models: {} } },
-    { add, offer: [], right: [], rename: {}, remove: [] },
+    { ...NO_DECISIONS, add },
   );
   const client = await db.connect();
   try {
@@ -494,7 +510,14 @@ async function publishing(
   }
 }
 
-test("what is decided downloads as a file of names alone, and what the catalog has of it is published", async ({
+const volador = (make: string) => ({
+  id: `${make.toLowerCase().replace(" ", "")}-volador-added`,
+  type: "motorcycle",
+  make,
+  model: "Volador",
+});
+
+test("what is decided downloads as a file of names alone, and what the catalog has of it is published, to correct or remove in Nombres", async ({
   page,
 }) => {
   const tag = tagged();
@@ -516,11 +539,7 @@ test("what is decided downloads as a file of names alone, and what the catalog h
   expect(file.suggestedFilename()).toBe("decisions.json");
   const text = readFileSync(await file.path(), "utf8");
   const decided = JSON.parse(text);
-  expect(decided.add).toContainEqual({
-    type: "motorcycle",
-    make,
-    model: "Volador",
-  });
+  expect(decided.add).toContainEqual(volador(make));
   for (const secret of [shop.name, "Dueña Ñ", "Clienta Ñ", "Guillermo Ñ"])
     expect(text).not.toContain(secret);
 
@@ -532,10 +551,27 @@ test("what is decided downloads as a file of names alone, and what the catalog h
     await row(page, `${make} Volador`)
       .getByRole("link", { name: /^Ver/ })
       .click();
+    await expect(
+      page.getByRole("heading", { level: 1, name: `${make} Volador` }),
+    ).toBeVisible();
     await expect(page.getByRole("main")).toContainText(
       `${make} Volador ya está en el catálogo, para «Motocicleta».`,
     );
     await expect(button(page, "Deshacer la respuesta")).toHaveCount(0);
+    await shots(page, "catalogo-publicado");
+    await sits(page);
+    // Its name is reviewed as any other; removed there, its group waits for an answer again.
+    await page.getByRole("link", { name: "en Nombres" }).click();
+    await expect(button(page, "Está bien: Volador")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await button(page, "Quitar: Volador").click();
+    await expect(row(page, "Volador")).toContainText(
+      "Sale del catálogo con la próxima versión.",
+    );
+    await part(page, "Por decidir").click();
+    await expect(row(page, `${make} Volador`)).toBeVisible();
     // The vehicle saved with it keeps its text.
     expect(await typed(shop.vehicles[0])).toMatchObject({
       make_id: null,
@@ -552,8 +588,7 @@ test("a new make reaches a shop's form through the catalog's version", async ({
   const make = `Quetzal ${tag}`;
   const shop = await shopOf(tag, []);
   await signIn(page, shop.email);
-  const add = [{ type: "motorcycle", make, model: "Volador" }];
-  await publishing(tag, add, async () => {
+  await publishing(tag, [volador(make)], async () => {
     // A server reads the version again once a minute (src/server/modules/customers/catalog.ts).
     await expect(async () => {
       await page.goto(`/app/clientes/${shop.customer}/vehiculos/nuevo`);
@@ -583,6 +618,11 @@ test("without scripts: a group is added, matched, set aside and undone; a name c
 
   // A refusal comes back to its field, with what was sent.
   await expect(page.locator("select[name=make]")).toHaveValue("otra");
+  // The select is an arrow by its field; its options are still read.
+  await expect(page.locator("select[name=make] option").first()).not.toHaveCSS(
+    "color",
+    "rgba(0, 0, 0, 0)",
+  );
   await expect(field(page, "Nombre de la marca nueva")).toHaveValue(
     `Zafiro ${tag}`,
   );
@@ -615,6 +655,25 @@ test("without scripts: a group is added, matched, set aside and undone; a name c
   await posted(page, button(page, "Deshacer la respuesta"));
   await expect(page).toHaveURL(/aviso=catalogo-deshecho$/);
   await expect(button(page, "Dejar de lado")).toBeVisible();
+
+  // One typed with no type has no «Agregarlo» to say a refusal: the page says it.
+  const { rows: old } = await db.query<{ entry: string }>(
+    `INSERT INTO vehicle_catalog_misses (key, make_other) VALUES ('sin tipo ' || $1, 'Sin tipo ' || $1)
+     RETURNING md5(concat_ws('|', '', '', app.catalog_key(make_other), ''))::uuid AS entry`,
+    [tag],
+  );
+  await page.goto(`/admin/catalogo/${old[0].entry}`);
+  await expect(page.getByRole("main")).toContainText(
+    "Se escribió sin tipo de vehículo",
+  );
+  await page
+    .locator("form", { has: button(page, "Dejar de lado") })
+    .locator("input[name=shown]")
+    .evaluate((el: HTMLInputElement) => (el.value = "x"));
+  await posted(page, button(page, "Dejar de lado"));
+  await expect(
+    toast(page, "alert", "No pudimos guardar el cambio."),
+  ).toBeVisible();
 
   await page.goto(`/admin/catalogo/nombres?marca=${make.id}`);
   await posted(page, button(page, "Está bien: Alfa"));

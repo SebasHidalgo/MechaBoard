@@ -279,7 +279,7 @@ describe("a name Administración removed", () => {
     }));
 });
 
-it("a model no source nor review confirms is marked, for Administración's list; the next load says otherwise", () =>
+it("a model no source confirms is marked, for Administración's list, one it added too; the next load says otherwise", () =>
   inTransaction(async (c) => {
     const marked = async () =>
       (
@@ -299,7 +299,7 @@ it("a model no source nor review confirms is marked, for Administración's list;
     await loadCatalog(c, from(), { scope });
     expect(await marked()).toHaveLength(2);
     await loadCatalog(c, from("review"), { scope });
-    expect(await marked()).toEqual([{ id: hilux.id }]);
+    expect(await marked()).toHaveLength(2);
   }));
 
 describe("a merge", () => {

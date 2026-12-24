@@ -109,7 +109,7 @@ export function NameRow({
               Corregir
             </Link>
           </Button>
-          {n.used ? (
+          {n.used && n.answer !== "removed" ? (
             <span className="grid min-h-tap place-items-center text-app-label font-semibold text-ink-muted">
               En uso
             </span>
@@ -134,14 +134,22 @@ export function NameRow({
   );
 }
 
+// A correction no deploy has put in the catalog yet: the only one undone.
+const waitsOver = (n: NameUnderReview) =>
+  n.answer === "corrected" && n.newName !== n.name;
+
 function status(n: NameUnderReview) {
   switch (n.answer) {
     case "right":
       return "Está bien.";
     case "corrected":
-      return `Pasa a ser «${n.newName}» con la próxima versión.`;
+      return waitsOver(n)
+        ? `Pasa a ser «${n.newName}» con la próxima versión.`
+        : "Corregido y publicado.";
     case "removed":
-      return "Sale del catálogo con la próxima versión.";
+      return n.used
+        ? "Sale del catálogo con la próxima versión; el vehículo que lo usa lo conserva."
+        : "Sale del catálogo con la próxima versión.";
     default:
       return n.used
         ? "Sin respuesta. Un vehículo lo usa: no se puede quitar."
@@ -241,7 +249,7 @@ function CorrectForm({
         >
           Guardar el nombre
         </Button>
-        {n.answer === "corrected" && (
+        {waitsOver(n) && (
           <Button
             type="submit"
             name="answer"

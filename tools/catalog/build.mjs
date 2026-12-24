@@ -79,7 +79,8 @@ const decided = applyDecisions(
   },
   decisions,
 );
-problems.push(...decided.problems);
+for (const s of decided.skipped)
+  console.warn(`catalog:build: passed over, ${s}`);
 models.splice(0, models.length, ...decided.models);
 makes = new Map(decided.makes.map((m) => [m.id, m]));
 merges = decided.merges;
@@ -99,7 +100,9 @@ for (const m of makes.values()) {
 const ids = new Set();
 const names = new Map();
 for (const m of models) {
-  if (!SLUG.test(m.id) || !m.id.startsWith(`${m.make}-`))
+  // One added in Administración has the id the database gave it (app.catalog_entry_decide).
+  const own = m.from.includes("review") || m.id.startsWith(`${m.make}-`);
+  if (!SLUG.test(m.id) || !own)
     problems.push(`model id ${m.id} is no slug of its make`);
   if (ids.has(m.id)) problems.push(`model ${m.id} twice`);
   ids.add(m.id);
@@ -205,7 +208,7 @@ const VEHICLE =
 const labels = (existsSync(LABELS) ? readdirSync(LABELS) : [])
   .flatMap((f) => read(`${LABELS}/${f}`).results.bindings)
   .filter((r) => !r.about || VEHICLE.test(r.about.value))
-  .map((r) => r.label.value);
+  .map((r) => ({ label: r.label.value, key: fold(r.label.value) }));
 for (const make of makes.values()) {
   const also = ALSO[make.id] ?? {};
   const file = (name) => encodeURIComponent(name.toLowerCase());
@@ -226,10 +229,16 @@ for (const make of makes.values()) {
       ).map((r) => r.label.value),
     ),
   };
+  // Of the labels known by name alone, only its own: «Avatr 07» says nothing of Ora's 07.
+  const mine = [make.name, ...(also.wikidata ?? [])].map(fold);
+  named.wikidata.push(
+    ...labels
+      .filter(({ key }) => mine.some((k) => key.startsWith(k)))
+      .map(({ label }) => label),
+  );
   for (const m of models.filter((x) => x.make === make.id)) {
     if (confirms(make.name, m.name, named.vpic)) note(m, "vpic", []);
-    if (confirms(make.name, m.name, [...named.wikidata, ...labels]))
-      note(m, "wikidata", []);
+    if (confirms(make.name, m.name, named.wikidata)) note(m, "wikidata", []);
   }
 }
 

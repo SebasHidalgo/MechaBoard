@@ -139,10 +139,6 @@ export async function loadCatalog(client, catalog, { scope } = {}) {
     ],
   );
   await q(
-    "UPDATE public.vehicle_models SET unconfirmed = false WHERE id = ANY ($1)",
-    [stays],
-  );
-  await q(
     `DELETE FROM public.vehicle_model_types t USING public.vehicle_models d
      WHERE d.id = t.model_id AND ($1::text[] IS NULL OR d.make_id = ANY ($1))`,
     [scoped],

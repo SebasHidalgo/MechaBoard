@@ -105,7 +105,6 @@ export function describeError(e: unknown): string | undefined {
   return undefined;
 }
 
-// Administración's invitations to open a shop: the limits are Guillermo's (answer 5).
 const CATALOG: Record<CatalogDecisionError["reason"], string> = {
   changed: `Eso se respondió en otra pestaña, o el catálogo cambió, ${MEANWHILE}. Así está ahora.`,
   in_use:
@@ -114,6 +113,7 @@ const CATALOG: Record<CatalogDecisionError["reason"], string> = {
   invalid:
     "Escriba otro nombre: de 1 a 60 caracteres, con alguna letra o número.",
 };
+// Administración's invitations to open a shop: the limits are Guillermo's (answer 5).
 const ADMIN_INVITATION: Record<AdminInvitationError["reason"], string> = {
   open: "Ese correo ya tiene una invitación abierta. Reenvíela o anúlela en Invitaciones.",
   daily_limit: `Ya se mandaron ${SHOP_INVITATIONS_PER_DAY} invitaciones en las últimas 24 horas. Espere y vuelva a intentarlo.`,

@@ -7,9 +7,12 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Notice } from "@/components/ui/notice";
 import { adminSession, adminTitle } from "@/server/modules/admin/access";
 import {
   catalogCounts,
+  nameWaits,
+  TYPED_MOST,
   typedText,
   waits,
 } from "@/server/modules/admin/catalog";
@@ -27,7 +30,6 @@ export const generateMetadata = adminTitle({
 export const instant = false;
 
 const NAMES: [NameUnderReview["answer"], one: string, many: string][] = [
-  ["right", "nombre está bien", "nombres están bien"],
   ["corrected", "nombre se corrige", "nombres se corrigen"],
   ["removed", "nombre se quita", "nombres se quitan"],
 ];
@@ -46,7 +48,7 @@ export default async function Page() {
     <div className="grid gap-8 md:gap-10">
       <CatalogHead
         here="Decididos"
-        lead="Lo que ya respondió. Cada respuesta se puede deshacer mientras no esté publicada."
+        lead="Lo que ya respondió. Una respuesta se puede deshacer mientras no esté publicada; un nombre publicado se corrige o se quita en Nombres."
         counts={counts}
       />
       {waiting > 0 && (
@@ -58,10 +60,12 @@ export default async function Page() {
             Descargue el archivo: con él se arma esa versión, y los talleres la
             ven cuando se publica.
           </p>
-          {answered.length > 0 && (
+          {answered.some(nameWaits) && (
             <ul className="grid gap-1 numeric">
               {NAMES.map(([answer, one, many]) => {
-                const n = answered.filter((a) => a.answer === answer).length;
+                const n = answered.filter(
+                  (a) => a.answer === answer && nameWaits(a),
+                ).length;
                 return (
                   n > 0 && (
                     <li key={answer}>
@@ -82,43 +86,51 @@ export default async function Page() {
           </div>
         </Card>
       )}
-      {[...Map.groupBy(decided, (e) => e.type)].map(([type, list]) => (
-        <Group key={type} title={typeName(type)} count={list.length}>
-          {list.map((e) => (
-            <li
-              key={e.entry}
-              className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 sm:px-5"
-            >
-              <div className="min-w-0">
-                <p className="font-bold">{typedText(e)}</p>
-                <p className="text-app-label text-ink-muted">
-                  {decisionWords(e)}
-                </p>
-                {(waits(e) || e.applied) && (
-                  <p className="mt-1.5">
-                    <Badge
-                      size="sm"
-                      tail={false}
-                      tone={e.applied ? "ok" : "wait"}
-                      icon={e.applied ? CheckCircle : Clock}
-                    >
-                      {e.applied ? "Publicado" : "Falta publicarlo"}
-                    </Badge>
+      {decided.length > TYPED_MOST && (
+        <Notice>
+          Aquí están las últimas {TYPED_MOST} respuestas; las demás siguen en
+          Registro.
+        </Notice>
+      )}
+      {[...Map.groupBy(decided.slice(0, TYPED_MOST), (e) => e.type)].map(
+        ([type, list]) => (
+          <Group key={type} title={typeName(type)} count={list.length}>
+            {list.map((e) => (
+              <li
+                key={e.entry}
+                className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 sm:px-5"
+              >
+                <div className="min-w-0">
+                  <p className="font-bold">{typedText(e)}</p>
+                  <p className="text-app-label text-ink-muted">
+                    {decisionWords(e)}
                   </p>
-                )}
-              </div>
-              <Button asChild variant="outline" size="sm">
-                <Link
-                  href={`/admin/catalogo/${e.entry}`}
-                  aria-label={`Ver: ${typedText(e)}`}
-                >
-                  Ver
-                </Link>
-              </Button>
-            </li>
-          ))}
-        </Group>
-      ))}
+                  {(waits(e) || e.applied) && (
+                    <p className="mt-1.5">
+                      <Badge
+                        size="sm"
+                        tail={false}
+                        tone={e.applied ? "ok" : "wait"}
+                        icon={e.applied ? CheckCircle : Clock}
+                      >
+                        {e.applied ? "Publicado" : "Falta publicarlo"}
+                      </Badge>
+                    </p>
+                  )}
+                </div>
+                <Button asChild variant="outline" size="sm">
+                  <Link
+                    href={`/admin/catalogo/${e.entry}`}
+                    aria-label={`Ver: ${typedText(e)}`}
+                  >
+                    Ver
+                  </Link>
+                </Button>
+              </li>
+            ))}
+          </Group>
+        ),
+      )}
       {[...Map.groupBy(answered, (n) => n.makeId)].length > 0 && (
         <Group title="Nombres" count={answered.length}>
           {[...Map.groupBy(answered, (n) => n.makeId)].map(([make, list]) => (

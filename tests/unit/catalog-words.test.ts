@@ -148,6 +148,7 @@ const typed: TypedEntry = {
   answer: null,
   toMakeId: null,
   toMake: null,
+  toModelId: null,
   toModel: null,
   offered: false,
   applied: false,

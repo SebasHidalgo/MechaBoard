@@ -1,4 +1,5 @@
 import { MagnifyingGlass } from "@phosphor-icons/react/dist/ssr";
+import Link from "next/link";
 import { connection } from "next/server";
 import { KeptForm } from "@/components/kept-form";
 import { NotFoundHere } from "@/components/page-answers";
@@ -6,6 +7,8 @@ import { ActionForm } from "@/components/ui/action-form";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
 import { Region, RegionList, RegionTitle } from "@/components/ui/region";
+import { AnswerToast } from "@/components/ui/toast";
+import { refusalToast } from "@/lib/answer";
 import { fold } from "@/lib/vehicle-form";
 import { carriedAnswer } from "@/server/actions/carry";
 import { adminSession, adminTitle } from "@/server/modules/admin/access";
@@ -18,6 +21,7 @@ import {
   waits,
 } from "@/server/modules/admin/catalog";
 import { matchEntryAction, plainEntryAction } from "../../../catalog-actions";
+import { namesHref } from "../../../catalog-hrefs";
 import { Card, Empty } from "../../parts";
 import { FormButton } from "../FormButton";
 import {
@@ -59,11 +63,14 @@ export default async function Page({
       />
     );
   const { entry, matches } = found;
+  // One typed with no type has no «Agregarlo», which says every other's.
+  const loose = entry.answer || entry.type ? null : refusalToast(answer);
   const known =
     makes.find((m) => m.id === entry.makeId) ??
     makes.find((m) => fold(m.name) === fold(entry.makeOther ?? ""));
   return (
     <div className="grid gap-8 md:gap-10">
+      {loose && <AnswerToast {...loose} stamp={answer} />}
       <PageHeader
         back={
           entry.answer
@@ -219,11 +226,25 @@ function Decided({
         tone={entry.applied ? "success" : "info"}
         title={decisionWords(entry)}
       >
-        {waits(entry)
-          ? "Los talleres lo ven cuando se publique la próxima versión del catálogo."
-          : entry.applied
-            ? "Ya se publicó: esta respuesta no se puede deshacer."
-            : "No cambia nada en los talleres."}
+        {waits(entry) ? (
+          "Los talleres lo ven cuando se publique la próxima versión del catálogo."
+        ) : !entry.applied ? (
+          "No cambia nada en los talleres."
+        ) : entry.answer === "added" && entry.toMakeId && entry.toModelId ? (
+          <>
+            Ya se publicó: esta respuesta no se puede deshacer. El nombre se
+            corrige o se quita{" "}
+            <Link
+              href={namesHref(entry.toMakeId, { name: entry.toModelId })}
+              className="font-bold underline"
+            >
+              en Nombres
+            </Link>
+            .
+          </>
+        ) : (
+          "Ya se publicó: esta respuesta no se puede deshacer."
+        )}
       </Notice>
       {!entry.applied && (
         <ActionForm action={plainEntryAction} answer={answer}>

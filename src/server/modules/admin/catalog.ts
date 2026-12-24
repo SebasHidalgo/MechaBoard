@@ -29,6 +29,7 @@ export type TypedEntry = {
   answer: "added" | "matched" | "set_aside" | null;
   toMakeId: string | null;
   toMake: string | null;
+  toModelId: string | null;
   toModel: string | null;
   offered: boolean;
   applied: boolean;
@@ -43,7 +44,8 @@ const typed = (ctx: OperatorContext, entry: string | null) =>
     (tx) => tx.$queryRaw<TypedEntry[]>`
       SELECT entry, type::text AS type, make_id AS "makeId", make, make_other AS "makeOther",
              model_other AS "modelOther", seen, coalesce(seq, 0) AS seq, answer::text AS answer,
-             to_make_id AS "toMakeId", to_make AS "toMake", to_model AS "toModel", offered, applied
+             to_make_id AS "toMakeId", to_make AS "toMake",
+             to_model_id AS "toModelId", to_model AS "toModel", offered, applied
       FROM app.catalog_entries()
       WHERE ${entry}::uuid IS NULL OR entry = ${entry}::uuid
       ORDER BY seen DESC, coalesce(make, make_other), model_other`,
@@ -52,6 +54,10 @@ const typed = (ctx: OperatorContext, entry: string | null) =>
 /** Whether an answer waits for the next deploy: it changes the catalog, and is not in it yet. */
 export const waits = (e: TypedEntry) =>
   (e.answer === "added" || e.offered) && !e.applied;
+
+/** The same of a name: «Está bien» changes nothing, and a correction published is in it. */
+export const nameWaits = (n: NameUnderReview) =>
+  n.answer === "removed" || (n.answer === "corrected" && n.newName !== n.name);
 
 // Few enough that adding it stays near; a search finds the rest.
 const CLOSEST = 5;
@@ -112,6 +118,9 @@ export type EntryDecision =
       offer: boolean;
     }
   | { answer: "set_aside" | "undone" };
+
+/** Whether a text can be a name: one of signs alone is none. */
+export const isName = (text: string) => /[\p{L}\p{N}]/u.test(text);
 
 /** Why the catalog does not take a name, for its field; none for any other refusal. */
 export const nameProblem = (e: unknown) =>
@@ -205,51 +214,37 @@ export async function catalogCounts(ctx: OperatorContext) {
   ]);
   return {
     undecided: entries.filter((e) => !e.answer),
-    decided: entries.filter((e) => e.answer),
+    // The last answered first.
+    decided: entries.filter((e) => e.answer).sort((a, b) => b.seq - a.seq),
     names,
-    waiting: entries.filter(waits).length + names.total - names.left,
+    waiting:
+      entries.filter(waits).length +
+      names.makes.flatMap((m) => m.names).filter(nameWaits).length,
   };
 }
 export type CatalogCounts = Awaited<ReturnType<typeof catalogCounts>>;
 
 /** What the build puts into the dataset (tools/catalog/decisions.mjs), whole each time: names of vehicles alone, never what was typed, by whom or when. */
-export async function decisionsFile(ctx: OperatorContext) {
-  const rows = await withOperator(
-    ctx,
-    (tx) => tx.$queryRaw<
+export const decisionsFile = (ctx: OperatorContext) =>
+  withOperator(ctx, async (tx) => {
+    const [row] = await tx.$queryRaw<
       {
-        answer: CatalogAnswer | "undone";
-        type: string | null;
-        makeId: string | null;
-        make: string | null;
-        modelId: string | null;
-        model: string | null;
-        offered: boolean;
+        file: {
+          add: {
+            id: string;
+            type: string;
+            makeId?: string;
+            make: string;
+            model: string;
+          }[];
+          offer: { model: string; type: string }[];
+          rename: Record<string, string>;
+          remove: string[];
+        };
       }[]
-    >`SELECT answer::text AS answer, type::text AS type, make_id AS "makeId", make_name AS make,
-             model_id AS "modelId", model_name AS model, offered
-      FROM (SELECT DISTINCT ON (coalesce(entry::text, model_id)) *
-            FROM vehicle_catalog_decisions ORDER BY coalesce(entry::text, model_id), seq DESC) d
-      ORDER BY make_name, model_name, model_id, type`,
-  );
-  const of = (answer: CatalogAnswer) => rows.filter((r) => r.answer === answer);
-  return {
-    add: of("added").map((r) => ({
-      type: r.type!,
-      ...(r.makeId && { makeId: r.makeId }),
-      make: r.make!,
-      model: r.model!,
-    })),
-    offer: of("matched")
-      .filter((r) => r.offered)
-      .map((r) => ({ model: r.modelId!, type: r.type! })),
-    right: of("right").map((r) => r.modelId!),
-    rename: Object.fromEntries(
-      of("corrected").map((r) => [r.modelId!, r.model!]),
-    ),
-    remove: of("removed").map((r) => r.modelId!),
-  };
-}
+    >`SELECT app.catalog_decided() AS file`;
+    return row.file;
+  });
 
 export type CatalogLogEntry = {
   seq: number;

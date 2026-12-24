@@ -20,7 +20,14 @@ import { mobile, plateOf, stamp } from "../support/unique";
 // The scripts arriving move nothing (docs/forms.md, "Before the scripts"; F2-J5): each screen drawn with them held, then let in, every element still where it was.
 const NO_SCRIPTS = "**/_next/static/chunks/**/*.js";
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
-test.afterAll(() => db.end());
+// Taken out after: Administración's list is every test's.
+const misses: string[] = [];
+test.afterAll(async () => {
+  await db.query("DELETE FROM vehicle_catalog_misses WHERE key = ANY ($1)", [
+    misses,
+  ]);
+  await db.end();
+});
 const arrange = arranged(db);
 const { team, written, draft } = arrange;
 
@@ -208,11 +215,13 @@ for (const width of [390, 1440]) {
       await page.goto("/admin/catalogo/nombres");
       await expect(page).toHaveURL(/\?marca=/);
       const names = new URL(page.url());
+      const typed = `Quieta ${stamp()}`;
+      misses.push(typed);
       const { rows } = await db.query<{ entry: string }>(
         `INSERT INTO vehicle_catalog_misses (key, type, make_other, model_other)
-         VALUES ('quieta ' || $1, 'suv', 'Quieta ' || $1, 'Uno')
+         VALUES ($1, 'suv', $1, 'Uno')
          RETURNING md5(concat_ws('|', 'suv', '', app.catalog_key(make_other), app.catalog_key(model_other)))::uuid AS entry`,
-        [stamp()],
+        [typed],
       );
       await still(page, [
         "/admin",

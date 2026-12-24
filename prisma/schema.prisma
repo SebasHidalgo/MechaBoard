@@ -485,7 +485,7 @@ model VehicleModel {
   id          String             @id
   makeId      String             @map("make_id")
   name        String
-  // No second source names it, and Administración has not said it is right (F2-L).
+  // Neither Wikidata nor vPIC names it for its make (F2-L).
   unconfirmed Boolean            @default(false)
   make        VehicleMake        @relation(fields: [makeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   vehicles    Vehicle[]

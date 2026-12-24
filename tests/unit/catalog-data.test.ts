@@ -25,7 +25,7 @@ const file = JSON.parse(
 };
 const { makes, models, merges, removed } = file;
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
-// `review`: Administración said the name is right.
+// `review`: Administración added it.
 const SOURCES = ["f2-b", "curated", "wikidata", "vpic", "review"];
 
 describe("the catalog's dataset", () => {
@@ -67,7 +67,11 @@ describe("the catalog's dataset", () => {
     const twice: string[] = [];
     for (const m of models) {
       expect(ids.has(m.make)).toBe(true);
-      expect(m.id.startsWith(`${m.make}-`) && SLUG.test(m.id)).toBe(true);
+      expect(m.id).toMatch(SLUG);
+      // One Administración added has the id its decision gave it.
+      expect(m.id.startsWith(`${m.make}-`) || m.from.includes("review")).toBe(
+        true,
+      );
       expect(m.name.length).toBeGreaterThan(0);
       expect(m.name.length).toBeLessThanOrEqual(60);
       expect(m.types.length).toBeGreaterThan(0);

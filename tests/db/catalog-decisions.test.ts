@@ -120,7 +120,7 @@ const names = async (c: pg.PoolClient) =>
 
 type Decision = {
   answer: string;
-  shown?: number;
+  shown?: number | null;
   make?: string | null;
   makeName?: string | null;
   model?: string | null;
@@ -138,7 +138,7 @@ const decide = (
     "SELECT app.catalog_entry_decide($1, $2, $3::catalog_answer, $4, $5, $6, $7, $8)",
     [
       entry,
-      d.shown ?? 0,
+      d.shown === undefined ? 0 : d.shown,
       d.answer,
       d.make ?? null,
       d.makeName ?? null,
@@ -153,15 +153,61 @@ const review = (
   model: string,
   answer: string,
   name: string | null = null,
-  shown = 0,
+  shown: number | null = 0,
   who?: { person?: string; aal?: string },
 ) =>
   op(
     c,
     "SELECT app.catalog_name_decide($1, $2, $3::catalog_answer, $4)",
-    [`${zz}-${model}`, shown, answer, name],
+    [model.endsWith("-added") ? model : `${zz}-${model}`, shown, answer, name],
     who,
   );
+const key = zz.replaceAll("-", "");
+/** A deploy that puts a name in the catalog, by its id. */
+const publish = async (
+  c: pg.PoolClient,
+  id: string,
+  name: string,
+  type = "motorcycle",
+) => {
+  await c.query(
+    `INSERT INTO vehicle_models (id, make_id, name, unconfirmed) VALUES ($1, $2, $3, true)
+     ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name`,
+    [id, zz, name],
+  );
+  await c.query(
+    "INSERT INTO vehicle_model_types (model_id, type) VALUES ($1, $2::vehicle_type) ON CONFLICT DO NOTHING",
+    [id, type],
+  );
+};
+/** One that takes it out. */
+const unpublish = (c: pg.PoolClient, id: string) =>
+  c.query("DELETE FROM vehicle_models WHERE id = $1", [id]);
+const nameOf = async (c: pg.PoolClient, id: string) =>
+  (await names(c)).find((n) => n.id === id) as
+    (Row & { seq: number | null }) | undefined;
+const file = async (c: pg.PoolClient) => {
+  const [row] = (await op(c, "SELECT app.catalog_decided() AS file")) as Row[];
+  const { add, offer, rename, remove } = row.file as {
+    add: Row[];
+    offer: Row[];
+    rename: Record<string, string>;
+    remove: string[];
+  };
+  // This run's own: the database's other rows are other tests'.
+  const own = (id: unknown) =>
+    String(id).startsWith(zz) ||
+    String(id).startsWith(`marca${key}`) ||
+    String(id).startsWith(`zonda${key}`);
+  return {
+    add: add.filter((a) => own(a.id)),
+    offer: offer.filter((o) => own(o.model)),
+    rename: Object.fromEntries(
+      Object.entries(rename).filter(([id]) => own(id)),
+    ),
+    remove: remove.filter(own),
+  };
+};
 const trail = async (c: pg.PoolClient) =>
   (await op(
     c,
@@ -176,6 +222,7 @@ describe("only the platform's admin decides", () => {
     "SELECT * FROM app.catalog_matches('hilux', 'pickup')",
     "SELECT app.catalog_entry_decide(gen_random_uuid(), 0, 'set_aside', NULL, NULL, NULL, NULL, false)",
     "SELECT app.catalog_name_decide('toyota-hilux', 0, 'right', NULL)",
+    "SELECT app.catalog_decided()",
     "SELECT * FROM vehicle_catalog_decisions",
   ];
   it.each([
@@ -242,6 +289,9 @@ describe("only the platform's admin decides", () => {
           ),
         ).toBe("MB003");
         expect(await review(c, "naja", "right", null, 0, who)).toBe("MB003");
+        expect(
+          await op(c, "SELECT app.catalog_decided() AS file", [], who),
+        ).toEqual([{ file: { add: [], offer: [], rename: {}, remove: [] } }]);
       }
     }));
 });
@@ -446,10 +496,10 @@ describe("what the shops typed", () => {
       "MB055",
     ],
     [
-      "a make that is not there",
+      "a make that is gone",
       { answer: "added", make: "no-existe", modelName: "X1" },
       null,
-      "MB055",
+      "MB052",
     ],
     [
       "both a make and a new one",
@@ -458,13 +508,19 @@ describe("what the shops typed", () => {
       "MB055",
     ],
     [
-      "a model that is not there",
+      "a model that is gone",
       { answer: "matched", model: "no-existe" },
       null,
-      "MB055",
+      "MB052",
     ],
     ["an answer of the names'", { answer: "right" }, null, "MB055"],
-    ["nothing to undo", { answer: "undone" }, null, "MB055"],
+    ["nothing to undo", { answer: "undone" }, null, "MB052"],
+    [
+      "an answer that does not say what its page showed",
+      { answer: "set_aside", shown: null },
+      null,
+      "MB052",
+    ],
   ] as const)("%s is refused", (_, d, entry, code) =>
     world(async (c) => {
       await vehicle(c, { makeOther: `Nada ${zz}`, modelOther: "X" });
@@ -517,6 +573,209 @@ describe("what the shops typed", () => {
     }));
 });
 
+describe("a name added", () => {
+  const Z150 = `marca${key}-z150-added`;
+  const add = async (
+    c: pg.PoolClient,
+    modelName: string,
+    type = "motorcycle",
+  ) => {
+    const g = (await entries(c, "z ciento")).find((e) => e.type === type)!;
+    return decide(c, g.entry, {
+      answer: "added",
+      make: zz,
+      modelName,
+      shown: g.seq ?? 0,
+    });
+  };
+  const group = async (c: pg.PoolClient) => (await entries(c, "z ciento"))[0];
+  const undo = async (c: pg.PoolClient) => {
+    const g = await group(c);
+    return decide(c, g.entry, { answer: "undone", shown: g.seq ?? 0 });
+  };
+  const typed = (type: string) => (c: pg.PoolClient) =>
+    vehicle(c, { type, make: zz, modelOther: "z ciento" });
+
+  it("has its id from the first answer, one for two types and however each spells it", () =>
+    world(async (c) => {
+      await typed("motorcycle")(c);
+      await typed("moped")(c);
+      await add(c, "Z 150");
+      await add(c, "z-150", "moped");
+      expect((await entries(c, "z ciento")).map((g) => g.to_model_id)).toEqual([
+        Z150,
+        Z150,
+      ]);
+      expect((await file(c)).add).toEqual([
+        {
+          id: Z150,
+          type: "motorcycle",
+          makeId: zz,
+          make: MAKE,
+          model: "Z 150",
+        },
+        { id: Z150, type: "moped", makeId: zz, make: MAKE, model: "z-150" },
+      ]);
+    }));
+
+  it("of a new make has one too, and no make's id until a deploy gives it", () =>
+    world(async (c) => {
+      await vehicle(c, { makeOther: `Zonda ${zz}`, modelOther: "z ciento" });
+      const [g] = await entries(c, `Zonda ${zz}`);
+      await decide(c, g.entry, {
+        answer: "added",
+        makeName: `Zonda ${zz}`,
+        modelName: "Z 150",
+      });
+      expect((await file(c)).add).toEqual([
+        {
+          id: `zonda${key}-z150-added`,
+          type: "motorcycle",
+          make: `Zonda ${zz}`,
+          model: "Z 150",
+        },
+      ]);
+    }));
+
+  it("is published once a deploy has it as it was written last, and is reviewed as a name from then on", () =>
+    world(async (c) => {
+      await typed("motorcycle")(c);
+      await add(c, "Z150");
+      await undo(c);
+      await add(c, "Z-150");
+      // The file downloaded before the second one.
+      await publish(c, Z150, "Z150");
+      expect(await group(c)).toMatchObject({
+        to_model: "Z-150",
+        applied: false,
+      });
+      await publish(c, Z150, "Z-150");
+      expect(await group(c)).toMatchObject({
+        to_model: "Z-150",
+        applied: true,
+      });
+      const { seq } = await group(c);
+      expect(await undo(c)).toBe("MB052");
+      // Said by the admin already: right, until changed.
+      expect(await nameOf(c, Z150)).toMatchObject({ answer: "right", seq });
+      await review(c, Z150, "corrected", "Z 150 Sport", seq);
+      expect(await group(c)).toMatchObject({
+        to_model: "Z-150",
+        applied: true,
+      });
+      await publish(c, Z150, "Z 150 Sport");
+      expect(await group(c)).toMatchObject({
+        to_model: "Z 150 Sport",
+        applied: true,
+      });
+      // Another group cannot add it over again, under the name it had either.
+      await typed("moped")(c);
+      expect(await add(c, "Z 150", "moped")).toBe("MB054");
+    }));
+
+  it("merged into one a source confirms since is published", () =>
+    world(async (c) => {
+      await typed("motorcycle")(c);
+      await add(c, "seguro 2");
+      expect((await group(c)).applied).toBe(false);
+      await c.query(
+        "UPDATE vehicle_models SET name = 'Seguro-2' WHERE id = $1",
+        [`${zz}-seguro`],
+      );
+      expect(await group(c)).toMatchObject({
+        applied: true,
+        to_model: "Seguro-2",
+      });
+    }));
+
+  it("undone after its file was downloaded stays in the catalog, to be reviewed, and its group waits again", () =>
+    world(async (c) => {
+      await typed("motorcycle")(c);
+      await add(c, "Z150");
+      await undo(c);
+      expect((await file(c)).add).toEqual([]);
+      await publish(c, Z150, "Z150");
+      expect(await group(c)).toMatchObject({ answer: null, applied: false });
+      expect(await nameOf(c, Z150)).toMatchObject({ answer: null });
+      expect((await file(c)).add).toMatchObject([{ id: Z150, model: "Z150" }]);
+    }));
+
+  it("removed in the review leaves its group to be answered again; that one's answer brings it back", () =>
+    world(async (c) => {
+      await typed("motorcycle")(c);
+      await add(c, "Z150");
+      await publish(c, Z150, "Z150");
+      const { seq } = (await nameOf(c, Z150))!;
+      await review(c, Z150, "removed", null, seq);
+      const g = await group(c);
+      expect(g).toMatchObject({ answer: null, to_model: null });
+      // Its make is said still, so the build can take that one out too.
+      expect(await file(c)).toMatchObject({
+        add: [{ id: Z150, makeId: zz }],
+        remove: [Z150],
+      });
+      // Nothing is there to undo in the group: the page that showed it is late.
+      expect(await decide(c, g.entry, { answer: "undone", shown: g.seq })).toBe(
+        "MB052",
+      );
+      await unpublish(c, Z150);
+      expect(await add(c, "Z 150")).toHaveLength(1);
+      expect(await group(c)).toMatchObject({ answer: "added", applied: false });
+      expect(await file(c)).toMatchObject({
+        add: [{ id: Z150, model: "Z 150" }],
+        remove: [],
+      });
+    }));
+});
+
+describe("a name matched", () => {
+  const match = async (c: pg.PoolClient) => {
+    const [g] = await entries(c, "najita");
+    return decide(c, g.entry, {
+      answer: "matched",
+      model: `${zz}-naja`,
+      offer: true,
+      shown: g.seq ?? 0,
+    });
+  };
+
+  it("is there no more once it is removed, and is back when matched again: the last answer over it counts", () =>
+    world(async (c) => {
+      await vehicle(c, { type: "moped", make: zz, modelOther: "najita" });
+      await match(c);
+      const offer = [{ model: `${zz}-naja`, type: "moped" }];
+      expect(await file(c)).toMatchObject({ offer, remove: [] });
+      await review(c, "naja", "removed");
+      expect((await entries(c, "najita"))[0]).toMatchObject({
+        answer: null,
+        offered: false,
+      });
+      expect(await file(c)).toMatchObject({
+        offer: [],
+        remove: [`${zz}-naja`],
+      });
+      await match(c);
+      expect(await file(c)).toMatchObject({ offer, remove: [] });
+      expect(await nameOf(c, `${zz}-naja`)).toMatchObject({ answer: null });
+    }));
+
+  it("shows the name it has now, and stays offered once a deploy offers it", () =>
+    world(async (c) => {
+      await vehicle(c, { type: "moped", make: zz, modelOther: "najita" });
+      await match(c);
+      const [g] = await entries(c, "najita");
+      await decide(c, g.entry, { answer: "undone", shown: g.seq });
+      expect((await file(c)).offer).toEqual([]);
+      await publish(c, `${zz}-naja`, "Naja", "moped");
+      expect((await file(c)).offer).toHaveLength(1);
+      await match(c);
+      expect((await entries(c, "najita"))[0]).toMatchObject({
+        to_model: "Naja",
+        offered: false,
+      });
+    }));
+});
+
 describe("the names no second source confirms", () => {
   it("are listed with their make, whether it has a confirmed one, and whether a vehicle uses them", () =>
     world(async (c) => {
@@ -560,6 +819,7 @@ describe("the names no second source confirms", () => {
         ["removed", "Naja Ñ", null],
         ["undone", "Naja Ñ", null],
       ]);
+      expect((await file(c)).rename).toEqual({ [`${zz}-naja`]: "Naja Ñ" });
       // A deploy confirmed it meanwhile: the page left open is late.
       await c.query(
         "UPDATE vehicle_models SET unconfirmed = false WHERE id = $1",
@@ -583,7 +843,7 @@ describe("the names no second source confirms", () => {
     ["the very same name", "corrected", "Naja Ñ", "MB055"],
     ["a name past 60", "corrected", "a".repeat(61), "MB055"],
     ["an answer of the typed ones'", "added", null, "MB055"],
-    ["nothing to undo", "undone", null, "MB055"],
+    ["nothing to undo", "undone", null, "MB052"],
   ])("%s is refused", (_, answer, name, code) =>
     world(async (c) => {
       expect(await review(c, "naja", answer, name)).toBe(code);
@@ -594,6 +854,59 @@ describe("the names no second source confirms", () => {
     world(async (c) => {
       await review(c, "naja", "right");
       expect(await review(c, "naja", "removed")).toBe("MB052");
+      expect(await review(c, "naja", "removed", null, null)).toBe("MB052");
+    }));
+
+  it("one without a type is out already: a vehicle alone keeps it", () =>
+    world(async (c) => {
+      await c.query("DELETE FROM vehicle_model_types WHERE model_id = $1", [
+        `${zz}-naja`,
+      ]);
+      expect((await names(c)).map((n) => n.name)).toEqual(["Taipán 200"]);
+      expect(await review(c, "naja", "right")).toBe("MB052");
+    }));
+
+  it("a correction published can be corrected again, never undone; «Está bien» keeps it as it is", () =>
+    world(async (c) => {
+      const id = `${zz}-naja`;
+      await review(c, "naja", "corrected", "Naga");
+      await publish(c, id, "Naga");
+      const done = (await nameOf(c, id))!;
+      expect(done).toMatchObject({ answer: "corrected", new_name: "Naga" });
+      expect(await review(c, "naja", "undone", null, done.seq)).toBe("MB052");
+      await review(c, "naja", "right", null, done.seq);
+      expect(await nameOf(c, id)).toMatchObject({
+        answer: "right",
+        new_name: null,
+      });
+      expect((await file(c)).rename).toEqual({ [id]: "Naga" });
+      const { seq } = (await nameOf(c, id))!;
+      await review(c, "naja", "corrected", "Naja Ñ", seq);
+      expect((await file(c)).rename).toEqual({ [id]: "Naja Ñ" });
+    }));
+
+  it("a correction taken back after its file was downloaded waits to go back", () =>
+    world(async (c) => {
+      const id = `${zz}-naja`;
+      await review(c, "naja", "corrected", "Naga");
+      const { seq } = (await nameOf(c, id))!;
+      await review(c, "naja", "undone", null, seq);
+      expect(await nameOf(c, id)).toMatchObject({ answer: null });
+      await publish(c, id, "Naga");
+      expect(await nameOf(c, id)).toMatchObject({
+        name: "Naga",
+        answer: "corrected",
+        new_name: "Naja Ñ",
+      });
+      expect((await file(c)).rename).toEqual({ [id]: "Naja Ñ" });
+    }));
+
+  it("a make is known by a name it still offers, not by one it keeps for a vehicle", () =>
+    world(async (c) => {
+      await c.query("DELETE FROM vehicle_model_types WHERE model_id = $1", [
+        `${zz}-seguro`,
+      ]);
+      expect((await names(c)).map((n) => n.known)).toEqual([false, false]);
     }));
 
   it("the people the trail names are named, and no one else", () =>

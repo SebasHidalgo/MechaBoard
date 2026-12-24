@@ -887,7 +887,7 @@ function FreeSelect({
           aria-describedby={describedBy}
           className={cn(
             selectClass,
-            "has-[[data-other]:checked]:absolute has-[[data-other]:checked]:inset-y-0 has-[[data-other]:checked]:right-0 has-[[data-other]:checked]:w-12 has-[[data-other]:checked]:border-transparent has-[[data-other]:checked]:bg-transparent has-[[data-other]:checked]:text-transparent",
+            "has-[[data-other]:checked]:absolute has-[[data-other]:checked]:inset-y-0 has-[[data-other]:checked]:right-0 has-[[data-other]:checked]:w-12 has-[[data-other]:checked]:border-transparent has-[[data-other]:checked]:bg-transparent has-[[data-other]:checked]:text-transparent [&_optgroup]:text-ink [&_option]:text-ink",
             className,
           )}
         >

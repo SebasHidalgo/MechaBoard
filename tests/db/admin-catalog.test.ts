@@ -14,6 +14,8 @@ import {
   typedText,
 } from "@/server/modules/admin/catalog";
 import { ForbiddenError } from "@/shared/permissions";
+import { applyDecisions } from "../../tools/catalog/decisions.mjs";
+import { loadCatalog } from "../../tools/db/catalog-loader.mjs";
 import { account, admin, cleanUp, owner } from "./support/contexts";
 
 // The catalog's screen, through its module (src/server/modules/admin/catalog.ts); makes and texts of this run's own.
@@ -59,6 +61,31 @@ const group = async (text: string) => {
 };
 const name = async (id: string) =>
   (await mine()).makes.flatMap((m) => m.names).find((n) => n.id === id)!;
+
+// A dataset loaded over one make, as the deploy loads it; the version goes back at once.
+async function loadedFor(
+  make: string,
+  built: ReturnType<typeof applyDecisions>,
+  then: () => Promise<void>,
+) {
+  const c = await owner.connect();
+  try {
+    await c.query("BEGIN");
+    const { rows } = await c.query("SELECT version FROM vehicle_catalog_state");
+    await loadCatalog(
+      c,
+      { ...built, version: rows[0].version },
+      { scope: [make] },
+    );
+    await c.query("COMMIT");
+  } catch (e) {
+    await c.query("ROLLBACK");
+    throw e;
+  } finally {
+    c.release();
+  }
+  await then();
+}
 
 beforeAll(async () => {
   ctx = { profileId: await admin(), aal: "aal2" };
@@ -120,6 +147,7 @@ describe("what the shops typed", () => {
       "toMake",
       "toMakeId",
       "toModel",
+      "toModelId",
       "type",
     ]);
   });
@@ -217,6 +245,7 @@ describe("the names no second source confirms", () => {
 
   it("takes several «Está bien» together, all or none", async () => {
     const [a, b, c] = [`${zz}-komodo-a`, `${zz}-komodo-b`, `${zz}-komodo-c`];
+    const { waiting } = (await mine()).all;
     await decideNames(ctx, [{ id: a, shown: 0 }], "removed");
     // Drawn before that answer: none of the three is written.
     await expect(
@@ -232,10 +261,10 @@ describe("the names no second source confirms", () => {
       [b, c].map((id) => ({ id, shown: 0 })),
       "right",
     );
-    expect((await mine()).makes[0]).toMatchObject({
-      id: `${zz}-komodo`,
-      left: 0,
-    });
+    const after = await mine();
+    expect(after.makes[0]).toMatchObject({ id: `${zz}-komodo`, left: 0 });
+    // «Está bien» changes nothing: the name removed alone waits for a deploy.
+    expect(after.all.waiting).toBe(waiting + 1);
   });
 
   it("corrects one, and refuses a name with no letter or digit", async () => {
@@ -261,6 +290,7 @@ describe("the decisions' file", () => {
   it("holds each last answer that changes the catalog, by vehicle names alone", async () => {
     const file = await decisionsFile(ctx);
     expect(file.add).toContainEqual({
+      id: `taiga${tag}-cuatro-added`,
       type: "motorcycle",
       makeId: `${zz}-taiga`,
       make: TAIGA,
@@ -271,14 +301,84 @@ describe("the decisions' file", () => {
       type: "suv",
     });
     expect(file.remove).toContain(`${zz}-komodo-a`);
-    expect(file.right).toEqual(
-      expect.arrayContaining([`${zz}-komodo-b`, `${zz}-komodo-c`]),
-    );
+    expect(Object.keys(file)).toEqual(["add", "offer", "remove", "rename"]);
     expect(file.rename[`${zz}-taiga-uno`]).toBe("Uno Ñ");
     const text = JSON.stringify(file);
     expect(text).not.toContain(`no sé ${tag}`);
     expect(text).not.toContain(`Doss ${tag}`);
     expect(text).not.toContain(ctx.profileId);
+  });
+});
+
+describe("an answer changed after its file was downloaded", () => {
+  const taiga = `${zz}-taiga`;
+  const added = `taiga${tag}-cuatro-added`;
+  // The deploy of a file, over this run's make alone.
+  const deployed = (
+    file: Awaited<ReturnType<typeof decisionsFile>>,
+    then: () => Promise<void>,
+  ) =>
+    loadedFor(
+      taiga,
+      applyDecisions(
+        {
+          makes: [{ id: taiga, name: TAIGA }],
+          models: [
+            ["uno", "Uno"],
+            ["dos", "Dos"],
+            ["tres", "Tres"],
+          ].map(([id, name]) => ({
+            id: `${taiga}-${id}`,
+            make: taiga,
+            name,
+            types: ["motorcycle"],
+            from: ["f2-b"],
+          })),
+          merges: { models: {} },
+        },
+        {
+          add: file.add.filter((a) => a.makeId === taiga),
+          offer: file.offer.filter((o) => o.model.startsWith(taiga)),
+          rename: Object.fromEntries(
+            Object.entries(file.rename).filter(([id]) => id.startsWith(taiga)),
+          ),
+          remove: file.remove.filter(
+            (id) => id.startsWith(taiga) || id === added,
+          ),
+        },
+      ),
+      then,
+    );
+
+  it("waits for the next one, and the names published stay to be answered again", async () => {
+    const first = await decisionsFile(ctx);
+    const e = await group(`taiga-${tag} Cuatro`);
+    await decideEntry(ctx, e.entry, e.seq, { answer: "undone" });
+    const uno = await name(`${taiga}-uno`);
+    await decideNames(ctx, [{ id: uno.id, shown: uno.seq }], "undone");
+    await deployed(first, async () => {
+      // Out of its group's answers, and in the catalog: Administración says whether it stays.
+      expect(await group(`taiga-${tag} Cuatro`)).toMatchObject({
+        answer: null,
+      });
+      const cuatro = await name(added);
+      expect(cuatro).toMatchObject({ name: "Cuatro", answer: null });
+      expect(await name(uno.id)).toMatchObject({
+        name: "Uno Ñ",
+        answer: "corrected",
+        newName: "Uno",
+      });
+      const { waiting } = (await mine()).all;
+      await decideNames(ctx, [{ id: added, shown: cuatro.seq }], "removed");
+      expect((await mine()).all.waiting).toBe(waiting + 1);
+      await deployed(await decisionsFile(ctx), async () => {
+        expect(await name(added)).toBeUndefined();
+        expect(await name(uno.id)).toMatchObject({
+          name: "Uno",
+          answer: null,
+        });
+      });
+    });
   });
 });
 
@@ -336,7 +436,6 @@ describe("anyone but a listed admin with the second factor", () => {
     expect(await decisionsFile(other)).toEqual({
       add: [],
       offer: [],
-      right: [],
       rename: {},
       remove: [],
     });
