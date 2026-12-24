@@ -176,7 +176,7 @@ describe("the CI workflow", () => {
   it("shards the sign-in e2e, every shard running to its end", () => {
     const shards = job("auth-e2e-shard");
     expect(shards).toMatch(
-      /\n {4}strategy:\n {6}fail-fast: false\n {6}matrix:\n {8}shard: \[1, 2, 3, 4, 5\]\n/,
+      /\n {4}strategy:\n {6}fail-fast: false\n {6}matrix:\n {8}shard: \[1, 2, 3, 4, 5, 6, 7\]\n/,
     );
     expect(shards).toContain(
       "playwright test -c playwright.auth.config.ts --shard=${{ matrix.shard }}/${{ strategy.job-total }}",

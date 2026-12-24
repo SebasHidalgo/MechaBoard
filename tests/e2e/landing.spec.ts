@@ -54,9 +54,10 @@ test("a plate keeps its width as its face arrives, on Android too, which has no 
       .getPropertyValue("--font-mono")
       .split(",")
       .map((f) => bare(f.trim()));
-    await document.fonts.load(`700 40px "${families[0]}"`);
+    // Large: Linux draws each letter a whole number of pixels wide.
+    await document.fonts.load(`700 1000px "${families[0]}"`);
     const span = document.createElement("span");
-    span.style.cssText = `font:700 40px "${families[0]}";position:absolute`;
+    span.style.cssText = `font:700 1000px "${families[0]}";white-space:pre;position:absolute`;
     span.textContent = "ABC-1234";
     document.body.append(span);
     const face = [...document.styleSheets]
@@ -67,7 +68,7 @@ test("a plate keeps its width as its face arrives, on Android too, which has no 
           bare(r.style.getPropertyValue("font-family")) === "Mono Fallback",
       );
     return {
-      real: span.getBoundingClientRect().width / 8 / 40,
+      real: span.getBoundingClientRect().width / 8 / 1000,
       families,
       rule: face && {
         from: bare(face.style.getPropertyValue("src")),

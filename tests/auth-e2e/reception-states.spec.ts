@@ -11,6 +11,8 @@ const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 test.afterAll(() => db.end());
 const arrange = arranged(db);
 
+const photoButton = (page: Page) =>
+  page.locator("main button").filter({ hasText: /^Agregar una foto$/ });
 const offered = async (page: Page) => {
   const main = page.locator("main");
   const has = async (name: RegExp) =>
@@ -20,7 +22,8 @@ const offered = async (page: Page) => {
       .count()) > 0;
   return {
     correct: await has(/^Corregir/),
-    photo: await has(/^Agregar una foto$/),
+    // In the page from the server, and shown once its scripts arrive: read either way.
+    photo: (await photoButton(page).count()) > 0,
     estimate: await has(/^(Poner|Cambiar) fecha estimada$/),
     void: await has(/^Anular recepción$/),
     link: await has(/^(Crear|Reenviar) enlace$/),
@@ -101,6 +104,7 @@ test("received and pending offer every action; voided or with its customer erase
     await page.goto(`/app/recepciones/${id}`);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     expect(await offered(page), id).toEqual(expected);
+    if (expected.photo) await expect(photoButton(page)).toBeVisible();
   }
 
   const GONE = "Los datos de su cliente se borraron";
