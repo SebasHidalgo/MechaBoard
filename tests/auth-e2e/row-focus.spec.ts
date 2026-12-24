@@ -1,11 +1,13 @@
 import { createHash } from "node:crypto";
-import type { Page } from "@playwright/test";
+import type { Page, Route } from "@playwright/test";
 import pg from "pg";
 import { signIn } from "../support/auth";
-import { arranged } from "../support/damages";
-import { linked } from "../support/link-code";
+import { arranged, stepUrl } from "../support/damages";
+import { codeField, linked } from "../support/link-code";
+import { receiveAsOwner } from "../support/received";
 import { choose } from "../support/select";
 import { expect, test } from "../support/test";
+import { toast } from "../support/toasts";
 import { stamp } from "../support/unique";
 
 // F2-K: a confirmed dialog gives the focus back to its button, and when that button's row then goes, to its list's heading; never lost to the page. With reduced motion the dialog is gone at once and the row after it, every time.
@@ -98,4 +100,87 @@ test("«Crear enlace» keeps the focus: on its button in Equipo, and in its sect
   ).toBeVisible();
   await expect(create).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Entrega" })).toBeFocused();
+});
+
+/** Pressed by the keyboard, its answer held at the door: the button waits and keeps the focus; then the answer goes on. */
+async function keptWhileItWaits(page: Page, name: string | RegExp) {
+  let release = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  const hold = async (r: Route) => {
+    if (r.request().method() === "POST") await held;
+    await r.continue().catch(() => {});
+  };
+  await page.route("**/*", hold);
+  const button = await page
+    .getByRole("button", { name, exact: true })
+    .filter({ visible: true })
+    .elementHandle();
+  await button!.focus();
+  const sent = page.waitForRequest((r) => r.method() === "POST");
+  await page.keyboard.press("Enter");
+  await sent;
+  await expect
+    .poll(() => button!.getAttribute("aria-busy"), { message: `${name} waits` })
+    .toBe("true");
+  expect(
+    await button!.evaluate((b) => document.activeElement === b),
+    `${name} keeps the focus`,
+  ).toBe(true);
+  // A second press meanwhile sends nothing more.
+  let more = 0;
+  page.on("request", (r) => (more += r.method() === "POST" ? 1 : 0));
+  await page.keyboard.press("Enter");
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
+  expect(more, `${name} pressed twice`).toBe(0);
+  release();
+  await page.unroute("**/*", hold);
+}
+
+test("every button that saves keeps the focus while it waits: signing in, receiving, voiding (F2-L)", async ({
+  page,
+}) => {
+  const t = await team("focoEspera");
+  await page.goto("/entrar");
+  await page.getByLabel("Correo").fill(t.reception.email);
+  await keptWhileItWaits(page, "Enviarme un código");
+  await expect(page).toHaveURL(/\/entrar\/codigo/);
+
+  await signIn(page, t.reception.email);
+  const d = await arrange.draft(t);
+  await page.goto(stepUrl(d.id, 3));
+  await keptWhileItWaits(page, "Seguir");
+  await expect(page).toHaveURL(/&paso=4$/);
+  await keptWhileItWaits(page, "Atrás");
+  await expect(page).toHaveURL(/&paso=3$/);
+
+  // Received at the counter, the customer without an email: their link asks for one.
+  const counter = await arrange.draft(t);
+  await receiveAsOwner(db, "id = $1", [counter.id], { set: "damages = '[]'" });
+  await page.goto(`/app/recepciones/${counter.id}`);
+  await page
+    .getByLabel("Correo del cliente")
+    .fill(`foco.${stamp()}@mechaboard.test`);
+  await keptWhileItWaits(page, "Guardar correo");
+  await expect(toast(page, "status", /correo/i)).toBeVisible();
+
+  const { path } = await linked(arrange, t);
+  await page.goto(path);
+  await keptWhileItWaits(page, "Enviarme el código");
+  await expect(codeField(page)).toBeVisible();
+});
+
+test("a dialog's button keeps the focus while it waits (F2-L)", async ({
+  page,
+}) => {
+  const t = await team("focoDialogo");
+  const { id } = await linked(arrange, t);
+  await signIn(page, t.owner.email);
+  await page.goto(`/app/recepciones/${id}/anular`);
+  await page
+    .getByRole("textbox", { name: "Por qué la anula" })
+    .fill("Se recibió dos veces.");
+  await page.getByRole("button", { name: "Anular recepción" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await keptWhileItWaits(page, "Sí, anular");
+  await expect(page).toHaveURL(new RegExp(`/app/recepciones/${id}`));
 });

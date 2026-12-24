@@ -92,8 +92,7 @@ export function LinkEmailForm({
       <Button
         type="submit"
         size="lg"
-        disabled={pending}
-        aria-busy={pending || undefined}
+        pending={pending}
         className="w-full sm:w-auto sm:justify-self-start"
       >
         {pending ? "Guardando…" : "Guardar correo"}

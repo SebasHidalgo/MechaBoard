@@ -20,8 +20,7 @@ export function SubmitButton({
       type="submit"
       size="lg"
       variant={variant}
-      disabled={pending}
-      aria-busy={pending || undefined}
+      pending={pending}
       className={cn("w-full sm:w-auto sm:justify-self-start", className)}
     >
       {pending ? "Enviando…" : children}

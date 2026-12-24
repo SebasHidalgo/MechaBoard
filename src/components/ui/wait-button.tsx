@@ -38,7 +38,7 @@ export function WaitButton({
   ...button
 }: Omit<
   React.ComponentProps<typeof Button>,
-  "asChild" | "children" | "disabled" | "type"
+  "asChild" | "children" | "disabled" | "pending" | "type"
 > & {
   // Seconds left as the server counted them.
   wait: number;
@@ -59,12 +59,7 @@ export function WaitButton({
       </p>
     );
   return (
-    <Button
-      type="submit"
-      disabled={pending || left > 0}
-      aria-busy={pending || undefined}
-      {...button}
-    >
+    <Button type="submit" disabled={left > 0} pending={pending} {...button}>
       {icon}
       {left > 0 ? (
         <span>

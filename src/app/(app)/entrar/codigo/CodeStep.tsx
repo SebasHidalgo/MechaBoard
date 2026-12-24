@@ -165,7 +165,7 @@ export function CodeStep({
           value="verify"
           size="lg"
           className="w-full"
-          disabled={pending}
+          pending={pending}
         >
           {pending ? "Revisando…" : "Entrar"}
         </Button>
@@ -189,7 +189,7 @@ export function CodeStep({
             variant="outline"
             size="sm"
             className="px-2"
-            disabled={pending}
+            pending={pending}
           >
             <ArrowLeft aria-hidden="true" weight="bold" />
             Usar otro correo

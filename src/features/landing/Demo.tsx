@@ -317,7 +317,7 @@ export function Demo({
                     before={before("consentimiento")}
                   />
                 </div>
-                <Button type="submit" size="lg" disabled={pending}>
+                <Button type="submit" size="lg" pending={pending}>
                   {pending ? "Enviando…" : CTA}
                 </Button>
               </form>

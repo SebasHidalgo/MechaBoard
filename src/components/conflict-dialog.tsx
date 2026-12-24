@@ -82,7 +82,7 @@ export function ConflictDialog({
                 type="button"
                 variant="ghost"
                 size="md"
-                disabled={saving}
+                pending={saving}
                 aria-label="Decidir después"
                 className="-mt-1 -mr-2 px-2"
               >
@@ -96,7 +96,7 @@ export function ConflictDialog({
               type="button"
               variant="outline"
               size="md"
-              disabled={saving}
+              pending={saving}
               onClick={onTheirs}
             >
               Usar lo de {other.of}
@@ -106,10 +106,9 @@ export function ConflictDialog({
               <Button
                 type="button"
                 size="md"
-                disabled={saving}
-                aria-busy={saving || undefined}
+                pending={saving}
                 onClick={onMine}
-                className="disabled:border-border-strong disabled:bg-primary disabled:text-primary-foreground"
+                className="aria-disabled:border-border-strong aria-disabled:bg-primary aria-disabled:text-primary-foreground"
               >
                 {saving && (
                   <CircleNotch

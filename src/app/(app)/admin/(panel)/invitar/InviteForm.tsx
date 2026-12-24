@@ -202,7 +202,7 @@ export function InviteForm({
           </div>
         </>
       )}
-      <Button type="submit" size="lg" className="w-full" disabled={pending}>
+      <Button type="submit" size="lg" className="w-full" pending={pending}>
         Revisar y mandar
       </Button>
     </form>

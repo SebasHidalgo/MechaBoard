@@ -107,8 +107,7 @@ export function EraseForm({
             type="submit"
             variant="destructive"
             size="lg"
-            disabled={pending}
-            aria-busy={pending || undefined}
+            pending={pending}
             className="w-full"
           >
             {pending ? "Borrando…" : "Borrar para siempre"}

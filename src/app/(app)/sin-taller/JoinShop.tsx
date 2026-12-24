@@ -86,7 +86,7 @@ export function JoinShop({
             )}
           </>
         )}
-        <Button type="submit" size="lg" className="w-full" disabled={pending}>
+        <Button type="submit" size="lg" className="w-full" pending={pending}>
           {pending ? "Entrando…" : "Aceptar y entrar"}
         </Button>
       </form>

@@ -32,7 +32,7 @@ export function CodeOffer({
         <input type="hidden" name="formToken" value={formToken} />
         <input type="hidden" name="token" value={token} />
         {next && <input type="hidden" name="next" value={next} />}
-        <Button type="submit" size="lg" className="w-full" disabled={pending}>
+        <Button type="submit" size="lg" className="w-full" pending={pending}>
           {pending ? "Enviando…" : "Enviarme un código"}
         </Button>
       </form>

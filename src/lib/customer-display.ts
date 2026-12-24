@@ -2,7 +2,15 @@ import type { IdType, VehicleType } from "./customers";
 import { brand } from "./brand";
 import { worldShown } from "./input-format";
 import { receptionNumber } from "./acceptance";
-import { type Line, type Part, line, linked, memberHref } from "./line";
+import {
+  fieldsNamed,
+  type Line,
+  type Part,
+  line,
+  linked,
+  memberHref,
+  unknownEvent,
+} from "./line";
 
 // How the screens show what the database stores (docs/f2.md, R1 and R5); the stored form never changes.
 
@@ -116,7 +124,6 @@ export function vehicleLine(v: {
     .join(" · ");
 }
 
-const list = new Intl.ListFormat("es", { type: "conjunction" });
 // The trail names fields, never values (customers_log, vehicles_log).
 const CUSTOMER_FIELDS: Record<string, string> = {
   kind: "si es persona o empresa",
@@ -140,8 +147,6 @@ const VEHICLE_FIELDS: Record<string, string> = {
   fuel: "el combustible",
   engine: "el motor",
 };
-const fields = (detail: string | null, names: Record<string, string>) =>
-  list.format((detail ?? "").split(",").map((f) => names[f] ?? f));
 
 // What the viewer may open: Equipo is for the roles that see it; customers and vehicles for every role.
 type TrailLinks = { team: boolean };
@@ -203,7 +208,7 @@ export function trailLine(
     case "customer.created":
       return line`${actor} agregó el cliente.`;
     case "customer.updated":
-      return line`${actor} cambió ${fields(e.detail, CUSTOMER_FIELDS)}.`;
+      return line`${actor} cambió ${fieldsNamed(e.detail, CUSTOMER_FIELDS)}.`;
     case "customer.erased":
       return line`${actor} borró los datos del cliente.`;
     // R15 (F2-K2): 30 days after its notice, by no person.
@@ -236,7 +241,7 @@ export function trailLine(
         ...line`: recepción ${receptionOf(e.reception)}.`,
       ];
     default:
-      return line`${actor}: ${e.action}.`;
+      return unknownEvent(actor);
   }
 }
 
@@ -261,7 +266,7 @@ export function receptionRecordLine(
       return [
         ...line`${actor} ${REPLACED}`,
         ...which,
-        `: ${fields(e.detail, RECEPTION_FIELDS)}.`,
+        `: ${fieldsNamed(e.detail, RECEPTION_FIELDS)}.`,
       ];
     case "reception.corrected":
     case "reception.voided":
@@ -269,7 +274,7 @@ export function receptionRecordLine(
         ...line`${actor} ${DONE[e.action]} la recepción ${receptionOf(e.reception)}`,
         ...which,
         e.action === "reception.corrected"
-          ? `: ${fields(e.detail, CORRECTED_FIELDS)}.`
+          ? `: ${fieldsNamed(e.detail, CORRECTED_FIELDS)}.`
           : ".",
       ];
     case "reception.estimated":
@@ -287,7 +292,7 @@ export function receptionRecordLine(
         WHY_DISCARDED[e.action],
       ];
     default:
-      return line`${actor}: ${e.action}.`;
+      return unknownEvent(actor);
   }
 }
 
@@ -336,7 +341,7 @@ export function vehicleTrailLine(
     case "vehicle.created":
       return line`${actor} agregó el vehículo a ${customerOf(e.customer)}.`;
     case "vehicle.updated":
-      return line`${actor} cambió ${fields(e.detail, VEHICLE_FIELDS)}.`;
+      return line`${actor} cambió ${fieldsNamed(e.detail, VEHICLE_FIELDS)}.`;
     case "vehicle.owner_changed":
       return e.other
         ? line`${actor} cambió el dueño: de ${customerOf(e.other)} a ${customerOf(e.customer)}.`
@@ -344,6 +349,6 @@ export function vehicleTrailLine(
     case "reception.received":
       return line`${actor} lo recibió: recepción ${receptionOf(e.reception)}.`;
     default:
-      return line`${actor}: ${e.action}.`;
+      return unknownEvent(actor);
   }
 }

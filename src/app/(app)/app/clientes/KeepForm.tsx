@@ -1,6 +1,6 @@
 "use client";
 
-import { PressButton } from "@/components/ui/press-button";
+import { Button } from "@/components/ui/button";
 import { flashOf } from "@/lib/flash";
 import { fields, useAction } from "@/lib/use-action";
 import { useHydrated } from "@/lib/use-hydrated";
@@ -32,7 +32,7 @@ export function KeepForm({
     >
       <input type="hidden" name="shopId" value={shopId} />
       <input type="hidden" name="customerId" value={customerId} />
-      <PressButton
+      <Button
         type="submit"
         variant="outline"
         size="sm"
@@ -40,7 +40,7 @@ export function KeepForm({
         aria-label={`Conservar los datos de ${name}`}
       >
         {pending ? "Un momento…" : "Conservar"}
-      </PressButton>
+      </Button>
     </form>
   );
 }

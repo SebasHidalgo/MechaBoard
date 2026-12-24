@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
 import { useKept } from "@/components/kept-form";
 import { useSavedElsewhere, type Saved } from "@/components/saved-elsewhere";
 import { AnswerToast, ToastGone } from "@/components/ui/toast";
@@ -8,7 +9,6 @@ import { refusalToast } from "@/lib/answer";
 import { asSent } from "@/lib/as-sent";
 import { shopParts, type ShopFormValues } from "@/lib/form-parts";
 import { staleSafe } from "@/lib/stale-action";
-import { PressButton } from "@/components/ui/press-button";
 import { useHydrated } from "@/lib/use-hydrated";
 import {
   SHOP_FIELDS,
@@ -123,16 +123,15 @@ export function ShopDetails({
         />
       </fieldset>
       {elsewhere.notice}
-      <PressButton
+      <Button
         type="submit"
         size="lg"
         className="w-full aria-disabled:cursor-default sm:w-auto sm:justify-self-start"
         // Before the scripts run there is no telling a change: the button stays on.
         pending={pending || (live && unchanged)}
-        aria-busy={pending || undefined}
       >
         {pending ? "Guardando…" : "Guardar cambios"}
-      </PressButton>
+      </Button>
     </form>
   );
 }

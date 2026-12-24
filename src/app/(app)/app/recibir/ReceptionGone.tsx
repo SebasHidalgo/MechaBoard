@@ -214,8 +214,7 @@ export function ReceptionGone({
             type="button"
             size="lg"
             onClick={restart}
-            disabled={pending}
-            aria-busy={pending || undefined}
+            pending={pending}
             className="flex-1"
           >
             {pending ? "Empezando…" : "Empezar otra con esto"}

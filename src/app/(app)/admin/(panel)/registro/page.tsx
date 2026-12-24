@@ -1,19 +1,14 @@
 import { ListChecks } from "@phosphor-icons/react/dist/ssr";
 import { connection } from "next/server";
-import { Email } from "@/components/ui/email";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
 import { PageSize } from "@/components/ui/page-size";
 import { Pagination } from "@/components/ui/pagination";
 import { adminSession, adminTitle } from "@/server/modules/admin/access";
-import {
-  adminLog,
-  type AdminLogEntry,
-} from "@/server/modules/admin/invitations";
+import { adminLog } from "@/server/modules/admin/invitations";
 import { HISTORY_CAP, HISTORY_SIZES, historySize } from "@/shared/history";
 import { Empty, Facts, hour, longDay } from "../parts";
-import { TrailText } from "@/components/ui/trail-text";
-import { linked } from "@/lib/line";
+import { registroSentence } from "./sentence";
 
 export const generateMetadata = adminTitle({
   title: "Registro",
@@ -24,57 +19,6 @@ export const instant = false;
 const HERE = "/admin/registro";
 const one = (v: string | string[] | undefined) =>
   typeof v === "string" ? v : undefined;
-
-// The address in full from the invitation while it exists; after, the log's own masked one (/privacidad).
-function sentence(e: AdminLogEntry) {
-  const who = e.actorName ?? "Alguien que ya no está";
-  const address = e.email ?? e.emailMasked;
-  const to = address ? <Email address={address} /> : "un correo";
-  // Its shop links to the row Administración lists: Talleres once open, else the invitation's.
-  const href = e.shopId
-    ? `/admin/talleres#taller-${e.shopId}`
-    : e.invitationListed
-      ? `/admin/invitaciones#invitacion-${e.invitationId}`
-      : null;
-  const shop = e.shopName ? (
-    <TrailText line={[linked(e.shopName, href)]} />
-  ) : (
-    "un taller"
-  );
-  switch (e.action) {
-    case "invitation.created":
-      return (
-        <>
-          {who} escribió una invitación a {to} para abrir {shop}.
-        </>
-      );
-    case "invitation.sent":
-      return (
-        <>
-          {who} mandó la invitación a {to} para abrir {shop}.
-        </>
-      );
-    case "invitation.resent":
-      return (
-        <>
-          {who} mandó otra vez la invitación a {to} ({shop}), con un enlace
-          nuevo.
-        </>
-      );
-    case "invitation.revoked":
-      return (
-        <>
-          {who} anuló la invitación a {to} ({shop}).
-        </>
-      );
-    case "invitation.used":
-      return (
-        <>
-          {who} usó su invitación y abrió {shop}.
-        </>
-      );
-  }
-}
 
 // What Administración did, as the database wrote it (amendment 6), day by day and a page at a time as Historial (F2-F).
 export default async function Page({
@@ -149,7 +93,7 @@ export default async function Page({
                       {hour(e.createdAt)}
                     </time>
                     <div className="min-w-0">
-                      <p>{sentence(e)}</p>
+                      <p>{registroSentence(e)}</p>
                       {e.invitationGone && (
                         <p className="text-app-label text-ink-muted">
                           La invitación ya se borró: del correo queda solo esta
