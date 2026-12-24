@@ -1,3 +1,41 @@
+/** No contact or project in it: a plain name (docs/f2.md, "The catalog"). */
+export const AGENT = "vehicle-catalog-build/1.0 (node fetch)";
+/** Where Wikidata's answers by exact label are kept (tools/catalog/search.mjs). */
+export const LABELS = "data.local/catalog/wikidata/labels";
+
+/** A make's other names in each source, by its id: only the ones that are the same maker; vPIC's may go on («Hisun Motors Corp.,USA»). @type {Record<string, { vpic?: string[], wikidata?: string[] }>} */
+export const ALSO = {
+  bajaj: { vpic: ["Bajaj Auto"] },
+  caterpillar: { wikidata: ["Caterpillar Corporation"] },
+  "golden-dragon": { wikidata: ["Xiamen Golden Dragon Bus"] },
+  hisun: { vpic: ["Hisun Motors"] },
+  hino: { wikidata: ["Hino Motors, Ltd."] },
+  jac: { wikidata: ["JAC Motors", "Anhui Jianghuai Automobile"] },
+  jmc: { wikidata: ["Jiangling Motors", "Jiangling Motors Corporation"] },
+  "king-long": { wikidata: ["King Long United Automotive Industry"] },
+  komatsu: { wikidata: ["Komatsu Limited", "Komatsu Ltd."] },
+  kubota: { wikidata: ["Kubota Corporation"] },
+  lifan: { vpic: ["Lifan Industry"] },
+  "mv-agusta": { vpic: ["MV Agusta Motor"] },
+  "new-holland": { wikidata: ["New Holland Agriculture"] },
+  "royal-enfield": { vpic: ["Royal Enfield Highway Motorcycle"] },
+  sany: {
+    vpic: ["Sany Heavy Industry"],
+    wikidata: ["Sany Heavy Industry"],
+  },
+  sinotruk: {
+    wikidata: ["China National Heavy Duty Truck Group", "Sinotruk (Hong Kong)"],
+  },
+  sterling: { vpic: ["Sterling Truck"], wikidata: ["Sterling Trucks"] },
+  "thomas-built": { wikidata: ["Thomas Built Buses"], vpic: ["Thomas"] },
+  um: {
+    vpic: ["UM Motorcycles"],
+    wikidata: ["UM Motorcycles", "United Motors"],
+  },
+  volvo: { vpic: ["Volvo Truck"], wikidata: ["Volvo Buses", "Volvo Trucks"] },
+  zontes: { wikidata: ["Guangdong Tayo Motorcycle Technology"] },
+};
+
 // What each source's own class can say of our types (docs/f2.md, "The catalog"): a model confirmed by one is named there.
 
 // vPIC's vehicle types (vpic.nhtsa.dot.gov, U.S. Government work): coarse, so each covers several of ours.

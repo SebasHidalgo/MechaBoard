@@ -3,13 +3,14 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import {
   RAW,
+  confirms,
   fold,
   modelId,
   readCurated,
   readSeed,
   vehicleTypes,
 } from "./inputs.mjs";
-import { VPIC_TYPES, WIKIDATA_CLASSES } from "./sources.mjs";
+import { ALSO, LABELS, VPIC_TYPES, WIKIDATA_CLASSES } from "./sources.mjs";
 
 const OUT = "prisma/catalog/catalog.json";
 const HISTORY = "prisma/catalog/versions.txt";
@@ -184,13 +185,53 @@ for (const make of makes.values()) {
   }
 }
 
+// Each name again, against every model a source has for the make and the exact names Wikidata knows, whatever the class (F2-L).
+const read = (path) =>
+  existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : null;
+const VEHICLE =
+  /motor|scooter|moped|\bcars?\b|auto|vehicle|truck|lorry|\bbus|coach|tractor|pickup|\bvan\b|suv|sedan|hatchback|excavator|loader|bulldozer|grader|machine|quad|atv|bike|crossover|fastback|coup[eé]|wagon|\bmpv\b/i;
+const labels = (existsSync(LABELS) ? readdirSync(LABELS) : [])
+  .flatMap((f) => read(`${LABELS}/${f}`).results.bindings)
+  .filter((r) => !r.about || VEHICLE.test(r.about.value))
+  .map((r) => r.label.value);
+for (const make of makes.values()) {
+  const also = ALSO[make.id] ?? {};
+  const file = (name) => encodeURIComponent(name.toLowerCase());
+  const named = {
+    vpic: [make.name, ...(also.vpic ?? [])].flatMap((name) =>
+      (read(`${RAW}/vpic/${file(name)}/all-models.json`)?.Results ?? [])
+        .filter((r) =>
+          name === make.name
+            ? fold(r.Make_Name) === fold(name)
+            : fold(r.Make_Name).startsWith(fold(name)),
+        )
+        .map((r) => String(r.Model_Name)),
+    ),
+    wikidata: [make.name, ...(also.wikidata ?? [])].flatMap((name) =>
+      (
+        read(`${RAW}/wikidata/makers/${file(name)}.json`)?.results.bindings ??
+        []
+      ).map((r) => r.label.value),
+    ),
+  };
+  for (const m of models.filter((x) => x.make === make.id)) {
+    if (confirms(make.name, m.name, named.vpic)) note(m, "vpic", []);
+    if (confirms(make.name, m.name, [...named.wikidata, ...labels]))
+      note(m, "wikidata", []);
+  }
+}
+
 const disagreements = [];
 for (const m of models) {
   const e = evidence.get(m.id) ?? {};
   for (const source of ["wikidata", "vpic"]) {
     if (!e[source]) continue;
     if (!m.from.includes(source)) m.from.push(source);
-    if (!m.types.some((t) => e[source].has(t)) && !curated.reviewed?.[m.id])
+    if (
+      e[source].size &&
+      !m.types.some((t) => e[source].has(t)) &&
+      !curated.reviewed?.[m.id]
+    )
       disagreements.push(`${m.id} [${m.types}] ${source}: ${[...e[source]]}`);
   }
 }

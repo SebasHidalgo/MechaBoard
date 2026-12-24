@@ -33,6 +33,48 @@
     },
     "energica": {
       "name": "Enérgica"
+    },
+    "massey-ferguson": {
+      "name": "Massey Ferguson"
+    },
+    "case-ih": {
+      "name": "Case IH"
+    },
+    "deutz-fahr": {
+      "name": "Deutz-Fahr"
+    },
+    "valtra": {
+      "name": "Valtra"
+    },
+    "bobcat": {
+      "name": "Bobcat"
+    },
+    "shantui": {
+      "name": "Shantui"
+    },
+    "manitou": {
+      "name": "Manitou"
+    },
+    "case": {
+      "name": "Case"
+    },
+    "xcmg": {
+      "name": "XCMG"
+    },
+    "develon": {
+      "name": "Develon"
+    },
+    "doosan": {
+      "name": "Doosan"
+    },
+    "hyster": {
+      "name": "Hyster"
+    },
+    "yale": {
+      "name": "Yale"
+    },
+    "shacman": {
+      "name": "Shacman"
     }
   },
   "models": {
@@ -392,6 +434,21 @@
       },
       "Serie 6M": {
         "types": ["special_equipment"]
+      },
+      "5055E": {
+        "types": ["special_equipment"]
+      },
+      "5075E": {
+        "types": ["special_equipment"]
+      },
+      "6603": {
+        "types": ["special_equipment"]
+      },
+      "6110J": {
+        "types": ["special_equipment"]
+      },
+      "Serie 6R": {
+        "types": ["special_equipment"]
       }
     },
     "new-holland": {
@@ -448,6 +505,18 @@
         "types": ["special_equipment"]
       },
       "L225": {
+        "types": ["special_equipment"]
+      },
+      "L3400": {
+        "types": ["special_equipment"]
+      },
+      "M6": {
+        "types": ["special_equipment"]
+      },
+      "M7040": {
+        "types": ["special_equipment"]
+      },
+      "M9540": {
         "types": ["special_equipment"]
       }
     },
@@ -561,6 +630,287 @@
       "Volksbus": {
         "types": ["bus"]
       }
+    },
+    "massey-ferguson": {
+      "MF 50": {
+        "types": ["special_equipment"]
+      },
+      "MF 65": {
+        "types": ["special_equipment"]
+      },
+      "MF 135": {
+        "types": ["special_equipment"]
+      },
+      "MF 165": {
+        "types": ["special_equipment"]
+      },
+      "MF 265": {
+        "types": ["special_equipment"]
+      },
+      "MF 275": {
+        "types": ["special_equipment"]
+      },
+      "MF 285": {
+        "types": ["special_equipment"]
+      },
+      "MF 290": {
+        "types": ["special_equipment"]
+      },
+      "MF 4275": {
+        "types": ["special_equipment"]
+      }
+    },
+    "case-ih": {
+      "Farmall": {
+        "types": ["special_equipment"]
+      },
+      "Maxxum": {
+        "types": ["special_equipment"]
+      },
+      "Puma": {
+        "types": ["special_equipment"]
+      },
+      "Magnum": {
+        "types": ["special_equipment"]
+      }
+    },
+    "deutz-fahr": {
+      "Agrofarm": {
+        "types": ["special_equipment"]
+      },
+      "Agrotron": {
+        "types": ["special_equipment"]
+      },
+      "AgroXtra": {
+        "types": ["special_equipment"]
+      }
+    },
+    "valtra": {
+      "A950": {
+        "types": ["special_equipment"]
+      },
+      "BH180": {
+        "types": ["special_equipment"]
+      },
+      "BM125i": {
+        "types": ["special_equipment"]
+      }
+    },
+    "bobcat": {
+      "S130": {
+        "types": ["special_equipment"]
+      },
+      "S185": {
+        "types": ["special_equipment"]
+      },
+      "S450": {
+        "types": ["special_equipment"]
+      },
+      "S570": {
+        "types": ["special_equipment"]
+      },
+      "S650": {
+        "types": ["special_equipment"]
+      },
+      "T590": {
+        "types": ["special_equipment"]
+      },
+      "E35": {
+        "types": ["special_equipment"]
+      }
+    },
+    "shantui": {
+      "SD13": {
+        "types": ["special_equipment"]
+      },
+      "SD16": {
+        "types": ["special_equipment"]
+      },
+      "SD22": {
+        "types": ["special_equipment"]
+      }
+    },
+    "manitou": {
+      "MLT 735": {
+        "types": ["special_equipment"]
+      },
+      "MT 625": {
+        "types": ["special_equipment"]
+      },
+      "MT 1840": {
+        "types": ["special_equipment"]
+      }
+    },
+    "case": {
+      "580K": {
+        "types": ["special_equipment"]
+      },
+      "580L": {
+        "types": ["special_equipment"]
+      },
+      "580M": {
+        "types": ["special_equipment"]
+      },
+      "580N": {
+        "types": ["special_equipment"]
+      }
+    },
+    "xcmg": {
+      "GR165": {
+        "types": ["special_equipment"]
+      },
+      "LW300KN": {
+        "types": ["special_equipment"]
+      },
+      "XE215C": {
+        "types": ["special_equipment"]
+      }
+    },
+    "develon": {
+      "DL250": {
+        "types": ["special_equipment"]
+      },
+      "DX140LC": {
+        "types": ["special_equipment"]
+      },
+      "DX225LC": {
+        "types": ["special_equipment"]
+      }
+    },
+    "doosan": {
+      "DL250": {
+        "types": ["special_equipment"]
+      },
+      "DX140LC": {
+        "types": ["special_equipment"]
+      },
+      "DX225LC": {
+        "types": ["special_equipment"]
+      }
+    },
+    "hyster": {
+      "H50FT": {
+        "types": ["special_equipment"]
+      },
+      "H50XT": {
+        "types": ["special_equipment"]
+      }
+    },
+    "yale": {
+      "GLP050VX": {
+        "types": ["special_equipment"]
+      }
+    },
+    "shacman": {
+      "F2000": {
+        "types": ["heavy_truck", "tractor_unit"]
+      },
+      "F3000": {
+        "types": ["heavy_truck", "tractor_unit"]
+      },
+      "H3000": {
+        "types": ["heavy_truck"]
+      },
+      "L3000": {
+        "types": ["heavy_truck"]
+      },
+      "X3000": {
+        "types": ["heavy_truck", "tractor_unit"]
+      }
+    },
+    "ford": {
+      "3000": {
+        "types": ["special_equipment"]
+      },
+      "4000": {
+        "types": ["special_equipment"]
+      },
+      "5000": {
+        "types": ["special_equipment"]
+      },
+      "6600": {
+        "types": ["special_equipment"]
+      },
+      "6610": {
+        "types": ["special_equipment"]
+      },
+      "7610": {
+        "types": ["special_equipment"]
+      }
+    },
+    "volvo": {
+      "A30": {
+        "types": ["special_equipment"]
+      },
+      "A40": {
+        "types": ["special_equipment"]
+      },
+      "BL60": {
+        "types": ["special_equipment"]
+      },
+      "BL70": {
+        "types": ["special_equipment"]
+      },
+      "EC140": {
+        "types": ["special_equipment"]
+      },
+      "EC210": {
+        "types": ["special_equipment"]
+      },
+      "EC220": {
+        "types": ["special_equipment"]
+      },
+      "G940": {
+        "types": ["special_equipment"]
+      },
+      "L60": {
+        "types": ["special_equipment"]
+      },
+      "L90": {
+        "types": ["special_equipment"]
+      },
+      "L120": {
+        "types": ["special_equipment"]
+      },
+      "SD110": {
+        "types": ["special_equipment"]
+      }
+    },
+    "toyota": {
+      "8FG25": {
+        "types": ["special_equipment"]
+      },
+      "8FGU25": {
+        "types": ["special_equipment"]
+      }
+    },
+    "bajaj": {
+      "Maxima": {
+        "types": ["other"]
+      }
+    },
+    "tvs": {
+      "King": {
+        "types": ["other"]
+      }
+    },
+    "aprilia": {
+      "Scarabeo": {
+        "types": ["motorcycle", "moped"]
+      },
+      "SR 50": {
+        "types": ["moped"]
+      }
+    },
+    "kymco": {
+      "Vitality": {
+        "types": ["moped"]
+      }
+    },
+    "sym": {
+      "DD50": {
+        "types": ["moped"]
+      }
     }
   },
   "merges": {
@@ -587,7 +937,8 @@
     ],
     "john-deere": [
       "https://matra.co.cr/promociones/tractor-agricola-john-deere-5090e",
-      "https://delfino.cr/2024/11/matra-revela-como-sus-equipos-generan-ahorros-de-hasta-un-40-en-combustible-y-elevan-la-productividad-para-el-sector-agricola"
+      "https://delfino.cr/2024/11/matra-revela-como-sus-equipos-generan-ahorros-de-hasta-un-40-en-combustible-y-elevan-la-productividad-para-el-sector-agricola",
+      "F2-L: Wikidata, vPIC or curated from what is known of the Costa Rican market; no page"
     ],
     "new-holland": ["https://agromec.cr/tractores-nuevos"],
     "landini": [
@@ -595,7 +946,8 @@
       "https://www.tecnoagricola.cr/usados.html"
     ],
     "kubota": [
-      "https://www.elfinancierocr.com/negocios/cuantas-marcas-de-carros-hay-en-costa-rica-cuales/3PHFWFRITBGAZAYWTER436TH6I/story/"
+      "https://www.elfinancierocr.com/negocios/cuantas-marcas-de-carros-hay-en-costa-rica-cuales/3PHFWFRITBGAZAYWTER436TH6I/story/",
+      "F2-L: Wikidata, vPIC or curated from what is known of the Costa Rican market; no page"
     ],
     "claas": ["https://www.costarica.claas.com/cl-pw-es"],
     "takana": [
@@ -640,6 +992,72 @@
     ],
     "maxus": [
       "https://delfino.cr/2026/04/vehiculos-de-trabajo-disenados-para-mover-la-economia-del-pais-presenta-andes-motor-en-expomovil-2026"
+    ],
+    "massey-ferguson": [
+      "F2-L: Wikidata, vPIC or curated from what is known of the Costa Rican market; no page"
+    ],
+    "case-ih": [
+      "F2-L: Wikidata, vPIC or curated from what is known of the Costa Rican market; no page"
+    ],
+    "deutz-fahr": [
+      "F2-L: Wikidata, vPIC or curated from what is known of the Costa Rican market; no page"
+    ],
+    "valtra": [
+      "F2-L: Wikidata, vPIC or curated from what is known of the Costa Rican market; no page"
+    ],
+    "bobcat": [
+      "F2-L: Wikidata, vPIC or curated from what is known of the Costa Rican market; no page"
+    ],
+    "shantui": [
+      "F2-L: Wikidata, vPIC or curated from what is known of the Costa Rican market; no page"
+    ],
+    "manitou": [
+      "F2-L: Wikidata, vPIC or curated from what is known of the Costa Rican market; no page"
+    ],
+    "case": [
+      "F2-L: Wikidata, vPIC or curated from what is known of the Costa Rican market; no page"
+    ],
+    "xcmg": [
+      "F2-L: Wikidata, vPIC or curated from what is known of the Costa Rican market; no page"
+    ],
+    "develon": [
+      "F2-L: Wikidata, vPIC or curated from what is known of the Costa Rican market; no page"
+    ],
+    "doosan": [
+      "F2-L: Wikidata, vPIC or curated from what is known of the Costa Rican market; no page"
+    ],
+    "hyster": [
+      "F2-L: Wikidata, vPIC or curated from what is known of the Costa Rican market; no page"
+    ],
+    "yale": [
+      "F2-L: Wikidata, vPIC or curated from what is known of the Costa Rican market; no page"
+    ],
+    "shacman": [
+      "F2-L: Wikidata, vPIC or curated from what is known of the Costa Rican market; no page"
+    ],
+    "ford": [
+      "F2-L: Wikidata, vPIC or curated from what is known of the Costa Rican market; no page"
+    ],
+    "volvo": [
+      "F2-L: Wikidata, vPIC or curated from what is known of the Costa Rican market; no page"
+    ],
+    "toyota": [
+      "F2-L: Wikidata, vPIC or curated from what is known of the Costa Rican market; no page"
+    ],
+    "bajaj": [
+      "F2-L: Wikidata, vPIC or curated from what is known of the Costa Rican market; no page"
+    ],
+    "tvs": [
+      "F2-L: Wikidata, vPIC or curated from what is known of the Costa Rican market; no page"
+    ],
+    "aprilia": [
+      "F2-L: Wikidata, vPIC or curated from what is known of the Costa Rican market; no page"
+    ],
+    "kymco": [
+      "F2-L: Wikidata, vPIC or curated from what is known of the Costa Rican market; no page"
+    ],
+    "sym": [
+      "F2-L: Wikidata, vPIC or curated from what is known of the Costa Rican market; no page"
     ]
   }
 }

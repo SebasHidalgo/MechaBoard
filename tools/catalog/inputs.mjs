@@ -63,3 +63,45 @@ export const fold = (s) =>
     .replace(/\p{M}/gu, "")
     .toLowerCase()
     .replace(/[^a-z0-9]/g, "");
+
+// Mercedes-Benz and BMW go by their Spanish class names here («Clase C», «Serie 3»).
+const spellings = (name) => {
+  const [, kind, which] = /^(Clase|Serie) (\w+)$/.exec(name) ?? [];
+  if (kind === "Clase")
+    return [name, `${which}-Class`, `Class ${which}`, `${which}-Klasse`];
+  if (kind === "Serie") return [name, `${which} Series`, `Series ${which}`];
+  return [name];
+};
+const digit = (c) => /[0-9]/.test(c);
+
+const words = (s) =>
+  s
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+
+/** Whether a source's names for a make hold this model: the same name, with the make's or not; one that goes on where letters turn to digits («XR250» in «XR250R»); or its words inside a longer one («R3» in «YZF-R3»). @param {string} make @param {string} model @param {string[]} named */
+export function confirms(make, model, named) {
+  const own = fold(make);
+  const theirs = named.flatMap((n) => {
+    const f = fold(n);
+    return f.startsWith(own) ? [f, f.slice(own.length)] : [f];
+  });
+  const inside = named.map((n) => ` ${words(n).join(" ")} `);
+  return spellings(model).some((name) => {
+    const m = fold(name);
+    if (m.length < 2) return theirs.includes(m);
+    const whole = ` ${words(name).join(" ")} `;
+    return (
+      inside.some((n) => n.includes(whole)) ||
+      theirs.some(
+        (n) =>
+          n === m ||
+          (n.startsWith(m) &&
+            digit(m.at(-1) ?? "") !== digit(n[m.length] ?? "")),
+      )
+    );
+  });
+}
