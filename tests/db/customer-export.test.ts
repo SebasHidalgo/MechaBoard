@@ -408,12 +408,11 @@ describe("what it holds", () => {
     expect(await said()).toHaveLength(before);
   });
 
-  it("both of who brought it come empty from the database: main's code, until the merge, prints an absent one as «undefined» (docs/deploy.md §5.1)", async () => {
+  it("says nothing of who brought it, not even that there is a place for it", async () => {
     const [first] = (await held(shop.ctx.owner))!.receptions;
-    expect(first).toMatchObject({
-      brought_by_name: null,
-      brought_by_phone: null,
-    });
+    expect(Object.keys(first).filter((k) => k.startsWith("brought"))).toEqual(
+      [],
+    );
   });
 
   it("an erasure at the same moment is waited for: nothing handed over, and no line that says who it was", async () => {

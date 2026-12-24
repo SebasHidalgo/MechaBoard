@@ -124,7 +124,7 @@ async function waiting(customerId: string) {
     [id],
   );
   await owner.query(
-    "UPDATE receptions SET status = 'received', accepted_via = 'link', terms_version = '1.1', terms_text = 'El cliente revisó y está de acuerdo.' WHERE id = $1",
+    "UPDATE receptions SET status = 'received', accepted_via = 'link', terms_version = '1.1', notice_version = '1.1', terms_text = 'El cliente revisó y está de acuerdo.' WHERE id = $1",
     [id],
   );
   return id;

@@ -36,7 +36,7 @@ const ctx = (t: Team, role: Role) => ({
 const RECEIVED =
   "reported = 'Frenos.', odometer_km = 1000, fuel = 2, damages = '[]', belongings = '[]', photos_none_reason = 'Llovía.', step = 7";
 const BY_LINK =
-  "status = 'received', accepted_via = 'link', terms_version = '1.1', terms_text = 'El cliente revisó y está de acuerdo.'";
+  "status = 'received', accepted_via = 'link', terms_version = '1.1', notice_version = '1.1', terms_text = 'El cliente revisó y está de acuerdo.'";
 
 // A reception received «por enlace» whose customer has this email, with its live link; with none, as an F2-J3 link's may have, it is cleared after.
 async function pending(
@@ -100,7 +100,7 @@ const accept = (token: string, session: string, seen: string) =>
   as(
     "app_guest",
     {},
-    "SELECT app.reception_accept($1, $2, $3, 'Ana Código', $4) AS answer",
+    "SELECT app.reception_accept($1, $2, $3, 'Ana Código', $4, '1.1') AS answer",
     [hash(token), ipHash(), hash(session), seen],
   ).then((r) => (typeof r === "string" ? r : r[0].answer));
 const seenOf = (id: string) =>

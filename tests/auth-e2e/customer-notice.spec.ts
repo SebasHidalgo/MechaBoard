@@ -113,7 +113,7 @@ test("the customer's page says «Sin aviso» until a reception is accepted, and 
     await c.query("BEGIN");
     await c.query("SELECT set_config('app.accepting', 'on', true)");
     await c.query(
-      "UPDATE receptions SET accepted_by = 'Dora Ñ' WHERE id = $1",
+      "UPDATE receptions SET accepted_by = 'Dora Ñ', notice_version = '1.1' WHERE id = $1",
       [id],
     );
     await c.query("COMMIT");
