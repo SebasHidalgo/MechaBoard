@@ -14,6 +14,7 @@ import {
   registerShop,
   shopInvitationLink,
 } from "../support/auth";
+import { leftBehind } from "../support/left-behind";
 import { expect, test } from "../support/test";
 
 // Against the local stack; codes come from Mailpit, its mail catcher. Sample data only.
@@ -76,38 +77,25 @@ async function signInWithCode(
 
 test("a new person signs in with a code, names the shop and lands in /app", async ({
   page,
+  browserName,
 }) => {
   const email = `nandu+${Date.now()}@mechaboard.test`;
   // Unchecked when shooting: Playwright hides the caret inline, which React reports as a mismatch.
   const problems: string[] = [];
-  // WebKit logs a same-site fetch that a navigation cancels (a prefetch, live updates' token, or a live update's own POST to the board); only this exact origin is ignored.
-  const cancelledHere = (text: string) => {
-    const url = text.match(/(\S+) due to access control/)?.[1];
-    if (!url) return false;
-    const here = new URL(page.url());
-    const [, scheme, where] = url.match(/^(?:(https?:))?\/*(.*)$/) ?? [];
-    if (scheme && scheme !== here.protocol) return false;
-    if (!where.startsWith(`${here.host}/`)) return false;
-    const path = where.slice(here.host.length);
-    return (
-      path.includes("_rsc=") ||
-      path.endsWith("/auth/en-vivo") ||
-      path === "/app"
-    );
-  };
-  // Another device cannot reach the stack's Realtime at 127.0.0.1 (playwright.auth.config.ts): only that socket's failure is ignored.
-  const realtime = `WebSocket connection to '${process.env.NEXT_PUBLIC_SUPABASE_URL!.replace(/^http/, "ws")}/realtime/v1/websocket?`;
-  const unreachable = (text: string) =>
-    test.info().project.name === "other-device" &&
-    text.startsWith(realtime) &&
-    text.endsWith("net::ERR_NAME_NOT_RESOLVED");
+  const passes = (text: string) =>
+    leftBehind(text, {
+      here: new URL(page.url()),
+      supabase: process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      browser: browserName,
+      otherDevice: test.info().project.name === "other-device",
+    });
   page.on("console", (m) => {
     const text = m.text();
-    if (m.type() === "error" && !cancelledHere(text) && !unreachable(text))
+    if (m.type() === "error" && !passes(text))
       problems.push(text.slice(0, 200));
   });
   page.on("pageerror", (e) => {
-    if (!cancelledHere(e.message)) problems.push(e.message.slice(0, 200));
+    if (!passes(e.message)) problems.push(e.message.slice(0, 200));
   });
 
   // Administración's invitation, found by the address the code verified (amendment 4).

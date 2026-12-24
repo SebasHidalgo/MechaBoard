@@ -10,7 +10,7 @@ import {
   type FocusEvent,
   type KeyboardEvent,
 } from "react";
-import { useHydrated } from "@/lib/use-hydrated";
+import { useFocusHandedOver, useHydrated } from "@/lib/use-hydrated";
 import { cn } from "@/lib/utils";
 import { fold } from "@/lib/vehicle-form";
 import { fieldClass, selectClass } from "./field";
@@ -427,11 +427,7 @@ function ListedSelect({
     setCurrent(el.value);
   }, [value, live, options]);
 
-  // Focused before the scripts ran: the focus goes on to the skin that hides it.
-  useEffect(() => {
-    if (live && document.activeElement === native.current)
-      trigger.current?.focus();
-  }, [live]);
+  useFocusHandedOver(live, native, trigger);
 
   // A tap outside closes it: Safari never focuses a tapped button, so no blur comes.
   useEffect(() => {

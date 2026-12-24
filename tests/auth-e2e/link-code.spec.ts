@@ -14,6 +14,7 @@ import {
 import { shots } from "../support/shots";
 import { expect, test } from "../support/test";
 import { testIp } from "../support/unique";
+import { WAIT_SAID } from "../support/wait-said";
 
 // The link's code screen (docs/f2.md, R10, F2-J5): the sign-in's boxes, the wait until another code, the lock after ten wrong ones, and a device remembered for 7 days.
 const NO_SCRIPTS = "**/_next/static/chunks/**/*.js";
@@ -159,9 +160,7 @@ test("a longer wait, the hour's or the day's, says when instead of counting down
   const page = await guest(browser);
   await page.clock.install();
   await page.goto(path);
-  const when = page.getByText(
-    /^Puede pedir otro código (a las? \d{1,2}:\d\d|mañana, 12:\d\d)\s[ap]\.\sm\.$/,
-  );
+  const when = page.getByText(WAIT_SAID);
   await expect(when).toBeVisible();
   await expect(send(page)).toHaveCount(0);
   await shots(page, "codigo-limite");
@@ -384,9 +383,7 @@ test("without scripts: one field, «Confirmar» and the wait's time; the box rem
   await expect(page.getByText("Puede pegarlo completo.")).toBeVisible();
   await expect(page.getByText(/sexto dígito, se abre/)).toBeHidden();
   await expect(codeField(page)).not.toHaveAccessibleDescription(/sexto dígito/);
-  await expect(
-    page.getByText(/^Puede pedir otro código (a las? \d|mañana)/),
-  ).toBeVisible();
+  await expect(page.getByText(WAIT_SAID)).toBeVisible();
   await expect(another(page)).toHaveCount(0);
   await remember(page).check();
   const confirm = page.getByRole("button", { name: "Confirmar" });

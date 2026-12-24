@@ -111,9 +111,11 @@ export function estimateOf(
   return { at };
 }
 
-/** An hour printed by `Intl` with its «a. m.» on one line: each runtime's ICU spaces it its own way. */
+/** An hour with its «a. m.», «p. m.» or noon's «m. d.» on one line: each runtime's ICU spaces it its own way. */
 export const hourKept = (printed: string) =>
-  printed.replace(/\s*([ap])\.\s*m\./u, "\u00a0$1.\u00a0m.");
+  printed.replace(/\s*(?:([ap])\.\s*m|m\.\s*d)\./u, (_, half?: string) =>
+    half ? `\u00a0${half}.\u00a0m.` : "\u00a0m.\u00a0d.",
+  );
 
 /** «hoy, 4:00 p. m.», «mañana, 10:00 a. m.» or «viernes 18 de diciembre, 7:45 a. m.»; where a line starts, through atStart. */
 export function estimateShown(at: Date, now: Date) {

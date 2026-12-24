@@ -301,15 +301,17 @@ export const drafted = (page: Page, text: string) =>
     )
     .toContain(text);
 
-/** The form with its scripts running: React rewrites a textarea's value as it takes over. */
+/** The form with its scripts running, its own fields in the browser's place: React rewrites a textarea's value as it takes over, and hides the browser's date and time fields a pass later. */
 export const running = (page: Page) =>
   expect
     .poll(() =>
       page
         .locator("main form:not([role=search])")
         .first()
-        .evaluate((f) =>
-          Object.keys(f).some((k) => k.startsWith("__reactProps")),
+        .evaluate(
+          (f) =>
+            Object.keys(f).some((k) => k.startsWith("__reactProps")) &&
+            !f.querySelector("input[type=date], input[type=time]"),
         ),
     )
     .toBe(true);

@@ -117,6 +117,13 @@ async function shop(t: Team) {
   return { customer, vehicle };
 }
 
+const estimate = (t: Team, id: string) =>
+  db.query(
+    `WITH who AS (SELECT set_config('app.profile_id', $2, true), set_config('app.shop_id', $3, true), set_config('app.estimating', 'on', true))
+     UPDATE receptions SET promised_at = now() + interval '2 days' FROM who WHERE id = $1`,
+    [id, t.owner.id, t.shopId],
+  );
+
 for (const width of [390, 1440]) {
   const still = async (page: Page, paths: string[]) => {
     const found: Record<string, string[]> = {};
@@ -226,6 +233,8 @@ for (const width of [390, 1440]) {
     test("customers and vehicles", async ({ page }) => {
       const t = await team(`quieto-c${width}`);
       const { customer, vehicle } = await shop(t);
+      const { customer: other } = await shop(t);
+      const { customer: other2 } = await shop(t);
       await signIn(page, t.owner.email);
       await still(page, [
         "/app/clientes",
@@ -238,6 +247,8 @@ for (const width of [390, 1440]) {
         `/app/vehiculos/${vehicle}/dueno`,
         `/app/vehiculos/${vehicle}/dueno?q=Iris`,
         `/app/vehiculos/${vehicle}/dueno?nuevo=1`,
+        // Someone passed it on since this choice: the notice, with its button (F2-L).
+        `/app/vehiculos/${vehicle}/dueno?dueno=${other}&de=${other2}`,
       ]);
     });
 
@@ -287,6 +298,9 @@ for (const width of [390, 1440]) {
         `${at}/anular`,
         ...[2, 3, 4, 5, 6].map((n) => `${at}/corregir?paso=${n}`),
       ]);
+      // A date already saved says its day under the field, before the scripts too (F2-L).
+      await estimate(t, d.id);
+      await still(page, [at, `${at}/fecha`]);
     });
   });
 }

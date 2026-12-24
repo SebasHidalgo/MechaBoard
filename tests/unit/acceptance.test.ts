@@ -192,7 +192,7 @@ describe("the estimated date (F2-H2's pickers, F2-J3)", () => {
       "hoy, 4:00\u00a0p.\u00a0m.",
     );
     expect(estimateShown(new Date("2026-12-16T18:00:00Z"), NOW)).toBe(
-      "mañana, 12:00 m. d.",
+      "mañana, 12:00\u00a0m.\u00a0d.",
     );
     expect(estimateShown(new Date("2026-12-18T13:45:00Z"), NOW)).toBe(
       "viernes 18 de diciembre, 7:45\u00a0a.\u00a0m.",
@@ -209,6 +209,9 @@ describe("when a wait ends", () => {
     expect(at("2026-12-22T21:45:00Z")).toBe("a las 3:45\u00a0p.\u00a0m.");
     expect(waitShown(new Date("2026-12-22T19:05:00Z"), now)).toBe(
       "a la 1:05\u00a0p.\u00a0m.",
+    );
+    expect(waitShown(new Date("2026-12-22T18:00:00Z"), now)).toBe(
+      "a las 12:00\u00a0m.\u00a0d.",
     );
     // Costa Rica's midnight is tomorrow's.
     expect(at("2026-12-23T06:00:00Z")).toBe("mañana, 12:00\u00a0a.\u00a0m.");

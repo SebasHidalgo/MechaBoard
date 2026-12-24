@@ -467,6 +467,57 @@ test("a date typed that can't be read, over someone else's: the first tap on «V
   expect(await it.now()).toMatchObject(f.saved.theirs);
 });
 
+test("«Cambiar fecha estimada» is written in once its own fields took the browser's place, however late React draws them", async ({
+  browser,
+}) => {
+  const f = formOf("«Cambiar fecha estimada»");
+  const page = await as(browser, f.me);
+  // React hands its work to a message port: from the form's props on, each hand-over a second late.
+  await page.addInitScript(() => {
+    const post = MessagePort.prototype.postMessage;
+    MessagePort.prototype.postMessage = function (...args: [unknown]) {
+      const form = document.querySelector("main form:not([role=search])");
+      if (form && Object.keys(form).some((k) => k.startsWith("__reactProps")))
+        setTimeout(() => post.apply(this, args), 1_000);
+      else post.apply(this, args);
+    };
+  });
+  await page.goto((await f.arrange(db, t)).href);
+  await running(page);
+  expect(await f.field(page).getAttribute("type")).toBe("text");
+});
+
+for (const [name, next] of [
+  ["Fecha", "la fecha"],
+  ["Hora", "la hora"],
+] as const)
+  test(`the browser's own «${name}», focused before the scripts arrive: the focus goes on to the field that takes its place, and ${next} picked in it stays`, async ({
+    browser,
+  }) => {
+    const f = formOf("«Cambiar fecha estimada»");
+    const page = await as(browser, f.me);
+    let release = () => {};
+    const held = new Promise<void>((r) => (release = r));
+    await page.route("**/_next/static/chunks/**/*.js", async (r) => {
+      await held;
+      await r.continue().catch(() => {});
+    });
+    await page.goto((await f.arrange(db, t)).href, { waitUntil: "commit" });
+    const field = page
+      .getByLabel(name, { exact: true })
+      .and(page.locator("input"));
+    await expect(field).toHaveAttribute(
+      "type",
+      name === "Fecha" ? "date" : "time",
+    );
+    await field.fill(name === "Fecha" ? f.mineBefore! : "16:30");
+    await field.focus();
+    release();
+    await expect(field).toHaveAttribute("type", "text");
+    await expect(field).toHaveValue(name === "Fecha" ? f.mine : "4:30 p. m.");
+    await expect(field).toBeFocused();
+  });
+
 const ownerOf = (id: string) =>
   db.db
     .query("SELECT customer_id FROM vehicles WHERE id = $1", [id])

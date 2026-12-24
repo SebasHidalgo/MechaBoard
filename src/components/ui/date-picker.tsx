@@ -27,7 +27,7 @@ import {
   WEEKDAYS,
   weekdayIndex,
 } from "@/lib/calendar";
-import { useHydrated } from "@/lib/use-hydrated";
+import { useFocusHandedOver, useHydrated } from "@/lib/use-hydrated";
 import { cn } from "@/lib/utils";
 import { fieldClass } from "./field";
 import { setNative } from "./native-value";
@@ -98,6 +98,7 @@ export function DatePicker({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as the scripts take the page over
   }, []);
+  useFocusHandedOver(live, day, text);
 
   useEffect(() => {
     if (!open || !focus || !moving.current) return;
@@ -376,10 +377,14 @@ export function DatePicker({
           </>
         )}
       </div>
-      {live && chosen && realDay(chosen) && (
+      {/* Its room is kept before the scripts: the browser's own field, changed, would leave the words behind. */}
+      {chosen && realDay(chosen) && (
         <p
           id={words}
-          className="text-app-meta text-ink-muted first-letter:uppercase"
+          className={cn(
+            "text-app-meta text-ink-muted first-letter:uppercase",
+            !live && "invisible noscript:hidden",
+          )}
         >
           {dayLabel(chosen)}
         </p>

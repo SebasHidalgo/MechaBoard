@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useLayoutEffect, useSyncExternalStore, type RefObject } from "react";
 
 const never = () => () => {};
 
@@ -9,3 +9,14 @@ export const useHydrated = () =>
     () => true,
     () => false,
   );
+
+/** The browser's own field, focused as the scripts take the page over: the focus goes on to the one that takes its place. */
+export const useFocusHandedOver = (
+  live: boolean,
+  own: RefObject<HTMLElement | null>,
+  ours: RefObject<HTMLElement | null>,
+) =>
+  useLayoutEffect(() => {
+    if (live && own.current && document.activeElement === own.current)
+      ours.current?.focus();
+  }, [live, own, ours]);
