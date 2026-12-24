@@ -33,6 +33,7 @@ shop_invitation_emails: rls on, forced
 shop_invitations: rls on, forced
 shops: rls on, not forced
 signup_allowances: rls on, forced
+vehicle_catalog_decisions: rls on, forced
 vehicle_catalog_misses: rls on, not forced
 vehicle_catalog_state: rls on, not forced
 vehicle_makes: rls on, not forced

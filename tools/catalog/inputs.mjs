@@ -39,22 +39,29 @@ export function readSeed() {
 
 const json = (path) => JSON.parse(readFileSync(path, "utf8"));
 
-/** The curated types of the seed's models, and the makes and models added since. */
+/** The curated types of the seed's models, the makes and models added since, and what Administración decided. */
 export function readCurated() {
   return {
+    decisions: json("tools/catalog/curated/decisions.json"),
     types: json("tools/catalog/curated/types.json"),
     additions: json("tools/catalog/curated/additions.json"),
   };
 }
 
-/** A model's id: its make's, a hyphen, and its name in lower-case ASCII with hyphens. */
-export const modelId = (make, name) =>
-  `${make}-${name
+/** A name in lower-case ASCII with hyphens: a make's id. */
+export const slug = (name) =>
+  name
     .normalize("NFD")
     .replace(/\p{M}/gu, "")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "")}`;
+    .replace(/^-|-$/g, "");
+/** A model's id: its make's, a hyphen, and its name the same way. */
+export const modelId = (make, name) => `${make}-${slug(name)}`;
+
+/** Whether a second source names a model, or Guillermo said it is right (F2-L). @param {{ from: string[] }} m */
+export const isConfirmed = (m) =>
+  m.from.some((s) => ["wikidata", "vpic", "review"].includes(s));
 
 /** As the app compares names (src/lib/vehicle-form.ts, fold). */
 export const fold = (s) =>

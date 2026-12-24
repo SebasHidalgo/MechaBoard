@@ -110,6 +110,26 @@ describe("who reads shop invitations", () => {
     }
   });
 
+  it("app.is_admin() answers no, never nothing, whatever the session lacks", async () => {
+    const me = await admin();
+    for (const who of [
+      { person: me, aal: null },
+      { person: me, aal: "" },
+      { person: me, aal: "aal1" },
+      { person: null, aal: TWO },
+    ])
+      expect(
+        await as("app_operator", who, "SELECT app.is_admin() AS yes"),
+      ).toEqual([{ yes: false }]);
+    expect(
+      await as(
+        "app_operator",
+        { person: me, aal: TWO },
+        "SELECT app.is_admin() AS yes",
+      ),
+    ).toEqual([{ yes: true }]);
+  });
+
   it("a listed admin with the second factor sees invitations and pilot requests, never a request's IP hash", async () => {
     const me = await admin();
     const inv = await shopInvitation(me, mail());

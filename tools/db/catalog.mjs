@@ -51,11 +51,14 @@ try {
     await client.query("ROLLBACK");
     console.log(`db:catalog: ${catalog.version} is loaded already.`);
   } else {
-    const { merged, removed, misfits } = await loadCatalog(client, catalog);
+    const { merged, removed, kept, misfits } = await loadCatalog(
+      client,
+      catalog,
+    );
     await client.query("COMMIT");
-    const kept = Object.entries(misfits).map(([t, n]) => `${t} ${n}`);
+    const off = Object.entries(misfits).map(([t, n]) => `${t} ${n}`);
     console.log(
-      `db:catalog: ${catalog.version} loaded over ${state.version}: ${catalog.makes.length} makes, ${catalog.models.length} models; ${merged} vehicle(s) moved by merges; ${removed.makes} make(s) and ${removed.models} model(s) removed; vehicles kept off their type: ${kept.join(", ") || "none"}.`,
+      `db:catalog: ${catalog.version} loaded over ${state.version}: ${catalog.makes.length} makes, ${catalog.models.length} models; ${merged} vehicle(s) moved by merges; ${removed.makes} make(s) and ${removed.models} model(s) removed, ${kept} kept for the vehicles that use them; vehicles kept off their type: ${off.join(", ") || "none"}.`,
     );
   }
 } catch (error) {

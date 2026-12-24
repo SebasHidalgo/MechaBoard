@@ -1,6 +1,7 @@
 // pnpm catalog:search: asks Wikidata (CC0) for each name no source confirms yet, by its exact label, into data.local/catalog (docs/f2.md, "The catalog").
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { isConfirmed } from "./inputs.mjs";
 import { AGENT, LABELS } from "./sources.mjs";
 
 const BATCH = 60;
@@ -10,7 +11,7 @@ const { makes, models } = JSON.parse(
 );
 const nameOf = new Map(makes.map((m) => [m.id, m.name]));
 const names = models
-  .filter((m) => !m.from.some((s) => ["wikidata", "vpic"].includes(s)))
+  .filter((m) => !isConfirmed(m))
   .map((m) => `${nameOf.get(m.make)} ${m.name}`);
 mkdirSync(LABELS, { recursive: true });
 for (let i = 0; i < names.length; i += BATCH) {

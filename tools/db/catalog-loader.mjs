@@ -1,6 +1,8 @@
 // Loads the catalog's dataset in the caller's transaction (docs/f2.md, "The catalog"); tools/db/catalog.mjs is the deploy's step.
 
-/** @typedef {{ version: string, makes: { id: string, name: string }[], models: { id: string, make: string, name: string, types: string[] }[], merges: { models: Record<string, string> } }} Catalog */
+import { isConfirmed } from "../catalog/inputs.mjs";
+
+/** @typedef {{ version: string, makes: { id: string, name: string }[], models: { id: string, make: string, name: string, types: string[], from: string[] }[], merges: { models: Record<string, string> }, removed: { makes: string[], models: string[] } }} Catalog */
 
 /** Whether the deploy loads its dataset over the database's: only forward, from a checkout that built the loaded one. @param {string} loaded @param {string[]} history prisma/catalog/versions.txt */
 export function loadsOver(loaded, history) {
@@ -42,7 +44,7 @@ export async function loadCatalog(client, catalog, { scope } = {}) {
       `db:catalog: a model keeps its make; ${moved.map((m) => m.id)} would move.`,
     );
 
-  // Gone: in the database, out of the dataset; one a vehicle uses goes only by a merge.
+  // Gone: in the database, out of the dataset; one a vehicle uses goes only by a merge, or stays if Administración removed it (stays).
   const gone = (
     await q(
       `SELECT d.id, d.make_id || ' ' || d.name AS name,
@@ -53,10 +55,15 @@ export async function loadCatalog(client, catalog, { scope } = {}) {
     )
   ).rows;
   const kept = gone.filter((d) => d.used && !sources.has(d.id));
-  if (kept.length)
+  const unexplained = kept.filter(
+    (d) => !catalog.removed.models.includes(d.id),
+  );
+  if (unexplained.length)
     throw new Error(
-      `db:catalog: vehicles use ${kept.map((d) => d.name).join(", ")}; keep each in the dataset or merge it into another.`,
+      `db:catalog: vehicles use ${unexplained.map((d) => d.name).join(", ")}; keep each in the dataset or merge it into another.`,
     );
+  // It keeps its name for the vehicle that has it, and no type, so no form offers it.
+  const stays = kept.map((d) => d.id);
   await q("DELETE FROM public.vehicle_models WHERE id = ANY ($1)", [
     gone.filter((d) => !d.used).map((d) => d.id),
   ]);
@@ -64,36 +71,47 @@ export async function loadCatalog(client, catalog, { scope } = {}) {
   const goneMakes = (
     await q(
       `SELECT m.id, m.name FROM public.vehicle_makes m
-       WHERE ($1::text[] IS NULL OR m.id = ANY ($1)) AND m.id <> ALL ($2)`,
-      [scoped, makeIds],
+       WHERE ($1::text[] IS NULL OR m.id = ANY ($1)) AND m.id <> ALL ($2)
+         AND NOT EXISTS (SELECT 1 FROM public.vehicle_models d WHERE d.make_id = m.id AND d.id = ANY ($3))`,
+      [scoped, makeIds, stays],
     )
   ).rows;
   const usedMakes = (
     await q(
-      `SELECT m.name FROM public.vehicle_makes m WHERE m.id = ANY ($1)
+      `SELECT m.id, m.name FROM public.vehicle_makes m WHERE m.id = ANY ($1)
        AND (EXISTS (SELECT 1 FROM public.vehicles v WHERE v.make_id = m.id
                     AND (v.model_id IS NULL OR v.model_id <> ALL ($2)))
             OR EXISTS (SELECT 1 FROM public.vehicle_catalog_misses s WHERE s.make_id = m.id))`,
       [goneMakes.map((m) => m.id), [...sources]],
     )
   ).rows;
-  if (usedMakes.length)
+  const refused = usedMakes.filter(
+    (m) => !catalog.removed.makes.includes(m.id),
+  );
+  if (refused.length)
     throw new Error(
-      `db:catalog: vehicles or misses name ${usedMakes.map((m) => m.name).join(", ")}; keep each make in the dataset.`,
+      `db:catalog: vehicles or misses name ${refused.map((m) => m.name).join(", ")}; keep each make in the dataset.`,
     );
+  const staysMakes = usedMakes.map((m) => m.id);
+  const leaves = goneMakes.filter((m) => !staysMakes.includes(m.id));
 
   // A row that changes or leaves its name steps aside first, so another may take that name in the same load.
-  for (const [table, scopeColumn, rows] of [
-    ["vehicle_makes", "id", catalog.makes],
-    ["vehicle_models", "make_id", catalog.models],
+  for (const [table, scopeColumn, rows, leaving] of [
+    ["vehicle_makes", "id", catalog.makes, leaves.map((m) => m.id)],
+    [
+      "vehicle_models",
+      "make_id",
+      catalog.models,
+      gone.map((d) => d.id).filter((id) => !stays.includes(id)),
+    ],
   ])
     await q(
       `UPDATE public.${table} r SET name = left('~' || r.id, 60)
        FROM public.${table} o
        LEFT JOIN jsonb_to_recordset($2::jsonb) AS x(id text, name text) ON x.id = o.id
        WHERE r.id = o.id AND ($1::text[] IS NULL OR o.${scopeColumn} = ANY ($1))
-         AND o.name IS DISTINCT FROM x.name`,
-      [scoped, json(rows.map((m) => ({ id: m.id, name: m.name })))],
+         AND o.name IS DISTINCT FROM x.name AND (x.id IS NOT NULL OR o.id = ANY ($3))`,
+      [scoped, json(rows.map((m) => ({ id: m.id, name: m.name }))), leaving],
     );
 
   await q(
@@ -104,11 +122,25 @@ export async function loadCatalog(client, catalog, { scope } = {}) {
     [json(catalog.makes)],
   );
   await q(
-    `INSERT INTO public.vehicle_models (id, make_id, name)
-     SELECT id, make, name FROM jsonb_to_recordset($1::jsonb) AS x(id text, make text, name text)
-     ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name
-     WHERE vehicle_models.name IS DISTINCT FROM EXCLUDED.name`,
-    [json(catalog.models)],
+    `INSERT INTO public.vehicle_models (id, make_id, name, unconfirmed)
+     SELECT id, make, name, unconfirmed
+     FROM jsonb_to_recordset($1::jsonb) AS x(id text, make text, name text, unconfirmed boolean)
+     ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, unconfirmed = EXCLUDED.unconfirmed
+     WHERE (vehicle_models.name, vehicle_models.unconfirmed) IS DISTINCT FROM (EXCLUDED.name, EXCLUDED.unconfirmed)`,
+    [
+      json(
+        catalog.models.map(({ id, make, name, from }) => ({
+          id,
+          make,
+          name,
+          unconfirmed: !isConfirmed({ from }),
+        })),
+      ),
+    ],
+  );
+  await q(
+    "UPDATE public.vehicle_models SET unconfirmed = false WHERE id = ANY ($1)",
+    [stays],
   );
   await q(
     `DELETE FROM public.vehicle_model_types t USING public.vehicle_models d
@@ -152,7 +184,7 @@ export async function loadCatalog(client, catalog, { scope } = {}) {
   }
 
   await q("DELETE FROM public.vehicle_makes WHERE id = ANY ($1)", [
-    goneMakes.map((m) => m.id),
+    leaves.map((m) => m.id),
   ]);
   await q(
     "UPDATE public.vehicle_catalog_state SET version = $1, loaded_at = now()",
@@ -173,7 +205,8 @@ export async function loadCatalog(client, catalog, { scope } = {}) {
   ).rows;
   return {
     merged,
-    removed: { makes: goneMakes.length, models: gone.length },
+    removed: { makes: leaves.length, models: gone.length - stays.length },
+    kept: stays.length,
     misfits: Object.fromEntries(misfits.map((r) => [r.type, r.n])),
   };
 }

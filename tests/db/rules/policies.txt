@@ -191,6 +191,8 @@ shops.shops_own: SELECT to app_self (permissive)
 shops.shops_tenant: ALL to app_user (permissive)
   using ((id = ( SELECT app.shop_id() AS shop_id)) AND ( SELECT app.is_member() AS is_member))
   check ((id = ( SELECT app.shop_id() AS shop_id)) AND ( SELECT app.is_member() AS is_member))
+vehicle_catalog_decisions.vehicle_catalog_decisions_admin_read: SELECT to app_operator (permissive)
+  using ( SELECT app.is_admin() AS is_admin)
 vehicle_catalog_state.vehicle_catalog_state_read: SELECT to app_catalog (permissive)
   using true
 vehicle_makes.vehicle_makes_read: SELECT to app_catalog, app_user (permissive)

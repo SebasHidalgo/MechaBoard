@@ -78,13 +78,14 @@ export const REQUIRED_TRIGGERS = [
   "invitation_emails.live_signal",
 ];
 
-// No app role writes these: the trails and histories are the triggers', the admins Supabase's SQL editor's, the catalog the deploy's.
+// No app role writes these: the trails and histories are the triggers', the admins Supabase's SQL editor's, the catalog the deploy's, its decisions app.catalog_entry_decide's and app.catalog_name_decide's.
 const READ_ONLY_TABLES = [
   "admin_events",
   "customer_events",
   "membership_events",
   "platform_admins",
   "shop_counters",
+  "vehicle_catalog_decisions",
   "vehicle_catalog_misses",
   "vehicle_catalog_state",
   "vehicle_makes",
@@ -219,6 +220,12 @@ export const DEFINER_FUNCTIONS = {
     "app.admin_address_kind(address text)",
     "app.admin_names(people uuid[])",
     "app.admin_shops()",
+    "app.catalog_entries()",
+    "app.catalog_entry_decide(for_entry uuid, shown integer, decision catalog_answer, to_make text, new_make text, to_model text, new_model text, offer boolean)",
+    "app.catalog_makes()",
+    "app.catalog_matches(query text, for_type vehicle_type)",
+    "app.catalog_name_decide(for_model text, shown integer, decision catalog_answer, new_name text)",
+    "app.catalog_names()",
     "app.is_admin()",
     "app.record_shop_invitation_email(email_id uuid, answer invitation_email_status)",
   ],

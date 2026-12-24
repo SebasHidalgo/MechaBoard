@@ -21,15 +21,17 @@ const file = JSON.parse(
   makes: { id: string; name: string }[];
   models: Model[];
   merges: { models: Record<string, string> };
+  removed: { makes: string[]; models: string[] };
 };
-const { makes, models, merges } = file;
+const { makes, models, merges, removed } = file;
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
-const SOURCES = ["f2-b", "curated", "wikidata", "vpic"];
+// `review`: Administración said the name is right.
+const SOURCES = ["f2-b", "curated", "wikidata", "vpic", "review"];
 
 describe("the catalog's dataset", () => {
   it("is what pnpm catalog:build wrote: its version is its content's hash", () => {
     const hash = createHash("sha256")
-      .update(JSON.stringify({ makes, models, merges }))
+      .update(JSON.stringify({ makes, models, merges, removed }))
       .digest("hex")
       .slice(0, 12);
     expect(file.version).toBe(hash);
@@ -41,6 +43,11 @@ describe("the catalog's dataset", () => {
       .filter(Boolean);
     expect(history[0]).toBe("f2-e");
     expect(history.at(-1)).toBe(file.version);
+  });
+
+  it("offers nothing Administración removed", () => {
+    expect(models.filter((m) => removed.models.includes(m.id))).toEqual([]);
+    expect(makes.filter((m) => removed.makes.includes(m.id))).toEqual([]);
   });
 
   it("names each make once, whatever its case, accents, spaces or signs", () => {

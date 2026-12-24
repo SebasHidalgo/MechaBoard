@@ -14,15 +14,26 @@ const a = `zz-carga-${randomUUID().slice(0, 8)}`;
 const b = `${a}-b`;
 const scope = [a, b];
 
-type Model = { id: string; make: string; name: string; types: string[] };
-const catalog = (models: Model[], merges: Record<string, string> = {}) => ({
+type Model = {
+  id: string;
+  make: string;
+  name: string;
+  types: string[];
+  from?: string[];
+};
+const catalog = (
+  models: Model[],
+  merges: Record<string, string> = {},
+  removed = { makes: [] as string[], models: [] as string[] },
+) => ({
   version: `prueba-${randomUUID().slice(0, 8)}`,
   makes: [...new Set(models.map((m) => m.make))].map((id) => ({
     id,
     name: `Marca ${id}`,
   })),
-  models,
+  models: models.map((m) => ({ from: ["wikidata"], ...m })),
   merges: { models: merges },
+  removed,
 });
 const hilux = {
   id: `${a}-hilux`,
@@ -207,6 +218,89 @@ describe("loading the catalog", () => {
       ).toEqual(others.rows);
     }));
 });
+
+describe("a name Administración removed", () => {
+  const types = (c: pg.PoolClient) =>
+    c.query(
+      `SELECT d.id, count(t.type)::int AS types FROM vehicle_models d
+       LEFT JOIN vehicle_model_types t ON t.model_id = d.id WHERE d.make_id = ANY($1) GROUP BY 1 ORDER BY d.id COLLATE "C"`,
+      [scope],
+    );
+  it("goes; one a vehicle took meanwhile stays with that vehicle, its name as it was, and no form offers it", () =>
+    inTransaction(async (c) => {
+      await loadCatalog(c, first(), { scope });
+      const car = await vehicle(c, "automobile", a, corolla.id);
+      const result = await loadCatalog(
+        c,
+        catalog([pulsar], {}, { makes: [a], models: [hilux.id, corolla.id] }),
+        { scope },
+      );
+      expect(result).toMatchObject({
+        kept: 1,
+        removed: { makes: 0, models: 1 },
+        misfits: { automobile: expect.any(Number) },
+      });
+      expect((await types(c)).rows).toEqual([
+        { id: pulsar.id, types: 2 },
+        { id: corolla.id, types: 0 },
+      ]);
+      const after = await c.query(
+        `SELECT m.name AS make, d.name AS model FROM vehicles v JOIN vehicle_makes m ON m.id = v.make_id
+         JOIN vehicle_models d ON d.id = v.model_id WHERE v.id = $1`,
+        [car.id],
+      );
+      expect(after.rows).toEqual([{ make: `Marca ${a}`, model: corolla.name }]);
+      // The next load finds it so, and changes nothing.
+      await loadCatalog(
+        c,
+        catalog([pulsar], {}, { makes: [a], models: [hilux.id, corolla.id] }),
+        { scope },
+      );
+      expect((await types(c)).rows).toHaveLength(2);
+    }));
+
+  it("its make stays too while a vehicle or a text typed names it", () =>
+    inTransaction(async (c) => {
+      await loadCatalog(c, first(), { scope });
+      await c.query(
+        `INSERT INTO vehicle_catalog_misses (key, type, make_id, model_other) VALUES ($1, 'motorcycle', $2, 'X')`,
+        [`motorcycle|${b}||x`, b],
+      );
+      await loadCatalog(
+        c,
+        catalog([hilux, corolla], {}, { makes: [b], models: [pulsar.id] }),
+        { scope },
+      );
+      const makes = await c.query(
+        "SELECT id, name FROM vehicle_makes WHERE id = $1",
+        [b],
+      );
+      expect(makes.rows).toEqual([{ id: b, name: `Marca ${b}` }]);
+    }));
+});
+
+it("a model no source nor review confirms is marked, for Administración's list; the next load says otherwise", () =>
+  inTransaction(async (c) => {
+    const marked = async () =>
+      (
+        await c.query(
+          "SELECT id FROM vehicle_models WHERE make_id = ANY($1) AND unconfirmed",
+          [scope],
+        )
+      ).rows;
+    const from = (...names: string[]) =>
+      catalog([
+        { ...hilux, from: ["f2-b"] },
+        { ...corolla, from: ["f2-b", ...names] },
+        { ...pulsar, from: ["curated", "vpic"] },
+      ]);
+    await loadCatalog(c, from("wikidata"), { scope });
+    expect(await marked()).toEqual([{ id: hilux.id }]);
+    await loadCatalog(c, from(), { scope });
+    expect(await marked()).toHaveLength(2);
+    await loadCatalog(c, from("review"), { scope });
+    expect(await marked()).toEqual([{ id: hilux.id }]);
+  }));
 
 describe("a merge", () => {
   it("takes a leaving make's vehicles to another make's model, and the make goes", () =>

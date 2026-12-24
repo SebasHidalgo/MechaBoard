@@ -1,6 +1,7 @@
 // pnpm catalog:build: prisma/catalog/catalog.json from F2-B's seed, the curated files and the raw downloads (docs/f2.md, "The catalog").
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { applyDecisions } from "./decisions.mjs";
 import {
   RAW,
   confirms,
@@ -25,11 +26,9 @@ if (!existsSync(`${RAW}/wikidata`) || !existsSync(`${RAW}/vpic`)) {
 }
 
 const seed = readSeed();
-const { types: curated, additions } = readCurated();
+const { types: curated, additions, decisions } = readCurated();
 
-const makes = new Map(
-  seed.makes.map((m) => [m.id, { id: m.id, name: m.name }]),
-);
+let makes = new Map(seed.makes.map((m) => [m.id, { id: m.id, name: m.name }]));
 for (const [id, m] of Object.entries(additions.makes)) {
   if (makes.has(id))
     problems.push(`additions: make ${id} is already in the seed`);
@@ -63,7 +62,7 @@ for (const [make, named] of Object.entries(additions.models)) {
     });
 }
 // A merged or removed model leaves the dataset; the load repoints a merged one's vehicles.
-const merges = additions.merges ?? { models: {} };
+let merges = additions.merges ?? { models: {} };
 const gone = new Set([
   ...Object.keys(merges.models),
   ...(additions.removed ?? []),
@@ -71,7 +70,20 @@ const gone = new Set([
 for (const id of gone)
   if (!models.some((m) => m.id === id))
     problems.push(`additions: ${id} to merge or remove is no model`);
-models.splice(0, models.length, ...models.filter((m) => !gone.has(m.id)));
+// Then what Administración decided over them.
+const decided = applyDecisions(
+  {
+    makes: [...makes.values()],
+    models: models.filter((m) => !gone.has(m.id)),
+    merges,
+  },
+  decisions,
+);
+problems.push(...decided.problems);
+models.splice(0, models.length, ...decided.models);
+makes = new Map(decided.makes.map((m) => [m.id, m]));
+merges = decided.merges;
+const { removed } = decided;
 
 // One spelling: no make or model twice, whatever its case, accents or signs.
 const byFold = new Map();
@@ -249,7 +261,7 @@ const sortedMakes = [...makes.values()].sort((a, b) =>
   a.id.localeCompare(b.id),
 );
 const sortedModels = models.sort((a, b) => a.id.localeCompare(b.id));
-const body = { makes: sortedMakes, models: sortedModels, merges };
+const body = { makes: sortedMakes, models: sortedModels, merges, removed };
 const version = createHash("sha256")
   .update(JSON.stringify(body))
   .digest("hex")
@@ -261,7 +273,7 @@ if (history.at(-1) !== version)
   writeFileSync(HISTORY, [...history, version, ""].join("\n"));
 writeFileSync(
   OUT,
-  `{\n  "version": "${version}",\n  "makes": [\n${rows(sortedMakes)}\n  ],\n  "models": [\n${rows(sortedModels)}\n  ],\n  "merges": ${JSON.stringify(merges)}\n}\n`,
+  `{\n  "version": "${version}",\n  "makes": [\n${rows(sortedMakes)}\n  ],\n  "models": [\n${rows(sortedModels)}\n  ],\n  "merges": ${JSON.stringify(merges)},\n  "removed": ${JSON.stringify(removed)}\n}\n`,
 );
 
 const count = TYPES.map((t) => {
