@@ -4641,11 +4641,12 @@ CREATE OR REPLACE FUNCTION app.catalog_entries()
            CASE WHEN h.id IS NULL THEN s.model_id ELSE h.id END AS model_id,
            coalesce(h.name, nm.model_name, s.model_name) AS model_name,
            -- Whether its type has the name, as a vehicle's must.
-           CASE WHEN s.model_id IS NULL
-                THEN EXISTS (SELECT 1 FROM public.vehicle_models o JOIN public.vehicle_model_types t ON t.model_id = o.id
-                             WHERE o.make_id = s.make_id AND t.type = coalesce(s.type, t.type))
-                ELSE EXISTS (SELECT 1 FROM public.vehicle_model_types t
-                             WHERE t.model_id = s.now_id AND t.type = coalesce(s.type, t.type)) END AS there
+           CASE WHEN s.model_id IS NULL AND s.type IS NULL THEN app.catalog_has(NULL, s.make_id)
+                WHEN s.model_id IS NULL
+                THEN (s.make_id, s.type) IN (SELECT o.make_id, t.type FROM public.vehicle_models o
+                                             JOIN public.vehicle_model_types t ON t.model_id = o.id)
+                WHEN s.type IS NULL THEN h.id IS NOT NULL
+                ELSE (s.now_id, s.type) IN (SELECT t.model_id, t.type FROM public.vehicle_model_types t) END AS there
     FROM said s
     LEFT JOIN named n ON n.model_id = s.now_id
     LEFT JOIN public.vehicle_models h ON h.id = s.now_id

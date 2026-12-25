@@ -581,28 +581,30 @@ model VehicleOwner {
 
 // The trail of customers and vehicles: written only by the database's triggers, read by owners and admins.
 model CustomerEvent {
-  id              String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  seq             Int        @unique @default(autoincrement())
-  shopId          String     @map("shop_id") @db.Uuid
-  createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
-  actorId         String?    @map("actor_id") @db.Uuid
+  id              String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  seq             Int                     @unique @default(autoincrement())
+  shopId          String                  @map("shop_id") @db.Uuid
+  createdAt       DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  actorId         String?                 @map("actor_id") @db.Uuid
   action          String
-  customerId      String?    @map("customer_id") @db.Uuid
-  vehicleId       String?    @map("vehicle_id") @db.Uuid
+  customerId      String?                 @map("customer_id") @db.Uuid
+  vehicleId       String?                 @map("vehicle_id") @db.Uuid
   // The fields a change touched, by name (name,notes): never a value.
   detail          String?
   // An owner change's other side: the new owner on the old one's line, the old on the new one's (F2-E).
-  otherCustomerId String?    @map("other_customer_id") @db.Uuid
+  otherCustomerId String?                 @map("other_customer_id") @db.Uuid
   // The reception a line is about, once received (F2-H).
-  receptionId     String?    @map("reception_id") @db.Uuid
-  // The make and model a vehicle had as typed, and the catalog's it has since: on that line alone (F2-M).
+  receptionId     String?                 @map("reception_id") @db.Uuid
+  // The make and model a vehicle had as typed, the catalog's it has since, and the answer that moved it: on that line alone (F2-M).
   was             String?
   becomes         String?
-  shop            Shop       @relation(fields: [shopId], references: [id], onDelete: Cascade)
-  customer        Customer?  @relation("EventCustomer", fields: [shopId, customerId], references: [shopId, id], onDelete: Cascade, onUpdate: NoAction)
-  otherCustomer   Customer?  @relation("EventOtherCustomer", fields: [shopId, otherCustomerId], references: [shopId, id], onDelete: SetNull, onUpdate: NoAction)
-  vehicle         Vehicle?   @relation(fields: [shopId, vehicleId], references: [shopId, id], onDelete: Cascade, onUpdate: NoAction)
-  reception       Reception? @relation(fields: [shopId, receptionId], references: [shopId, id], onDelete: NoAction, onUpdate: NoAction)
+  decisionId      String?                 @map("decision_id") @db.Uuid
+  shop            Shop                    @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  customer        Customer?               @relation("EventCustomer", fields: [shopId, customerId], references: [shopId, id], onDelete: Cascade, onUpdate: NoAction)
+  otherCustomer   Customer?               @relation("EventOtherCustomer", fields: [shopId, otherCustomerId], references: [shopId, id], onDelete: SetNull, onUpdate: NoAction)
+  vehicle         Vehicle?                @relation(fields: [shopId, vehicleId], references: [shopId, id], onDelete: Cascade, onUpdate: NoAction)
+  reception       Reception?              @relation(fields: [shopId, receptionId], references: [shopId, id], onDelete: NoAction, onUpdate: NoAction)
+  decision        VehicleCatalogDecision? @relation(fields: [decisionId], references: [id], onDelete: Restrict)
 
   @@index([shopId, seq])
   @@index([shopId, customerId])
@@ -671,20 +673,21 @@ enum CatalogAnswer {
 
 // What Administración decided of the texts typed and of the names under review (F2-L): append only, its own trail.
 model VehicleCatalogDecision {
-  id        String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  seq       Int           @unique @default(autoincrement())
-  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
-  actorId   String?       @map("actor_id") @db.Uuid
+  id        String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  seq       Int             @unique @default(autoincrement())
+  createdAt DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  actorId   String?         @map("actor_id") @db.Uuid
   answer    CatalogAnswer
   // A group of texts typed (app.catalog_entries); none for a name's.
-  entry     String?       @db.Uuid
+  entry     String?         @db.Uuid
   type      VehicleType?
   was       String
-  makeId    String?       @map("make_id")
-  makeName  String?       @map("make_name")
-  modelId   String?       @map("model_id")
-  modelName String?       @map("model_name")
-  offered   Boolean       @default(false)
+  makeId    String?         @map("make_id")
+  makeName  String?         @map("make_name")
+  modelId   String?         @map("model_id")
+  modelName String?         @map("model_name")
+  offered   Boolean         @default(false)
+  events    CustomerEvent[]
 
   @@index([entry, seq])
   @@index([modelId, seq])

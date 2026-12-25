@@ -726,6 +726,21 @@ describe("whatever the order", () => {
           );
         };
         const cars: string[] = [];
+        // Typed since the last deploy: the next one's.
+        const late: string[] = [];
+        /** «Ya se publicó» is true of every vehicle that had its text at the last deploy. */
+        const honest = async () => {
+          const { rows } = await c.query(
+            `SELECT md5(concat_ws('|', v.type::text, coalesce(v.make_id, ''), app.catalog_key(v.make_other), app.catalog_key(v.model_other)))::uuid AS entry
+             FROM vehicles v WHERE v.shop_id = $1 AND (v.make_other IS NOT NULL OR v.model_other IS NOT NULL) AND v.id <> ALL ($2)`,
+            [people.shop.shopId, late],
+          );
+          const left = new Set(rows.map((r) => r.entry));
+          expect(
+            (await mine()).filter((e) => e.moved && left.has(e.entry)),
+            story(),
+          ).toEqual([]);
+        };
         /** One deploy, and what must hold after any: a vehicle moves only to the name said of its own, a published answer stays, and no name has a type nobody gave it. */
         const load = async (...files: File[]) => {
           const over = await names(c);
@@ -758,18 +773,7 @@ describe("whatever the order", () => {
             );
           }
           const after = await mine();
-          // «Ya se publicó» is true of every vehicle that still has its text: moved, and put back by hand since.
-          const { rows: still } = await c.query(
-            `SELECT md5(concat_ws('|', v.type::text, coalesce(v.make_id, ''), app.catalog_key(v.make_other), app.catalog_key(v.model_other)))::uuid AS entry
-             FROM vehicles v WHERE v.shop_id = $1 AND (v.make_other IS NOT NULL OR v.model_other IS NOT NULL)
-               AND NOT EXISTS (SELECT 1 FROM customer_events e WHERE e.vehicle_id = v.id AND e.action = 'vehicle.catalogued')`,
-            [people.shop.shopId],
-          );
-          const left = new Set(still.map((r) => r.entry));
-          expect(
-            after.filter((e) => e.moved && left.has(e.entry)),
-            story(),
-          ).toEqual([]);
+          late.length = 0;
           const gone = [
             ...(w.base.removed ?? []),
             ...files.flatMap((f) => f.remove),
@@ -909,10 +913,11 @@ describe("whatever the order", () => {
           else if (dice < 0.7) await answerName();
           else if (dice < 0.8) old = (await download(c)) ?? old;
           else if (dice < 0.83) await useOne();
-          else if (dice < 0.85) await vehicle(c, one(typed));
+          else if (dice < 0.85) late.push(await vehicle(c, one(typed)));
           else if (dice < 0.87) await bring();
           else if (dice < 0.89) await byHand();
           else await deployOne();
+          await honest();
         }
         await deployOne();
         expect(w.files.length).toBeGreaterThan(1);

@@ -238,7 +238,7 @@ test("a notice that came with the page stays where it was drawn as the scripts a
   release();
   await running(page);
   await expect(page.getByRole("button", { name: "Ver cambios" })).toBeVisible();
-  expect((await at())[0]).toBe(before[0]);
+  expect(await at()).toEqual(before);
   expect(before[0]).toBeLessThan(before[1]);
 });
 

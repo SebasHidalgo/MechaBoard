@@ -22,12 +22,13 @@ const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 const made: string[] = [];
 test.afterAll(async () => {
   for (const tag of made) {
+    // The vehicles first: their history names the answers.
     await db.query(
-      "DELETE FROM vehicle_catalog_decisions WHERE was ILIKE '%' || $1 || '%' OR make_name ILIKE '%' || $1 || '%'",
+      `DELETE FROM vehicles WHERE make_id LIKE 'zz-' || $1 || '%' OR make_other ILIKE '%' || $1 || '%' OR model_other ILIKE '%' || $1 || '%'`,
       [tag],
     );
     await db.query(
-      `DELETE FROM vehicles WHERE make_id LIKE 'zz-' || $1 || '%' OR make_other ILIKE '%' || $1 || '%' OR model_other ILIKE '%' || $1 || '%'`,
+      "DELETE FROM vehicle_catalog_decisions WHERE was ILIKE '%' || $1 || '%' OR make_name ILIKE '%' || $1 || '%'",
       [tag],
     );
     await db.query(
