@@ -21,10 +21,12 @@ const {
   changes,
   deploy,
   offered,
+  modelOf,
 } = catalogWorld("deploys");
 const NAJA = `${zz}-naja`;
 const TAIPAN = `${zz}-taipan`;
 const Z150 = `${zz}-z150-added`;
+const REFUSED = /answered again/;
 type Client = World["c"];
 
 /** Downloads what waits and deploys it, as Guillermo does. */
@@ -205,11 +207,30 @@ describe("a name added", () => {
       await typed(c);
       await add(c, "naja ñ");
       await publish(w);
-      const { rows } = await c.query(
-        "SELECT d.id, d.name FROM vehicles v JOIN vehicle_models d ON d.id = v.model_id WHERE v.id = $1",
-        [car],
-      );
-      expect(rows).toEqual([{ id: `${zz}-najan-added`, name: "naja ñ" }]);
+      expect(await modelOf(c, car)).toBe(`${zz}-najan-added`);
+      expect((await offered(c, `${zz}-najan-added`))?.name).toBe("naja ñ");
+    }));
+
+  it("of a new make the dataset gained by hand meanwhile, with its hyphens, is that make's", () =>
+    world(async (c, w) => {
+      await vehicle(c, { makeOther: `gran ${zz}`, modelOther: "poer" });
+      await add(c, "Poer", { text: "poer", makeName: `Gran ${zz}` });
+      const old = await download(c);
+      const hand = `gran-${zz}`;
+      w.base.makes.push({ id: hand, name: `Gran ${zz}` });
+      w.base.models.push({
+        ...model("x", "Wingle"),
+        id: `${hand}-wingle`,
+        make: hand,
+      });
+      await deploy(w);
+      expect(old!.add[0].makeId).toBe(`gran${key}`);
+      await publish(w);
+      expect(await group(c, "poer")).toMatchObject({
+        applied: true,
+        to_make_id: hand,
+        to_make: `Gran ${zz}`,
+      });
     }));
 
   it("a source brings too is that one's, and its group says so", () =>
@@ -259,10 +280,7 @@ describe("a name reviewed", () => {
       const car = await vehicle(c, { make: zz, model: NAJA });
       await review(c, "naja", "corrected", { name: "taipan 200" });
       await publish(w);
-      const has = await c.query("SELECT model_id FROM vehicles WHERE id = $1", [
-        car,
-      ]);
-      expect(has.rows).toEqual([{ model_id: TAIPAN }]);
+      expect(await modelOf(c, car)).toBe(TAIPAN);
       await review(c, "taipan", "corrected", { name: "Taipán 250" });
       await publish(w);
       expect((await names(c)).map((n) => n.name)).toEqual(["Taipán 250"]);
@@ -273,77 +291,80 @@ describe("a name reviewed", () => {
     }));
 
   it.each([
-    ["undone", null, "Naja Ñ"],
-    ["right", null, "Naja Ñ"],
-    ["corrected", "Naga", "Naga"],
+    ["undone", null],
+    ["right", null],
+    ["corrected", "Naga"],
   ])(
-    "removed, and %s after its file was downloaded, is said to come back, and does",
-    (answer, name, back) =>
+    "removed, and %s after its file was downloaded: that file is refused, and the name never leaves",
+    (answer, name) =>
       world(async (c, w) => {
         await review(c, "naja", "removed");
         const file = await download(c);
         await review(c, "naja", answer, { name });
-        await deploy(w, file!);
-        expect(await offered(c, NAJA)).toBeUndefined();
-        expect(await nameOf(c, NAJA)).toMatchObject({
-          make_id: zz,
-          make: MAKE,
-          name: "Naja Ñ",
-          answer: answer === "undone" ? null : answer,
-          new_name: name,
-          used: false,
-          waits: true,
-          back: true,
-        });
-        expect(await changes(c)).toEqual({ rename: { [NAJA]: back } });
-        await publish(w);
-        expect(await offered(c, NAJA)).toEqual({
-          name: back,
-          types: ["motorcycle"],
-        });
+        await expect(deploy(w, file!)).rejects.toThrow(REFUSED);
+        await expect(deploy(w, file!)).rejects.toThrow("«Naja Ñ»");
+        expect(await offered(c, NAJA)).toMatchObject({ name: "Naja Ñ" });
+        if (name) await publish(w);
+        // Nothing waits: the file is taken out, and the deploy goes without it.
+        else expect(await download(c)).toBeNull();
+        await deploy(w);
+        expect((await offered(c, NAJA))?.name).toBe(name ?? "Naja Ñ");
       }),
   );
 
-  it("on its way back can be corrected, or left out", () =>
+  it.each([
+    ["undone", null],
+    ["right", null],
+    ["corrected", "Naga"],
+    ["removed", null],
+  ])(
+    "corrected into another's name, and %s after its file was downloaded: that file is refused, and no vehicle and no type moves",
+    (answer, name) =>
+      world(async (c, w) => {
+        const car =
+          answer === "removed"
+            ? null
+            : await vehicle(c, { make: zz, model: NAJA });
+        await review(c, "naja", "corrected", { name: "Taipán 200" });
+        const file = await download(c);
+        await review(c, "naja", answer, { name });
+        await expect(deploy(w, file!)).rejects.toThrow(REFUSED);
+        if (await download(c)) await publish(w);
+        await deploy(w);
+        if (car) expect(await modelOf(c, car)).toBe(NAJA);
+        expect((await offered(c, NAJA))?.name).toBe(
+          answer === "removed" ? undefined : (name ?? "Naja Ñ"),
+        );
+        expect((await offered(c, TAIPAN))?.types).toEqual(["motorcycle"]);
+      }),
+  );
+
+  it("corrected into another's name, and said so again after its file was downloaded, goes with that file", () =>
     world(async (c, w) => {
-      await review(c, "naja", "removed");
+      await review(c, "naja", "corrected", { name: "Seguro" });
       const file = await download(c);
       await review(c, "naja", "undone");
+      await review(c, "naja", "corrected", { name: "SEGURO" });
       await deploy(w, file!);
-      expect(await review(c, "naja", "undone")).toBe("MB052");
-      await review(c, "naja", "corrected", { name: "Naga" });
-      expect(await changes(c)).toEqual({ rename: { [NAJA]: "Naga" } });
-      await review(c, "naja", "removed");
       expect(await nameOf(c, NAJA)).toBeUndefined();
       expect(await changes(c)).toEqual({});
     }));
 
-  it("corrected, and undone after its file was downloaded, waits to have its name back, joined to another or not", () =>
+  it("corrected, and undone after its file was downloaded, waits to have its name back", () =>
     world(async (c, w) => {
       await review(c, "naja", "corrected", { name: "Naga" });
-      await review(c, "taipan", "corrected", { name: "Seguro" });
       const file = await download(c);
       await review(c, "naja", "undone");
-      await review(c, "taipan", "undone");
       await deploy(w, file!);
       expect(await nameOf(c, NAJA)).toMatchObject({
         name: "Naga",
         answer: "corrected",
         new_name: "Naja Ñ",
         waits: true,
-        back: false,
-      });
-      expect(await nameOf(c, TAIPAN)).toMatchObject({
-        name: "Taipán 200",
-        answer: null,
-        back: true,
       });
       // Undoing that keeps the name it has now.
       await review(c, "naja", "undone");
-      expect(await changes(c)).toEqual({
-        rename: { [TAIPAN]: "Taipán 200" },
-      });
-      await publish(w);
+      expect(await changes(c)).toEqual({});
       expect((await names(c)).map((n) => n.name)).toEqual([
         "Naga",
         "Taipán 200",
@@ -364,15 +385,10 @@ describe("a name reviewed", () => {
         ["dos", "DOS"],
       ])
         w.base.models.push(model(id, name, ["motorcycle"], ["vpic"]));
-      await deploy(w);
-      expect(await nameOf(c, `${zz}-uno-added`)).toMatchObject({
-        name: "uno",
-        new_name: "Uno 125",
-        waits: true,
-        back: true,
-      });
-      expect(await nameOf(c, `${zz}-dos-added`)).toBeUndefined();
+      // The correction goes with the source's name, or the name corrected would be the source's.
+      await expect(deploy(w)).rejects.toThrow(REFUSED);
       await publish(w);
+      expect(await nameOf(c, `${zz}-dos-added`)).toBeUndefined();
       expect((await offered(c, `${zz}-uno-added`))?.name).toBe("Uno 125");
       expect((await offered(c, `${zz}-uno`))?.name).toBe("UNO");
     }));
@@ -426,11 +442,12 @@ describe("a name matched", () => {
       expect(await changes(c)).toEqual({
         offer: [{ model: NAJA, type: "moped" }],
       });
-      // But the file had gone out before.
-      await deploy(w, file!);
+      // The file from before is refused; the one downloaded again keeps both.
+      await expect(deploy(w, file!)).rejects.toThrow(REFUSED);
+      await publish(w);
       expect(await group(c, "najita", "moped")).toMatchObject({
-        answer: null,
-        waits: false,
+        answer: "matched",
+        applied: true,
       });
     }));
 
@@ -444,6 +461,127 @@ describe("a name matched", () => {
         answer: "matched",
         to_model_id: `${zz}-seguro`,
         to_model: "Seguro",
+      });
+    }));
+
+  it("joined to another since, waits for an answer as soon as that other one is on its way out", () =>
+    world(async (c, w) => {
+      await typed(c, "najita", "moped");
+      await match(c);
+      await review(c, "naja", "corrected", { name: "Taipán 200" });
+      await publish(w);
+      expect(await group(c, "najita", "moped")).toMatchObject({
+        to_model_id: TAIPAN,
+        applied: true,
+      });
+      await review(c, "taipan", "removed");
+      expect(await group(c, "najita", "moped")).toMatchObject({
+        answer: null,
+        applied: false,
+      });
+      expect(
+        await decide(c, (await group(c, "najita", "moped")).entry, {
+          answer: "matched",
+          model: `${zz}-seguro`,
+        }),
+      ).toHaveLength(1);
+    }));
+});
+
+describe("what the dataset's own hand changes", () => {
+  it("a name removed, kept by a vehicle, that it brings back is that vehicle's", () =>
+    world(async (c, w) => {
+      await typed(c);
+      await add(c, "Z 150");
+      await publish(w);
+      await review(c, Z150, "removed");
+      const file = await download(c);
+      const car = await vehicle(c, { make: zz, model: Z150 });
+      await deploy(w, file!);
+      expect(await modelOf(c, car)).toBe(Z150);
+      w.base.models.push(model("z-150", "Z 150", ["quad"]));
+      await deploy(w);
+      expect(await modelOf(c, car)).toBe(`${zz}-z-150`);
+      // Never for the type of the one removed.
+      expect((await offered(c, `${zz}-z-150`))?.types).toEqual(["quad"]);
+    }));
+
+  it.each([
+    ["corrected", "Naga"],
+    ["right", null],
+  ])(
+    "a name merged keeps its merge, whatever was said of it (%s)",
+    (answer, name) =>
+      world(async (c, w) => {
+        const car = await vehicle(c, { make: zz, model: NAJA });
+        await review(c, "naja", "corrected", { name: "Naja 125" });
+        await publish(w);
+        await review(c, "naja", answer, { name });
+        w.base.models = w.base.models.filter((m) => m.id !== NAJA);
+        w.base.merges.models[NAJA] = TAIPAN;
+        await deploy(w);
+        expect(await modelOf(c, car)).toBe(TAIPAN);
+        expect(await nameOf(c, NAJA)).toBeUndefined();
+        expect(await changes(c)).toEqual({});
+      }),
+  );
+
+  it("a name an answer took out, and merged since, takes its vehicle along", () =>
+    world(async (c, w) => {
+      await review(c, "naja", "removed");
+      const file = await download(c);
+      const car = await vehicle(c, { make: zz, model: NAJA });
+      await deploy(w, file!);
+      w.base.models = w.base.models.filter((m) => m.id !== NAJA);
+      w.base.merges.models[NAJA] = TAIPAN;
+      await deploy(w);
+      expect(await modelOf(c, car)).toBe(TAIPAN);
+    }));
+
+  it("a name removed leaves, though an old file offered it, corrected it or took it out", () =>
+    world(async (c, w) => {
+      await typed(c, "najita", "moped");
+      await decide(c, (await group(c, "najita", "moped")).entry, {
+        answer: "matched",
+        model: NAJA,
+        offer: true,
+      });
+      await review(c, "taipan", "removed");
+      await publish(w);
+      await review(c, "naja", "corrected", { name: "Naga" });
+      await publish(w);
+      w.base.models = w.base.models.filter(
+        (m) => m.id !== NAJA && m.id !== TAIPAN,
+      );
+      w.base.removed = [NAJA, TAIPAN];
+      await deploy(w);
+      expect(await offered(c, NAJA)).toBeUndefined();
+      expect(await group(c, "najita", "moped")).toMatchObject({ answer: null });
+    }));
+
+  it("the first name of one corrected since, brought by a source, leaves that one's types with it", () =>
+    world(async (c, w) => {
+      await typed(c);
+      await add(c, "Z 150");
+      await publish(w);
+      await typed(c, "z ciento", "moped");
+      await decide(c, (await group(c, "z ciento", "moped")).entry, {
+        answer: "matched",
+        model: Z150,
+        offer: true,
+      });
+      await publish(w);
+      await review(c, Z150, "corrected", { name: "Z 200" });
+      await publish(w);
+      w.base.models.push(model("z150", "Z 150", ["quad"], ["vpic"]));
+      await deploy(w);
+      expect(await offered(c, Z150)).toEqual({
+        name: "Z 200",
+        types: ["moped", "motorcycle"],
+      });
+      expect((await offered(c, `${zz}-z150`))?.types).toEqual(["quad"]);
+      expect(await group(c, "z ciento", "moped")).toMatchObject({
+        applied: true,
       });
     }));
 });
@@ -527,7 +665,7 @@ describe("whatever the order", () => {
 
         const answerGroup = async () => {
           const g = one(await mine());
-          const listed = (await names(c)).filter((n) => !n.back);
+          const listed = await names(c);
           const d = one([
             {
               answer: "added",
@@ -567,32 +705,117 @@ describe("whatever the order", () => {
           const now = await nameOf(c, n.id);
           if (answer === "corrected") expect(now?.new_name, story()).toBe(name);
           if (answer === "removed")
-            expect(now?.answer, story()).toBe(n.back ? undefined : "removed");
+            expect(now?.answer, story()).toBe("removed");
         };
         const useOne = async () => {
-          const n = one((await names(c)).filter((x) => !x.back));
+          const n = one(await names(c));
           if (!n) return;
           said.push(`a vehicle takes ${n.id}`);
-          await vehicle(c, {
-            make: n.make_id as string,
-            model: n.id,
-            type: one((await offered(c, n.id))!.types),
+          cars.push(
+            await vehicle(c, {
+              make: n.make_id as string,
+              model: n.id,
+              type: one((await offered(c, n.id))!.types),
+            }),
+          );
+        };
+        const cars: string[] = [];
+        /** One deploy, and what must hold after any: a vehicle moves only to the name said of its own, a published answer stays, and no name has a type nobody gave it. */
+        const load = async (...files: File[]) => {
+          const over = await names(c);
+          const kept = (await mine()).filter((e) => e.applied);
+          const had = await Promise.all(cars.map((id) => modelOf(c, id)));
+          const called = new Map<string, string>();
+          for (const id of new Set(had)) {
+            const { rows } = await c.query(
+              "SELECT name FROM vehicle_models WHERE id = $1",
+              [id],
+            );
+            called.set(id!, rows[0].name);
+          }
+          await deploy(w, ...files).catch((e: Error) => {
+            throw new Error(`${e.message}\n${story()}`);
           });
+          const built = applyFiles(w.base, w.files);
+          const hand = w.base.merges.models;
+          for (const [i, id] of had.entries()) {
+            const now = await modelOf(c, cars[i]);
+            if (now === id) continue;
+            if (hand[id!]) {
+              expect(now, story()).toBe(built.merges.models[id!]);
+              continue;
+            }
+            const said = over.find((n) => n.id === id);
+            const name = built.models.find((m) => m.id === now)?.name;
+            expect(fold(name ?? ""), story()).toBe(
+              fold(String(said?.new_name ?? called.get(id!))),
+            );
+          }
+          const after = await mine();
+          const gone = [
+            ...(w.base.removed ?? []),
+            ...files.flatMap((f) => f.remove),
+            ...(await names(c))
+              .filter((n) => n.answer === "removed")
+              .map((n) => n.id),
+          ];
+          for (const e of kept) {
+            const to = String(e.to_model_id);
+            if ([to, built.merges.models[to]].some((id) => gone.includes(id)))
+              continue;
+            expect(
+              after.find((x) => x.entry === e.entry),
+              story(),
+            ).toMatchObject({ answer: e.answer, applied: true });
+          }
+          for (const m of built.models) {
+            const ids = [m.id, ...Object.keys(built.merges.models)].filter(
+              (id) => id === m.id || built.merges.models[id] === m.id,
+            );
+            const given = [
+              ...w.base.models
+                .filter((x) => ids.includes(x.id))
+                .flatMap((x) => x.types),
+              ...w.files
+                .flatMap((f) => [
+                  ...f.add.filter((a) => ids.includes(a.id)),
+                  ...f.offer.filter((o) => ids.includes(o.model)),
+                ])
+                .map((x) => x.type),
+            ];
+            expect(given, `${m.id}\n${story()}`).toEqual(
+              expect.arrayContaining(m.types),
+            );
+          }
         };
         const deployOne = async () => {
           const newest = await download(c);
-          const f = old && old.after === newest?.after ? old : newest;
+          let f = old && old.after === newest?.after ? old : newest;
           old = null;
           if (!f || !newest) return;
+          // One from before is refused over a name answered again; the newest always goes.
+          if (f !== newest) {
+            said.push(`try ${JSON.stringify(f)}`);
+            const files = w.files;
+            await c.query("SAVEPOINT tried");
+            const refused = await deploy(w, f).then(
+              () => false,
+              (e: Error) => {
+                expect(e.message, story()).toMatch(REFUSED);
+                return true;
+              },
+            );
+            await c.query("ROLLBACK TO SAVEPOINT tried");
+            w.files = files;
+            if (refused) f = newest;
+          }
           said.push(`deploy ${JSON.stringify(f)}`);
           const [before, over] = [await mine(), await names(c)];
           const { rows } = await c.query(
             "SELECT seq FROM vehicle_catalog_decisions WHERE id = $1",
             [f.upto],
           );
-          await deploy(w, f).catch((e: Error) => {
-            throw new Error(`${e.message}\n${story()}`);
-          });
+          await load(f);
           const [after, left] = [await mine(), await names(c)];
           const joined = applyFiles(w.base, w.files).merges.models;
           if (f === newest) expect(await changes(c), story()).toEqual({});
@@ -625,18 +848,41 @@ describe("whatever the order", () => {
           if (w.base.models.some((m) => fold(m.name) === id)) return;
           said.push(`a source brings ${name}`);
           w.base.models.push(model(id, name, [one(TYPES)], ["vpic"]));
-          const over = (await names(c)).filter(
-            (n) => n.answer === "corrected" && n.waits,
+          await byItself();
+        };
+        // The dataset's own hand merges a name into another, or removes one no vehicle has.
+        const byHand = async () => {
+          const [from, into] = [one(w.base.models), one(w.base.models)];
+          const { models, merges } = applyFiles(w.base, w.files);
+          // Never into one that is out, nor one others were joined to.
+          if (
+            from === into ||
+            !models.some((m) => m.id === into.id) ||
+            Object.values(merges.models).includes(from.id)
+          )
+            return;
+          const has = await Promise.all(cars.map((id) => modelOf(c, id)));
+          const used = has.includes(from.id);
+          w.base.models = w.base.models.filter((m) => m !== from);
+          if (used || next() < 0.7) w.base.merges.models[from.id] = into.id;
+          else w.base.removed = [...(w.base.removed ?? []), from.id];
+          said.push(
+            `by hand, ${from.id} into ${w.base.merges.models[from.id]}`,
           );
-          await deploy(w).catch((e: Error) => {
-            throw new Error(`${e.message}\n${story()}`);
-          });
-          const left = await names(c);
-          for (const n of over) {
-            const now = left.find((x) => x.id === n.id);
-            if (now) expect(now.new_name, story()).toBe(n.new_name);
-            else expect(fold(String(n.new_name)), story()).toBe(id);
+          await byItself();
+        };
+        /** The dataset's own change alone, or with what waits when it would take out a name answered again. */
+        const byItself = async () => {
+          try {
+            await load();
+          } catch (e) {
+            expect((e as Error).message).toMatch(REFUSED);
+            said.push("refused alone");
+            const f = await download(c);
+            expect(f, story()).not.toBeNull();
+            await load(f!);
           }
+          old = null;
         };
 
         for (let step = 0; step < 45; step++) {
@@ -646,6 +892,7 @@ describe("whatever the order", () => {
           else if (dice < 0.8) old = (await download(c)) ?? old;
           else if (dice < 0.84) await useOne();
           else if (dice < 0.87) await bring();
+          else if (dice < 0.89) await byHand();
           else await deployOne();
         }
         await deployOne();

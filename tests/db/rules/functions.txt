@@ -23,7 +23,7 @@ app.catalog_matches(text,vehicle_type) → TABLE(make_id text, make text, model_
 app.catalog_name(text) → text: sql, immutable, invoker, search_path="", owner <owner>
 app.catalog_name_decide(text,integer,catalog_answer,text) → void: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.catalog_named() → TABLE(model_id text, seq integer, chosen integer, added integer, leaves boolean): sql, stable, invoker, search_path="", owner <owner>
-app.catalog_names(text) → TABLE(id text, make_id text, make text, name text, known boolean, used boolean, seq integer, answer catalog_answer, new_name text, waits boolean, back boolean): sql, stable, SECURITY DEFINER, search_path="", owner <owner>
+app.catalog_names(text) → TABLE(id text, make_id text, make text, name text, known boolean, used boolean, seq integer, answer catalog_answer, new_name text, waits boolean): sql, stable, SECURITY DEFINER, search_path="", owner <owner>
 app.catalog_published() → integer: sql, stable, invoker, search_path="", owner <owner>
 app.code_request_interval() → integer: sql, immutable, invoker, search_path="", owner <owner>
 app.code_requests_guard() → trigger: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>

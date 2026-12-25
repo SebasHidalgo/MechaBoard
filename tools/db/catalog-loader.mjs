@@ -1,8 +1,8 @@
 // Loads the catalog's dataset in the caller's transaction (docs/f2.md, "The catalog"); tools/db/catalog.mjs is the deploy's step.
 
-import { isConfirmed } from "../catalog/inputs.mjs";
+import { fold, isConfirmed } from "../catalog/inputs.mjs";
 
-/** @typedef {{ version: string, makes: { id: string, name: string }[], models: { id: string, make: string, name: string, types: string[], from: string[] }[], merges: { models: Record<string, string> }, removed: { makes: string[], models: string[] }, decided: string[] }} Catalog */
+/** @typedef {{ version: string, makes: { id: string, name: string }[], models: { id: string, make: string, name: string, types: string[], from: string[] }[], merges: { models: Record<string, string>, byHand: string[] }, removed: { makes: string[], models: string[] }, decided: string[] }} Catalog */
 
 /** Whether the deploy loads its dataset over the database's: only forward, from a checkout that built the loaded one. @param {string} loaded @param {string[]} history prisma/catalog/versions.txt */
 export function loadsOver(loaded, history) {
@@ -11,6 +11,35 @@ export function loadsOver(loaded, history) {
   throw new Error(
     `db:catalog: the database holds the catalog's ${loaded}, which this checkout never built; deploy from a branch that has it (merge main first, docs/deploy.md §5.1).`,
   );
+}
+
+/** The names this dataset's files take out, which Administración answered again after the last of them: their vehicles would move, or lose the name, for good. A name's own answer counts, and a group's choice after its removal. @param {import("pg").ClientBase} client @param {Catalog} catalog @param {string[]} ids */
+async function answeredAgain(client, catalog, ids) {
+  const { rows } = await client.query(
+    `WITH said AS (
+       SELECT DISTINCT ON (x.entry, CASE WHEN x.entry IS NULL THEN x.model_id END) x.*
+       FROM public.vehicle_catalog_decisions x
+       ORDER BY x.entry, CASE WHEN x.entry IS NULL THEN x.model_id END, x.seq DESC
+     )
+     SELECT d.id, d.name, n.answer::text, n.was, n.model_name AS corrected,
+            n.seq > u.seq AS again, coalesce(c.seq > n.seq, false) AS chosen, coalesce(c.seq > u.seq, false) AS "chosenAgain"
+     FROM public.vehicle_models d
+     JOIN said n ON n.entry IS NULL AND n.model_id = d.id
+     JOIN public.vehicle_catalog_decisions u ON u.id = $2
+     LEFT JOIN (SELECT s.model_id, max(s.seq) AS seq FROM said s WHERE s.entry IS NOT NULL GROUP BY 1) c ON c.model_id = d.id
+     WHERE d.id = ANY ($1) AND EXISTS (SELECT 1 FROM public.vehicle_model_types t WHERE t.model_id = d.id)`,
+    [ids, catalog.decided.at(-1) ?? null],
+  );
+  const names = new Map(catalog.models.map((m) => [m.id, m.name]));
+  return rows.filter((r) => {
+    const out = r.answer === "removed" && !r.chosen;
+    if (!r.again && !(r.answer === "removed" && r.chosenAgain)) return false;
+    const wanted = out ? null : (r.corrected ?? r.was);
+    const into = names.get(catalog.merges.models[r.id]);
+    if (into === undefined || wanted === null)
+      return (into === undefined) !== (wanted === null);
+    return fold(into) !== fold(wanted);
+  });
 }
 
 /** @param {import("pg").ClientBase} client inside a transaction, as the tables' owner @param {Catalog} catalog @param {{ scope?: string[] }} [options] the makes it may touch, for tests; all when left out */
@@ -23,6 +52,8 @@ export async function loadCatalog(client, catalog, { scope } = {}) {
     throw new Error(
       `db:catalog: ${outside.map((m) => m.id)} outside the scope.`,
     );
+  // An answer given meanwhile waits, and is then over what this leaves (app.catalog_entry_decide, app.catalog_name_decide).
+  await q("SELECT pg_advisory_xact_lock(hashtext('catalog'))");
   const [over] = (
     await q(
       `SELECT s.decided FROM public.vehicle_catalog_state s
@@ -71,6 +102,21 @@ export async function loadCatalog(client, catalog, { scope } = {}) {
   if (unexplained.length)
     throw new Error(
       `db:catalog: vehicles use ${unexplained.map((d) => d.name).join(", ")}; keep each in the dataset or merge it into another.`,
+    );
+  const again = await answeredAgain(
+    client,
+    catalog,
+    gone
+      .map((d) => d.id)
+      .filter(
+        (id) =>
+          catalog.removed.models.includes(id) ||
+          (sources.has(id) && !catalog.merges.byHand.includes(id)),
+      ),
+  );
+  if (again.length)
+    throw new Error(
+      `db:catalog: Administración answered again over ${again.map((r) => `«${r.name}»`).join(", ")} after the last file of this dataset; download it again and build with it in that one's place, or without either when nothing waits (docs/f2.md, "The catalog's decisions").`,
     );
   // It keeps its name for the vehicle that has it, and no type, so no form offers it.
   const stays = kept.map((d) => d.id);

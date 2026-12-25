@@ -20,7 +20,7 @@ const file = JSON.parse(
   version: string;
   makes: { id: string; name: string }[];
   models: Model[];
-  merges: { models: Record<string, string> };
+  merges: { models: Record<string, string>; byHand: string[] };
   removed: { makes: string[]; models: string[] };
   decided: string[];
 };

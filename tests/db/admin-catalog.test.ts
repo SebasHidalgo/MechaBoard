@@ -389,22 +389,6 @@ describe("an answer changed after its file was downloaded", () => {
     expect(await name(cuatro)).toBeUndefined();
     expect(await name(uno.id)).toMatchObject({ name: "Uno", answer: null });
   });
-
-  it("is said where it can be answered: a name «Quitar» took out and a later answer brings back, too", async () => {
-    const dos = await name(`${taiga}-dos`);
-    await decideNames(ctx, [{ id: dos.id, shown: dos.seq }], "removed");
-    const file = await decisionsFile(ctx);
-    const { seq } = await name(dos.id);
-    await decideNames(ctx, [{ id: dos.id, shown: seq }], "undone");
-    await deployed(file);
-    const { all, makes } = await mine();
-    expect(makes.flatMap((m) => m.names).find((n) => n.id === dos.id)).toEqual(
-      expect.objectContaining({ name: "Dos", waits: true, back: true }),
-    );
-    await deployed(await decisionsFile(ctx));
-    expect(await name(dos.id)).toMatchObject({ waits: false, back: false });
-    expect((await mine()).all.waiting).toBeLessThan(all.waiting);
-  });
 });
 
 describe("the trail", () => {

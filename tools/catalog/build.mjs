@@ -76,6 +76,7 @@ const applied = applyFiles(
     makes: [...makes.values()],
     models: models.filter((m) => !gone.has(m.id)),
     merges,
+    removed: additions.removed,
   },
   decisions,
 );

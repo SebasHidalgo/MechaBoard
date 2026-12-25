@@ -14,6 +14,4 @@ export type NameUnderReview = {
   newName: string | null;
   // The next deploy changes it.
   waits: boolean;
-  // A deploy took it out, and a later answer brings it back.
-  back: boolean;
 };

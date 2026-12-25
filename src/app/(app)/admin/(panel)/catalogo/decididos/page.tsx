@@ -28,13 +28,8 @@ export const generateMetadata = adminTitle({
 export const instant = false;
 
 const NAMES: [(n: NameUnderReview) => boolean, one: string, many: string][] = [
-  [
-    (n) => !n.back && n.answer === "corrected",
-    "nombre se corrige",
-    "nombres se corrigen",
-  ],
+  [(n) => n.answer === "corrected", "nombre se corrige", "nombres se corrigen"],
   [(n) => n.answer === "removed", "nombre se quita", "nombres se quitan"],
-  [(n) => n.back, "nombre vuelve al catálogo", "nombres vuelven al catálogo"],
 ];
 
 // What is decided, what of it waits for the next version, and the file that makes it (docs/f2.md, "The catalog").
@@ -44,9 +39,7 @@ export default async function Page() {
   if (!gate.ok) return null;
   const counts = await catalogCounts(gate.ctx);
   const { decided, waiting, names } = counts;
-  const answered = names.makes.flatMap((m) =>
-    m.names.filter((n) => n.answer || n.waits),
-  );
+  const answered = names.makes.flatMap((m) => m.names.filter((n) => n.answer));
   const next = answered.filter((n) => n.waits);
   return (
     <div className="grid gap-8 md:gap-10">
@@ -62,7 +55,8 @@ export default async function Page() {
               ? "1 respuesta espera la próxima versión del catálogo."
               : `${waiting} respuestas esperan la próxima versión del catálogo.`}{" "}
             Descargue el archivo: con él se arma esa versión, y los talleres la
-            ven cuando se publica.
+            ven cuando se publica. Si después cambia una respuesta, descárguelo
+            de nuevo.
           </p>
           {next.length > 0 && (
             <ul className="grid gap-1 numeric">

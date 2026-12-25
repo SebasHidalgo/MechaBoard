@@ -138,8 +138,6 @@ export function NameRow({
 const waitsOver = (n: NameUnderReview) => n.answer === "corrected" && n.waits;
 
 function status(n: NameUnderReview) {
-  if (n.back)
-    return `Salió del catálogo en la última versión. Vuelve con la próxima${n.newName ? `, como «${n.newName}»` : ""}.`;
   switch (n.answer) {
     case "right":
       return "Está bien.";

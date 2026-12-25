@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { afterAll, beforeAll, expect } from "vitest";
 import { applyFiles } from "../../../tools/catalog/decisions.mjs";
+import { fold } from "../../../tools/catalog/inputs.mjs";
 import { loadCatalog } from "../../../tools/db/catalog-loader.mjs";
 import { mobile, plateOf } from "../../support/unique";
 import { admin, cleanUp } from "./contexts";
@@ -89,19 +90,32 @@ export function catalogWorld(tag: string) {
     merges: { models: {} },
   });
 
-  /** One deploy: the build with these files after the ones it had, and the load. */
+  /** One deploy: the build with these files after the ones it had, its own check of the names, and the load; one refused leaves the database and the files as they were. */
   async function deploy(w: World, ...files: File[]) {
-    w.files.push(...files);
-    const { problems, ...built } = applyFiles(w.base, w.files);
+    const put = [...w.files, ...files];
+    const { problems, ...built } = applyFiles(w.base, put);
     expect(problems).toEqual([]);
-    const { rows } = await w.c.query("SELECT id FROM vehicle_makes");
-    return loadCatalog(
-      w.c,
-      { version: randomUUID(), ...built },
-      {
-        scope: [...rows, ...built.makes].map((m) => m.id).filter(own),
-      },
-    );
+    for (const all of [
+      built.makes.map((m) => fold(m.name)),
+      built.models.map((m) => `${m.make} ${fold(m.name)}`),
+    ])
+      expect(all.filter((k, i) => all.indexOf(k) !== i)).toEqual([]);
+    await w.c.query("SAVEPOINT deploy");
+    try {
+      const { rows } = await w.c.query("SELECT id FROM vehicle_makes");
+      const loaded = await loadCatalog(
+        w.c,
+        { version: randomUUID(), ...built },
+        {
+          scope: [...rows, ...built.makes].map((m) => m.id).filter(own),
+        },
+      );
+      w.files = put;
+      return loaded;
+    } catch (e) {
+      await w.c.query("ROLLBACK TO SAVEPOINT deploy");
+      throw e;
+    }
   }
 
   async function world(run: (c: pg.PoolClient, w: World) => Promise<void>) {
@@ -254,6 +268,10 @@ export function catalogWorld(tag: string) {
     );
     return rows[0] as { name: string; types: string[] } | undefined;
   };
+  /** The model a vehicle has now. */
+  const modelOf = async (c: pg.PoolClient, car: string) =>
+    (await c.query("SELECT model_id FROM vehicles WHERE id = $1", [car]))
+      .rows[0].model_id as string | null;
   const trail = (c: pg.PoolClient) =>
     read(
       c,
@@ -278,6 +296,7 @@ export function catalogWorld(tag: string) {
     changes,
     deploy,
     offered,
+    modelOf,
     trail,
   };
 }

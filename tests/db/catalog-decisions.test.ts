@@ -448,7 +448,6 @@ describe("the names no second source confirms", () => {
           answer: null,
           new_name: null,
           waits: false,
-          back: false,
         },
         expect.objectContaining({ name: "Taipán 200", used: true }),
       ]);

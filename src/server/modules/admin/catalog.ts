@@ -150,7 +150,7 @@ async function namesUnderReview(ctx: OperatorContext) {
     ctx,
     (tx) => tx.$queryRaw<NameUnderReview[]>`
       SELECT id, make_id AS "makeId", make, name, known, used, coalesce(seq, 0) AS seq, answer::text AS answer,
-             new_name AS "newName", waits, back
+             new_name AS "newName", waits
       FROM app.catalog_names() ORDER BY name`,
   );
   const makes = [...Map.groupBy(rows, (r) => r.makeId).values()].map(

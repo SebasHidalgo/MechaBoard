@@ -22,6 +22,7 @@ const base = () => ({
     model("honda-dio", "Dio"),
   ],
   merges: { models: {} as Record<string, string> },
+  removed: [] as string[],
 });
 const add = (
   id: string,
@@ -50,6 +51,7 @@ describe("the files Administración gave", () => {
   it("none changes nothing", () => {
     expect(applyFiles(base(), [])).toEqual({
       ...base(),
+      merges: { models: {}, byHand: [] },
       removed: { makes: [], models: [] },
       decided: [],
       problems: [],
@@ -196,6 +198,23 @@ describe("a name corrected", () => {
       name: "KZ",
       types: ["motorcycle", "moped"],
     });
+  });
+
+  it("into one there is, lends it its types while they are one, and no longer", () => {
+    const own = base();
+    own.models[1].types = ["moped"];
+    own.models.push(model("katana-x", "SMX 2"));
+    const files = chain(
+      { rename: { "katana-kz": "SMX" } },
+      { offer: [{ model: "katana-kz", type: "quad" }] },
+      { rename: { "katana-kz": "KZ" } },
+    );
+    expect(
+      byId(applyFiles(own, files.slice(0, 2)), "katana-smx")?.types,
+    ).toEqual(["motorcycle", "moped", "quad"]);
+    const r = applyFiles(own, files);
+    expect(byId(r, "katana-smx")?.types).toEqual(["motorcycle"]);
+    expect(byId(r, "katana-kz")?.types).toEqual(["moped", "quad"]);
   });
 
   it("may trade with another in one file", () => {
@@ -348,6 +367,41 @@ describe("the build", () => {
     const r = applyFiles(old, chain({ rename: { viejo: "X" } }));
     expect(r.models).toEqual(base().models);
     expect(r.problems).toEqual([]);
+  });
+
+  it("passes over whatever was said of a model the dataset's own hand removed", () => {
+    const own = base();
+    own.models = own.models.filter((m) => m.id !== "katana-kz");
+    own.removed = ["katana-kz"];
+    const r = applyFiles(
+      own,
+      chain(
+        { offer: [{ model: "katana-kz", type: "moped" }] },
+        { rename: { "katana-kz": "KZ 2" } },
+        { remove: ["katana-kz"] },
+      ),
+    );
+    expect(r.problems).toEqual([]);
+    expect(r.models).toEqual(own.models);
+    expect(r.removed.models).toEqual([]);
+  });
+
+  it("is told of a make added by hand under another id than the one an answer gave it, and a removal left", () => {
+    const own = base();
+    own.makes.push({ id: "gran-muro", name: "Gran Muro" });
+    own.models.push(model("gran-muro-poer", "Poer"));
+    const poer = "granmuro-poer-added";
+    expect(
+      applyFiles(
+        own,
+        chain(
+          { add: [add(poer, "pickup", "granmuro", "GRAN MURO", "Poer")] },
+          { remove: [poer] },
+        ),
+      ).problems,
+    ).toEqual([
+      "decisions: GRAN MURO was granmuro, and a vehicle may still have it; gran-muro takes that id",
+    ]);
   });
 
   it("is left the names the dataset itself repeats, to refuse them", () => {

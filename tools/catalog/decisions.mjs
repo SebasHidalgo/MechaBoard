@@ -5,7 +5,7 @@ import { fold } from "./inputs.mjs";
 
 /** @typedef {{ after: string | null, upto: string, add: { id: string, type: string, makeId: string, make: string, model: string }[], offer: { model: string, type: string }[], rename: Record<string, string>, remove: string[] }} DecisionsFile the last answer published when it was downloaded, the last one it holds, and what changes between them */
 
-/** @param {{ makes: { id: string, name: string }[], models: Model[], merges: { models: Record<string, string> } }} base @param {DecisionsFile[]} files in any order */
+/** @param {{ makes: { id: string, name: string }[], models: Model[], merges: { models: Record<string, string> }, removed?: string[] }} base with what the dataset's own hand merged and removed @param {DecisionsFile[]} files in any order */
 export function applyFiles(base, files) {
   /** @type {string[]} */
   const problems = [];
@@ -14,14 +14,19 @@ export function applyFiles(base, files) {
     base.models.map((m) => [m.id, { ...m, types: [...m.types] }]),
   );
   const merges = new Map(Object.entries(base.merges.models));
+  // The hand's word: no answer brings back or moves what it took out.
+  const byHand = new Set([
+    ...Object.keys(base.merges.models),
+    ...(base.removed ?? []),
+  ]);
   /** @type {Set<string>} */
   const removed = new Set();
-  /** Each one a file took out, as it was: it may come back. @type {Map<string, Model>} */
+  /** Each one a file took out, as it was: it may come back, with its own types. @type {Map<string, Model>} */
   const out = new Map();
 
-  /** @param {Model} m @param {string[]} types */
-  const offer = (m, types) => {
-    for (const t of types) if (!m.types.includes(t)) m.types.push(t);
+  /** @param {Model} m @param {string} type */
+  const offer = (m, type) => {
+    if (!m.types.includes(type)) m.types.push(type);
   };
   /** @param {string} id @param {string} name @param {string[]} [types] */
   const back = (id, name, types) => {
@@ -57,7 +62,7 @@ export function applyFiles(base, files) {
       const m = models.get(id);
       if (m) {
         m.name = model;
-        offer(m, [type]);
+        offer(m, type);
       } else if (!back(id, model, [type]))
         models.set(id, {
           id,
@@ -69,16 +74,17 @@ export function applyFiles(base, files) {
       touched.set(id, 2);
     }
     for (const [id, name] of Object.entries(f.rename)) {
+      if (byHand.has(id)) continue;
       const m = models.get(id);
       if (m) m.name = name;
-      // Out of the catalog, it comes back; one the dataset itself joined to another stays there.
-      else if (!back(id, name) && !base.merges.models[id])
+      // Joined by the files before to a name the dataset gained since: it has its own again.
+      else if (!back(id, name))
         problems.push(`decisions: ${id} to correct is no model`);
       touched.set(id, 1);
     }
-    for (const id of f.remove) takeOut(id);
+    for (const id of f.remove) if (!byHand.has(id)) takeOut(id);
 
-    /** One name is one model: the one this file left alone keeps its row, then one corrected, then one added; one removed joins whichever has its name now. @param {Model} m */
+    /** One name is one model: the one this file left alone keeps its row, then one corrected, then one added. @param {Model} m */
     const key = (m) => `${m.make}|${fold(m.name)}`;
     const named = Map.groupBy(models.values(), key);
     for (const id of touched.keys()) {
@@ -88,19 +94,26 @@ export function applyFiles(base, files) {
         (a, b) => (touched.get(a.id) ?? 0) - (touched.get(b.id) ?? 0),
       );
       for (const o of others) {
-        if (!touched.has(o.id) || !models.has(o.id)) continue;
-        offer(keeper, o.types);
-        takeOut(o.id, keeper.id);
-      }
-      for (const gone of removed) {
-        const was = out.get(gone);
-        if (was && key(was) === key(m)) takeOut(gone, keeper.id);
+        if (touched.has(o.id) && models.has(o.id)) takeOut(o.id, keeper.id);
       }
     }
+    // One removed joins whichever has its name now, brought by a file or by hand: a vehicle may still have it. It lends no type.
+    const live = new Map([...models.values()].map((m) => [key(m), m.id]));
+    for (const id of removed) {
+      const was = out.get(id);
+      const into = was && live.get(key(was));
+      if (!into) continue;
+      out.set(id, { ...was, types: [] });
+      takeOut(id, into);
+    }
     for (const { model, type } of f.offer) {
-      const m = models.get(merges.get(model) ?? model);
-      if (m) offer(m, [type]);
-      else problems.push(`decisions: ${model} to offer is no model`);
+      const m =
+        models.get(model) ??
+        out.get(model) ??
+        models.get(merges.get(model) ?? "");
+      if (m) offer(m, type);
+      else if (!byHand.has(model))
+        problems.push(`decisions: ${model} to offer is no model`);
     }
   };
 
@@ -121,6 +134,13 @@ export function applyFiles(base, files) {
   for (const f of waiting.values())
     problems.push(`decisions: no file ends at ${f.after}, where one starts`);
 
+  // Lent while they are joined, and no longer: each keeps its own.
+  for (const [id, into] of merges)
+    for (const type of out.get(id)?.types ?? []) {
+      const m = models.get(into);
+      if (m) offer(m, type);
+    }
+
   // A make goes with its last model: one with none is offered for nothing.
   const used = new Set([...models.values()].map((m) => m.make));
   const empty = [...makes.values()].filter(
@@ -128,10 +148,21 @@ export function applyFiles(base, files) {
       !used.has(m.id) &&
       !(base.makes.includes(m) && !base.models.some((x) => x.make === m.id)),
   );
+  const kept = [...makes.values()].filter((m) => !empty.includes(m));
+  for (const m of empty) {
+    const twin = kept.find((x) => fold(x.name) === fold(m.name));
+    if (twin)
+      problems.push(
+        `decisions: ${m.name} was ${m.id}, and a vehicle may still have it; ${twin.id} takes that id`,
+      );
+  }
   return {
-    makes: [...makes.values()].filter((m) => !empty.includes(m)),
+    makes: kept,
     models: [...models.values()],
-    merges: { models: Object.fromEntries(merges) },
+    merges: {
+      models: Object.fromEntries(merges),
+      byHand: Object.keys(base.merges.models).sort(),
+    },
     removed: {
       makes: empty.map((m) => m.id).sort(),
       models: [...removed].sort(),

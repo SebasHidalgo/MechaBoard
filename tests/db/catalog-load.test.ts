@@ -32,7 +32,7 @@ const catalog = (
     name: `Marca ${id}`,
   })),
   models: models.map((m) => ({ from: ["wikidata"], ...m })),
-  merges: { models: merges },
+  merges: { models: merges, byHand: Object.keys(merges) },
   removed,
   decided: [] as string[],
 });
@@ -217,6 +217,21 @@ describe("loading the catalog", () => {
           )
         ).rows,
       ).toEqual(others.rows);
+    }));
+});
+
+describe("Administración's answers", () => {
+  it("wait while it loads: one between its checks and its end would be over what is no more", () =>
+    inTransaction(async (c) => {
+      const free = async () =>
+        (
+          await owner.query(
+            "SELECT pg_try_advisory_xact_lock(hashtext('catalog')) AS free",
+          )
+        ).rows[0].free;
+      expect(await free()).toBe(true);
+      await loadCatalog(c, first(), { scope });
+      expect(await free()).toBe(false);
     }));
 });
 

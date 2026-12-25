@@ -517,6 +517,7 @@ async function publishing(
       await client.query("COMMIT");
     } catch (e) {
       await client.query("ROLLBACK").catch(() => {});
+      files.pop();
       throw e;
     } finally {
       client.release();
@@ -607,26 +608,30 @@ test("what is decided downloads as a file of names alone, and what the catalog h
     await part(page, "Por decidir").click();
     await expect(row(page, `${make} Volador`)).toBeVisible();
 
-    // Downloaded so, and undone after: that deploy takes it out, and the screen says that it comes back.
+    // Downloaded so, and undone after: that file is refused, and the name stays as the screen says.
     const removed = await downloaded(page);
-    await page.goto(`/admin/catalogo/nombres?marca=${volador(make).makeId}`);
+    await expect(page.getByRole("main")).toContainText(
+      "Si después cambia una respuesta, descárguelo de nuevo.",
+    );
+    await sits(page);
+    const names = `/admin/catalogo/nombres?marca=${volador(make).makeId}`;
+    await page.goto(names);
     const out = button(page, "Quitar: Volador");
     await out.click();
     await expect(out).toHaveAttribute("aria-pressed", "false");
-    await publish(removed.file);
+    await expect(publish(removed.file)).rejects.toThrow(
+      "answered again over «Volador»",
+    );
     await page.reload();
-    await expect(row(page, "Volador")).toContainText(
-      "Salió del catálogo en la última versión. Vuelve con la próxima.",
-    );
-    await shots(page, "catalogo-vuelve");
-    await sits(page);
-    expect((await downloaded(page)).file.rename[volador(make).id]).toBe(
-      "Volador",
-    );
-    await expect(page.getByRole("main")).toContainText(
-      /\d+ nombres? vuelven? al catálogo/,
-    );
-    await sits(page);
+    await expect(row(page, "Volador")).toContainText("Sin respuesta.");
+    // Removed again and downloaded again, it goes, and its group waits for an answer.
+    await out.click();
+    await expect(out).toHaveAttribute("aria-pressed", "true");
+    await publish((await downloaded(page)).file);
+    await page.goto(names);
+    await expect(row(page, "Volador")).toHaveCount(0);
+    await part(page, "Por decidir").click();
+    await expect(row(page, `${make} Volador`)).toBeVisible();
     // The vehicle saved with it keeps its text.
     expect(await typed(shop.vehicles[0])).toMatchObject({
       make_id: null,
