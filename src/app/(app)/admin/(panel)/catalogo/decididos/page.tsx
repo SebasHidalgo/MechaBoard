@@ -54,9 +54,11 @@ export default async function Page() {
             {waiting === 1
               ? "1 respuesta espera la próxima versión del catálogo."
               : `${waiting} respuestas esperan la próxima versión del catálogo.`}{" "}
-            Descargue el archivo: con él se arma esa versión, y los talleres la
-            ven cuando se publica. Si después cambia una respuesta, descárguelo
-            de nuevo.
+            Descargue el archivo: con él se arma esa versión. Cuando se publica,
+            los talleres la ven
+            {decided.some((e) => e.waits) &&
+              " y los vehículos guardados con esos textos pasan a su nombre"}
+            . Si después cambia una respuesta, descárguelo de nuevo.
           </p>
           {next.length > 0 && (
             <ul className="grid gap-1 numeric">
@@ -101,15 +103,15 @@ export default async function Page() {
                   <p className="text-app-label text-ink-muted">
                     {decisionWords(e)}
                   </p>
-                  {(e.waits || e.applied) && (
+                  {(e.waits || e.moved) && (
                     <p className="mt-1.5">
                       <Badge
                         size="sm"
                         tail={false}
-                        tone={e.applied ? "ok" : "wait"}
-                        icon={e.applied ? CheckCircle : Clock}
+                        tone={e.moved ? "ok" : "wait"}
+                        icon={e.moved ? CheckCircle : Clock}
                       >
-                        {e.applied ? "Publicado" : "Falta publicarlo"}
+                        {e.moved ? "Publicado" : "Falta publicarlo"}
                       </Badge>
                     </p>
                   )}

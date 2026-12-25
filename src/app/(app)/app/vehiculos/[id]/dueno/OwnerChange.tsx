@@ -87,7 +87,7 @@ export function OwnerChange({
         <ConflictDialog
           open={comparing}
           onOpenChange={setComparing}
-          other={otherOf(null, "")}
+          other={otherOf({ id: null, name: null }, "")}
           title={TITLE}
           rows={[{ label: "Dueño", theirs: owner.name, mine: chosen.name }]}
           opener={() => form.current?.querySelector("button")}

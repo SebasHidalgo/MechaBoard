@@ -24,6 +24,7 @@ export function AddForm({
   model,
   makes,
   kind,
+  makeAlone,
 }: {
   entry: string;
   shown: number;
@@ -31,6 +32,7 @@ export function AddForm({
   model: string;
   makes: string[];
   kind: string;
+  makeAlone: boolean;
 }) {
   const uid = useId();
   const id = (name: string) => `${uid}-${name}`;
@@ -121,6 +123,8 @@ export function AddForm({
         {errorOf("model")}
         <p id={id("model-hint")} className="text-app-label text-ink-muted">
           Así lo van a leer los talleres. Se ofrece para {kind}.
+          {makeAlone &&
+            " El taller escribió solo la marca: sus vehículos reciben la marca, y el modelo solo si estaba en lo que escribió."}
         </p>
       </div>
       <Button type="submit" size="lg" className="w-full" pending={pending}>

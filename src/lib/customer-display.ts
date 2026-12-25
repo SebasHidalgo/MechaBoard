@@ -333,6 +333,8 @@ export function vehicleTrailLine(
     customer: { id?: string; name: string | null } | null;
     other: { id?: string; name: string | null } | null;
     reception?: { id: string; number: number | null } | null;
+    was?: string | null;
+    becomes?: string | null;
   },
   links: TrailLinks = { team: false },
 ): Line {
@@ -342,6 +344,11 @@ export function vehicleTrailLine(
       return line`${actor} agregó el vehículo a ${customerOf(e.customer)}.`;
     case "vehicle.updated":
       return line`${actor} cambió ${fieldsNamed(e.detail, VEHICLE_FIELDS)}.`;
+    // Its make and model alone, by a deploy (F2-M): the one line that says values.
+    case "vehicle.catalogued":
+      if (e.was && e.was === e.becomes)
+        return line`${actor} pasó «${e.was}», escrito a mano, a la lista de marcas y modelos: ahora tiene ese mismo nombre de la lista.`;
+      return line`${actor} pasó lo escrito a mano a la lista de marcas y modelos: tenía «${e.was ?? ""}» y ahora tiene «${e.becomes ?? ""}».`;
     case "vehicle.owner_changed":
       return e.other
         ? line`${actor} cambió el dueño: de ${customerOf(e.other)} a ${customerOf(e.customer)}.`

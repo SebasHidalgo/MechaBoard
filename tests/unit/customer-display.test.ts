@@ -262,6 +262,24 @@ describe("a vehicle's trail in words", () => {
         }),
       ),
     ).toBe("Ana Ñandú cambió la placa y el color.");
+    // By a deploy, for no person (F2-M).
+    const catalogued = (was: string, becomes: string) =>
+      text(
+        vehicleTrailLine({
+          ...at,
+          actorId: null,
+          actorName: null,
+          action: "vehicle.catalogued",
+          was,
+          becomes,
+        }),
+      );
+    expect(catalogued("Lifan X1", "Lifan X1")).toBe(
+      `${brand.name} pasó «Lifan X1», escrito a mano, a la lista de marcas y modelos: ahora tiene ese mismo nombre de la lista.`,
+    );
+    expect(catalogued("Toyota Jilux", "Toyota Hilux")).toBe(
+      `${brand.name} pasó lo escrito a mano a la lista de marcas y modelos: tenía «Toyota Jilux» y ahora tiene «Toyota Hilux».`,
+    );
     expect(
       text(
         vehicleTrailLine({

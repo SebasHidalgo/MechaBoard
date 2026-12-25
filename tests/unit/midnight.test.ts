@@ -32,7 +32,9 @@ describe("a test's start, clear of Costa Rica's midnight", () => {
 
   it("is what every database test waits for, for as long as it may last", () => {
     const config = readFileSync("vitest.db.config.mts", "utf8");
-    expect(config).toContain('setupFiles: ["tests/db/support/one-day.ts"]');
+    expect(/setupFiles: \[([^\]]*)\]/.exec(config)![1]).toContain(
+      '"tests/db/support/one-day.ts"',
+    );
     const longest = /testTimeout: ([\d_]+)/.exec(config)![1];
     expect(readFileSync("tests/db/support/one-day.ts", "utf8")).toContain(
       `const LONGEST = ${longest};`,

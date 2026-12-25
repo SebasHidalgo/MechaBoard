@@ -595,6 +595,9 @@ model CustomerEvent {
   otherCustomerId String?    @map("other_customer_id") @db.Uuid
   // The reception a line is about, once received (F2-H).
   receptionId     String?    @map("reception_id") @db.Uuid
+  // The make and model a vehicle had as typed, and the catalog's it has since: on that line alone (F2-M).
+  was             String?
+  becomes         String?
   shop            Shop       @relation(fields: [shopId], references: [id], onDelete: Cascade)
   customer        Customer?  @relation("EventCustomer", fields: [shopId, customerId], references: [shopId, id], onDelete: Cascade, onUpdate: NoAction)
   otherCustomer   Customer?  @relation("EventOtherCustomer", fields: [shopId, otherCustomerId], references: [shopId, id], onDelete: SetNull, onUpdate: NoAction)

@@ -223,11 +223,11 @@ test("reception adds a car from the catalog and one with «Otra» and «Otro», 
   await make(page).fill(otra);
   await option(page, `Otra marca: «${otra}»`).click();
   await expect(make(page)).toHaveAccessibleDescription(
-    "No está en la lista: se guarda como «Otra».",
+    "No está en la lista: se guarda como «Otra». La revisamos para sumarla a la lista.",
   );
   await model(page).fill(otro);
   await expect(model(page)).toHaveAccessibleDescription(
-    "Con una marca que no está en la lista, el modelo se guarda como «Otro».",
+    "Con una marca que no está en la lista, el modelo se guarda como «Otro». Lo revisamos para sumarlo a la lista.",
   );
   await save(page);
   await expect(page).toHaveURL(VEHICLE);
@@ -993,7 +993,15 @@ test("without scripts: a new vehicle with make and model chosen, a repeated plat
   await plate(page).fill("BÑR-488");
   await page.getByLabel("Tipo de vehículo").selectOption("automobile");
   await make(page).selectOption({ label: "Otra marca" });
-  await page.getByLabel("Nombre de la marca").fill("Marca Ñ Rara");
+  // What becomes of it is said once something is written, as with the scripts.
+  const reviewed = page.getByText(/para sumarla a la lista/);
+  await expect(reviewed).toBeHidden();
+  const brand = page.getByLabel("Nombre de la marca");
+  await brand.fill("Marca Ñ Rara");
+  await expect(brand).toHaveAccessibleDescription(
+    "Si no está en la lista, se guarda como «Otra». La revisamos para sumarla a la lista.",
+  );
+  await expect(reviewed).toBeVisible();
   await save(page);
   await expect(page).toHaveURL(
     new RegExp(`/app/clientes/${ana}/vehiculos/nuevo\\?respuesta=[\\w-]+$`),
@@ -1011,7 +1019,12 @@ test("without scripts: a new vehicle with make and model chosen, a repeated plat
   await make(page).selectOption({ label: "Otra marca" });
   await page.getByLabel("Nombre de la marca").fill("Marca Ñ Rara");
   await model(page).selectOption({ label: "Otro modelo" });
-  await page.getByLabel("Nombre del modelo").fill("Modelo Ñ");
+  const name = page.getByLabel("Nombre del modelo");
+  await name.fill("Modelo Ñ");
+  await expect(name).toHaveAccessibleDescription(
+    "Si no está en la lista, se guarda como «Otro». Lo revisamos para sumarlo a la lista.",
+  );
+  await expect(page.getByText(/para sumarlo a la lista/)).toBeVisible();
   await save(page);
   await expect(page).toHaveURL(/\?aviso=vehiculo-agregado$/);
   expect(await saved(t, idOf(page))).toMatchObject({

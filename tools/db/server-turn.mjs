@@ -2,12 +2,8 @@ import pg from "pg";
 
 const KEY = "mechaboard: what every database on this server shares";
 
-/** Waits its turn on a test server: `alone` to change what its databases share (roles, their passwords, the list of databases), else beside the others. Returns what ends it. */
-export async function serverTurn(
-  /** @type {string} */ url,
-  /** @type {boolean} */ alone,
-  patience = "15min",
-) {
+/** Waits its turn on a test server: `alone` to change what its databases share (roles, their passwords, the list of databases), else beside the others. Returns what ends it. @param {string} url @param {boolean} alone */
+export async function serverTurn(url, alone, patience = "15min") {
   // An advisory lock is one database's: every suite asks for it in the same one.
   const at = new URL(url);
   at.pathname = "/postgres";

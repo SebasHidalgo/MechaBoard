@@ -20,6 +20,8 @@ const {
   download,
   changes,
   deploy,
+  publish,
+  typeAgain,
   offered,
   modelOf,
 } = catalogWorld("deploys");
@@ -29,13 +31,6 @@ const Z150 = `${zz}-z150-added`;
 const REFUSED = /answered again/;
 type Client = World["c"];
 
-/** Downloads what waits and deploys it, as Guillermo does. */
-const publish = async (w: World) => {
-  const file = await download(w.c);
-  expect(file).not.toBeNull();
-  await deploy(w, file!);
-  expect(await changes(w.c)).toEqual({});
-};
 const typed = (c: Client, modelOther = "z ciento", type = "motorcycle") =>
   vehicle(c, { type, make: zz, modelOther });
 const group = async (c: Client, text = "z ciento", type = "motorcycle") =>
@@ -122,9 +117,12 @@ describe("a name added", () => {
 
   it("removed, and kept by a vehicle, comes back with its group's new answer", () =>
     world(async (c, w) => {
-      await typed(c);
+      const own = await typed(c);
       await add(c, "Z 150");
       await publish(w);
+      // Its vehicle has the name since, so no one removes it until its shop changes that.
+      expect(await review(c, Z150, "removed")).toBe("MB053");
+      await typeAgain(c, own, "z ciento");
       await review(c, Z150, "removed");
       const file = await download(c);
       await vehicle(c, { make: zz, model: Z150 });
@@ -466,7 +464,7 @@ describe("a name matched", () => {
 
   it("joined to another since, waits for an answer as soon as that other one is on its way out", () =>
     world(async (c, w) => {
-      await typed(c, "najita", "moped");
+      const own = await typed(c, "najita", "moped");
       await match(c);
       await review(c, "naja", "corrected", { name: "Taipán 200" });
       await publish(w);
@@ -474,6 +472,9 @@ describe("a name matched", () => {
         to_model_id: TAIPAN,
         applied: true,
       });
+      // It moved to the name its own was joined to.
+      expect(await modelOf(c, own)).toBe(TAIPAN);
+      await typeAgain(c, own, "najita");
       await review(c, "taipan", "removed");
       expect(await group(c, "najita", "moped")).toMatchObject({
         answer: null,
@@ -491,9 +492,12 @@ describe("a name matched", () => {
 describe("what the dataset's own hand changes", () => {
   it("a name removed, kept by a vehicle, that it brings back is that vehicle's", () =>
     world(async (c, w) => {
-      await typed(c);
+      const own = await typed(c);
       await add(c, "Z 150");
       await publish(w);
+      // Its vehicle has the name since, so no one removes it until its shop changes that.
+      expect(await review(c, Z150, "removed")).toBe("MB053");
+      await typeAgain(c, own, "z ciento");
       await review(c, Z150, "removed");
       const file = await download(c);
       const car = await vehicle(c, { make: zz, model: Z150 });
@@ -540,7 +544,7 @@ describe("what the dataset's own hand changes", () => {
 
   it("a name removed leaves, though an old file offered it, corrected it or took it out", () =>
     world(async (c, w) => {
-      await typed(c, "najita", "moped");
+      const own = await typed(c, "najita", "moped");
       await decide(c, (await group(c, "najita", "moped")).entry, {
         answer: "matched",
         model: NAJA,
@@ -548,6 +552,7 @@ describe("what the dataset's own hand changes", () => {
       });
       await review(c, "taipan", "removed");
       await publish(w);
+      await typeAgain(c, own, "najita");
       await review(c, "naja", "corrected", { name: "Naga" });
       await publish(w);
       w.base.models = w.base.models.filter(
@@ -823,8 +828,8 @@ describe("whatever the order", () => {
             const now = after.find((x) => x.entry === e.entry);
             if (e.answer === "matched" && f !== newest) continue;
             expect(now, story()).toMatchObject({ answer: e.answer });
-            if (e.seq <= rows[0].seq) expect(now?.applied, story()).toBe(true);
-            else expect(now?.waits || now?.applied, story()).toBe(true);
+            if (e.seq <= rows[0].seq) expect(now?.moved, story()).toBe(true);
+            else expect(now?.waits || now?.moved, story()).toBe(true);
           }
           for (const n of over.filter((x) => x.waits)) {
             const now = left.find((x) => x.id === n.id);

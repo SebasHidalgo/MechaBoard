@@ -42,6 +42,73 @@ async function answeredAgain(client, catalog, ids) {
   });
 }
 
+/** Moves the vehicles saved with the texts whose answer this deploy publishes, in every shop, each with its history's line (docs/f2.md, "Vehicles saved with «Otra» or «Otro»"). @param {import("pg").ClientBase} client @param {string | null} before the last answer the database held @param {Catalog} catalog */
+async function moveTyped(client, before, catalog) {
+  const upto = catalog.decided.at(-1) ?? null;
+  const publishes = await client.query(
+    `SELECT 1 FROM public.vehicle_catalog_decisions d
+     WHERE d.id = $2 AND d.seq > coalesce((SELECT b.seq FROM public.vehicle_catalog_decisions b WHERE b.id = $1), 0)`,
+    [before, upto],
+  );
+  if (!publishes.rowCount) return 0;
+  // Never «cambió la marca», a person's line; the guard stays, for the revision an open form is held to.
+  await client.query(
+    "ALTER TABLE public.vehicles DISABLE TRIGGER vehicles_log",
+  );
+  const { rowCount } = await client.query(
+    `WITH said AS (
+       -- A group's last answer: one undone or changed after the file moves nothing.
+       SELECT DISTINCT ON (d.entry) d.* FROM public.vehicle_catalog_decisions d
+       WHERE d.entry IS NOT NULL ORDER BY d.entry, d.seq DESC
+     ), name AS (
+       SELECT s.entry, s.answer, k.id AS make_id, k.name AS make, m.id AS model_id, m.name AS model
+       FROM said s
+       LEFT JOIN public.vehicle_models m ON m.id = coalesce($3::jsonb ->> s.model_id, s.model_id)
+       JOIN public.vehicle_makes k ON k.id = coalesce(m.make_id, s.make_id)
+       WHERE s.answer IN ('added', 'matched') AND (s.model_id IS NULL OR m.id IS NOT NULL)
+         AND s.seq > coalesce((SELECT b.seq FROM public.vehicle_catalog_decisions b WHERE b.id = $1), 0)
+         AND s.seq <= (SELECT u.seq FROM public.vehicle_catalog_decisions u WHERE u.id = $2)
+     ), kept AS (
+       SELECT DISTINCT md5(concat_ws('|', m.type::text, coalesce(m.make_id, ''), app.catalog_key(m.make_other), app.catalog_key(m.model_other)))::uuid AS entry
+       FROM public.vehicle_catalog_misses m WHERE m.type IS NOT NULL
+     ), typed AS MATERIALIZED (
+       -- Each vehicle's group as app.catalog_entries has it, or the one from before the types where its type has none.
+       SELECT v.id, v.type, v.make_other, v.model_other, concat_ws(' ', coalesce(k.name, v.make_other), v.model_other) AS was,
+              coalesce(x.entry, md5(concat_ws('|', '', g.key))::uuid) AS entry
+       FROM public.vehicles v
+       LEFT JOIN public.vehicle_makes k ON k.id = v.make_id
+       CROSS JOIN LATERAL (SELECT concat_ws('|', coalesce(v.make_id, ''), app.catalog_key(v.make_other), app.catalog_key(v.model_other)) AS key) g
+       LEFT JOIN kept x ON x.entry = md5(concat_ws('|', v.type::text, g.key))::uuid
+       WHERE v.make_other IS NOT NULL OR v.model_other IS NOT NULL
+     ), goes AS (
+       -- A make typed alone, added with the model a make needs: that model only when the text says it.
+       SELECT t.id, t.type, t.was, n.make_id, n.make,
+              CASE WHEN w.model THEN n.model_id END AS model_id, CASE WHEN w.model THEN n.model END AS model
+       FROM typed t
+       JOIN name n ON n.entry = t.entry
+       CROSS JOIN LATERAL (
+         SELECT t.model_other IS NOT NULL OR n.answer = 'matched'
+             OR app.catalog_key(t.make_other) = app.catalog_key(concat(n.make, ' ', n.model))
+             OR coalesce(position(concat(' ', app.search_key(n.model), ' ') IN concat(' ', app.search_key(t.make_other), ' ')) > 0, false) AS model
+       ) w
+     ), moved AS (
+       UPDATE public.vehicles v
+       SET make_id = g.make_id, make_other = NULL, model_id = g.model_id, model_other = NULL
+       FROM goes g
+       -- Its type has to offer the name (MB032).
+       WHERE v.id = g.id AND EXISTS (
+         SELECT 1 FROM public.vehicle_models o JOIN public.vehicle_model_types o_type ON o_type.model_id = o.id
+         WHERE o.make_id = g.make_id AND o.id = coalesce(g.model_id, o.id) AND o_type.type = g.type)
+       RETURNING v.id, v.shop_id, v.customer_id, g.was, concat_ws(' ', g.make, g.model) AS becomes
+     )
+     INSERT INTO public.customer_events (shop_id, action, customer_id, vehicle_id, was, becomes)
+     SELECT shop_id, 'vehicle.catalogued', customer_id, id, was, becomes FROM moved`,
+    [before, upto, JSON.stringify(catalog.merges.models)],
+  );
+  await client.query("ALTER TABLE public.vehicles ENABLE TRIGGER vehicles_log");
+  return rowCount ?? 0;
+}
+
 /** @param {import("pg").ClientBase} client inside a transaction, as the tables' owner @param {Catalog} catalog @param {{ scope?: string[] }} [options] the makes it may touch, for tests; all when left out */
 export async function loadCatalog(client, catalog, { scope } = {}) {
   const q = (sql, params) => client.query(sql, params);
@@ -248,6 +315,8 @@ export async function loadCatalog(client, catalog, { scope } = {}) {
     ],
   );
 
+  const catalogued = await moveTyped(client, over?.decided ?? null, catalog);
+
   // Kept as they were (docs/forms.md, "Fields that react"): each shows marked until someone fixes it.
   const misfits = (
     await q(
@@ -262,6 +331,7 @@ export async function loadCatalog(client, catalog, { scope } = {}) {
   ).rows;
   return {
     merged,
+    catalogued,
     removed: { makes: leaves.length, models: gone.length - stays.length },
     kept: stays.length,
     misfits: Object.fromEntries(misfits.map((r) => [r.type, r.n])),

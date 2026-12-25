@@ -140,6 +140,7 @@ describe("what the shops typed", () => {
         "make_id",
         "make_other",
         "model_other",
+        "moved",
         "offered",
         "seen",
         "seq",
@@ -236,7 +237,9 @@ describe("what the shops typed", () => {
         to_make: MAKE,
         to_model: "Naja Ñ",
         offered: false,
-        waits: false,
+        // The deploy that publishes it moves its vehicles.
+        waits: true,
+        moved: false,
         applied: false,
       });
     }));
@@ -255,9 +258,13 @@ describe("what the shops typed", () => {
       expect(
         (await entries(c, "najita")).map((e) => [e.type, e.offered, e.waits]),
       ).toEqual([
-        ["motorcycle", false, false],
+        ["motorcycle", false, true],
         ["moped", true, true],
       ]);
+      // The file offers it for the type that lacks it alone, and names none a vehicle moves to.
+      expect(await changes(c)).toEqual({
+        offer: [{ model: NAJA, type: "moped" }],
+      });
     }));
 
   it("only a make typed alone is matched to a make", () =>

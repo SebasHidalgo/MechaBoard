@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { brand } from "@/lib/brand";
 import {
   differing,
   FIELD_NAMES,
+  otherOf,
   sameStep,
   shownValue,
   STEP_FIELDS,
@@ -152,4 +154,14 @@ describe("step 7's «No se pudieron tomar fotos» (F2-I)", () => {
     expect(shownValue("photosNoneReason", "")).toBe("Nada");
     expect(FIELD_NAMES.photosNone).toBe("No se pudieron tomar fotos");
   });
+});
+
+it("names who saved the other version: a tab of one's own, a person, one with no name, and no person at all", () => {
+  expect(otherOf({ id: "me", name: "Ana Ñ" }, "me").name).toBe(
+    "Otra pestaña suya",
+  );
+  expect(otherOf({ id: "b", name: "Beto Ñ" }, "me").of).toBe("Beto Ñ");
+  expect(otherOf({ id: "b", name: null }, "me").name).toBe("Otra persona");
+  // A deploy that took what was typed to the catalog (F2-M).
+  expect(otherOf(null, "me")).toEqual({ name: brand.name, of: brand.name });
 });

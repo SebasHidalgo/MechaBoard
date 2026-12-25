@@ -53,7 +53,8 @@ describe("the comment guardian", () => {
 
 describe("comments", () => {
   it("are checked in a new file before it is staged", () => {
-    const probe = "tests/unit/untracked.probe.ts";
+    // Not under tests/ or src/, which other files' tests read whole meanwhile.
+    const probe = ".github/untracked.probe.ts";
     writeFileSync(probe, "// one\n");
     try {
       expect(listed()).toContain(probe);
