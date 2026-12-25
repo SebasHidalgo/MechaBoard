@@ -137,11 +137,13 @@ export function focusNext(from: HTMLElement) {
   all[last + 1]?.focus();
 }
 
-// Once the list is gone; a busy phone draws that frame late, and a person already in another field keeps it there.
+// Once the list is gone; a busy phone draws that frame late, and a person already in another field, or who scrolled this one away, is left there.
 function focusNextSoon(from: HTMLElement) {
   requestAnimationFrame(() => {
     const now = document.activeElement;
     if (now && now !== document.body && !from.contains(now)) return;
+    const { top, bottom } = from.getBoundingClientRect();
+    if (bottom < 0 || top > innerHeight) return;
     focusNext(from);
   });
 }
