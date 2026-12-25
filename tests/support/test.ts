@@ -4,6 +4,7 @@ import {
   type TestInfo,
 } from "@playwright/test";
 import { setTimeout } from "node:timers/promises";
+import { leavesAnswered } from "./leaving";
 import { clearOfMidnight } from "./midnight";
 import { testIp } from "./unique";
 
@@ -54,7 +55,12 @@ export const test = base.extend<{ closesContexts: void; oneDay: void }, object>(
       async ({ browser }, provide) => {
         const newContext = browser.newContext.bind(browser);
         const newPage = browser.newPage.bind(browser);
-        browser.newContext = (o) => newContext(ownIp(o));
+        const webkit = browser.browserType().name() === "webkit";
+        browser.newContext = async (o) => {
+          const context = await newContext(ownIp(o));
+          if (webkit) context.on("page", leavesAnswered);
+          return context;
+        };
         browser.newPage = (o) => newPage(ownIp(o));
         await provide(browser);
       },
