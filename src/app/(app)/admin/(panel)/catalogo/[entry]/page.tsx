@@ -234,7 +234,7 @@ function Decided({
         {vehiclesWords(entry)}
         {!entry.applied ? (
           entry.moved &&
-          " Si deshace la respuesta, esos vehículos no vuelven atrás."
+          " Si deshace la respuesta, los que ya pasaron no vuelven atrás."
         ) : listed && entry.toMakeId && entry.toModelId ? (
           <>
             {" "}

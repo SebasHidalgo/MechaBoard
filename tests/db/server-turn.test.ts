@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
 import { serverTurn } from "../../tools/db/server-turn.mjs";
 
@@ -16,6 +17,11 @@ it("whoever changes the server's roles waits for every suite, whichever database
 });
 
 it("suites that only use the roles run side by side", async () => {
-  const end = await serverTurn(elsewhere("another"), false, "300ms");
-  await end();
+  // A turn of its own: behind a suite that waits to run alone, no other one starts.
+  const own = randomUUID();
+  const ends = [
+    await serverTurn(process.env.DIRECT_URL!, false, "300ms", own),
+    await serverTurn(elsewhere("another"), false, "300ms", own),
+  ];
+  await Promise.all(ends.map((end) => end()));
 });

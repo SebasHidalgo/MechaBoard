@@ -42,38 +42,44 @@ async function answeredAgain(client, catalog, ids) {
   });
 }
 
-/** Moves the vehicles saved with the texts whose answer this deploy publishes, in every shop, each with its history's line (docs/f2.md, "Vehicles saved with «Otra» or «Otro»"). @param {import("pg").ClientBase} client @param {string | null} before the last answer the database held @param {Catalog} catalog */
+/** Moves the vehicles saved with a text whose answer is published, by this deploy or before, in every shop, each with its history's line (docs/f2.md, "Vehicles saved with «Otra» or «Otro»"). @param {import("pg").ClientBase} client @param {string | null} before the last answer the database held @param {Catalog} catalog */
 async function moveTyped(client, before, catalog) {
   const upto = catalog.decided.at(-1) ?? null;
-  const publishes = await client.query(
-    `SELECT 1 FROM public.vehicle_catalog_decisions d
-     WHERE d.id = $2 AND d.seq > coalesce((SELECT b.seq FROM public.vehicle_catalog_decisions b WHERE b.id = $1), 0)`,
-    [before, upto],
+  const answered = await client.query(
+    "SELECT 1 FROM public.vehicle_catalog_decisions d WHERE d.id = $1",
+    [upto],
   );
-  if (!publishes.rowCount) return 0;
+  if (!answered.rowCount) return 0;
   // Never «cambió la marca», a person's line; the guard stays, for the revision an open form is held to.
   await client.query(
     "ALTER TABLE public.vehicles DISABLE TRIGGER vehicles_log",
   );
   const { rowCount } = await client.query(
     `WITH said AS (
-       -- A group's last answer: one undone or changed after the file moves nothing.
-       SELECT DISTINCT ON (d.entry) d.* FROM public.vehicle_catalog_decisions d
-       WHERE d.entry IS NOT NULL ORDER BY d.entry, d.seq DESC
+       -- A group's last answer, and a name's: one undone or changed after the file moves nothing.
+       SELECT DISTINCT ON (d.entry, CASE WHEN d.entry IS NULL THEN d.model_id END) d.* FROM public.vehicle_catalog_decisions d
+       ORDER BY d.entry, CASE WHEN d.entry IS NULL THEN d.model_id END, d.seq DESC
+     ), leaves AS (
+       -- A name removed after the file takes no vehicle, unless a group chose it since (app.catalog_named).
+       SELECT r.model_id FROM said r
+       WHERE r.entry IS NULL AND r.answer = 'removed'
+         AND r.seq > (SELECT u.seq FROM public.vehicle_catalog_decisions u WHERE u.id = $2)
+         AND r.seq > coalesce((SELECT max(c.seq) FROM said c WHERE c.entry IS NOT NULL AND c.model_id = r.model_id), 0)
      ), name AS (
-       SELECT s.entry, s.answer, k.id AS make_id, k.name AS make, m.id AS model_id, m.name AS model
+       SELECT s.entry, s.answer, k.id AS make_id, k.name AS make, m.id AS model_id, m.name AS model,
+              s.seq > coalesce((SELECT b.seq FROM public.vehicle_catalog_decisions b WHERE b.id = $1), 0) AS fresh
        FROM said s
        LEFT JOIN public.vehicle_models m ON m.id = coalesce($3::jsonb ->> s.model_id, s.model_id)
        JOIN public.vehicle_makes k ON k.id = coalesce(m.make_id, s.make_id)
-       WHERE s.answer IN ('added', 'matched') AND (s.model_id IS NULL OR m.id IS NOT NULL)
-         AND s.seq > coalesce((SELECT b.seq FROM public.vehicle_catalog_decisions b WHERE b.id = $1), 0)
+       WHERE s.entry IS NOT NULL AND s.answer IN ('added', 'matched') AND (s.model_id IS NULL OR m.id IS NOT NULL)
+         AND NOT EXISTS (SELECT 1 FROM leaves l WHERE l.model_id = m.id)
          AND s.seq <= (SELECT u.seq FROM public.vehicle_catalog_decisions u WHERE u.id = $2)
      ), kept AS (
        SELECT DISTINCT md5(concat_ws('|', m.type::text, coalesce(m.make_id, ''), app.catalog_key(m.make_other), app.catalog_key(m.model_other)))::uuid AS entry
        FROM public.vehicle_catalog_misses m WHERE m.type IS NOT NULL
      ), typed AS MATERIALIZED (
        -- Each vehicle's group as app.catalog_entries has it, or the one from before the types where its type has none.
-       SELECT v.id, v.type, v.make_other, v.model_other, concat_ws(' ', coalesce(k.name, v.make_other), v.model_other) AS was,
+       SELECT v.id, v.shop_id, v.type, v.make_other, v.model_other, concat_ws(' ', coalesce(k.name, v.make_other), v.model_other) AS was,
               coalesce(x.entry, md5(concat_ws('|', '', g.key))::uuid) AS entry
        FROM public.vehicles v
        LEFT JOIN public.vehicle_makes k ON k.id = v.make_id
@@ -81,7 +87,7 @@ async function moveTyped(client, before, catalog) {
        LEFT JOIN kept x ON x.entry = md5(concat_ws('|', v.type::text, g.key))::uuid
        WHERE v.make_other IS NOT NULL OR v.model_other IS NOT NULL
      ), goes AS (
-       -- A make typed alone, added with the model a make needs: that model only when the text says it.
+       -- A make typed alone, added with the model a make needs: that model only when the text says it, besides the make.
        SELECT t.id, t.type, t.was, n.make_id, n.make,
               CASE WHEN w.model THEN n.model_id END AS model_id, CASE WHEN w.model THEN n.model END AS model
        FROM typed t
@@ -89,8 +95,16 @@ async function moveTyped(client, before, catalog) {
        CROSS JOIN LATERAL (
          SELECT t.model_other IS NOT NULL OR n.answer = 'matched'
              OR app.catalog_key(t.make_other) = app.catalog_key(concat(n.make, ' ', n.model))
-             OR coalesce(position(concat(' ', app.search_key(n.model), ' ') IN concat(' ', app.search_key(t.make_other), ' ')) > 0, false) AS model
+             OR NOT EXISTS (
+               SELECT unnest(string_to_array(app.search_key(n.model), ' '))
+               EXCEPT ALL (SELECT unnest(string_to_array(app.search_key(t.make_other), ' '))
+                           EXCEPT ALL SELECT unnest(string_to_array(app.search_key(n.make), ' ')))) AS model
        ) w
+       -- One moved from this text by this answer, and typed back by its shop, stays.
+       WHERE n.fresh OR NOT EXISTS (
+         SELECT 1 FROM public.customer_events e
+         WHERE e.shop_id = t.shop_id AND e.vehicle_id = t.id AND e.action = 'vehicle.catalogued'
+           AND app.catalog_key(e.was) = app.catalog_key(t.was))
      ), moved AS (
        UPDATE public.vehicles v
        SET make_id = g.make_id, make_other = NULL, model_id = g.model_id, model_other = NULL

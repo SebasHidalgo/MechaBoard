@@ -217,18 +217,23 @@ describe("a group typed", () => {
       { ...yaris, type: null, waits: true },
       "Cuando se publique la próxima versión del catálogo, los vehículos guardados con este texto cuyo tipo lo ofrece pasan a ese nombre.",
     ],
-    // A make typed alone gets the make: the model that brought it to the catalog is not theirs.
+    // A make typed alone gets the make: the model that brought it to the catalog is theirs only when the text has it.
     [
       { ...added, modelOther: null, waits: true },
-      "Cuando se publique la próxima versión del catálogo, los talleres lo ven y los vehículos guardados con este texto pasan a esa marca.",
+      "Cuando se publique la próxima versión del catálogo, los talleres lo ven y los vehículos guardados con este texto pasan a esa marca, y al modelo solo si el texto lo dice.",
     ],
     [
       { answer: "matched", toMake: "Toyota", modelOther: null, moved: true },
-      "Ya se publicó: los vehículos guardados con este texto pasaron a esa marca.",
+      "Ya se publicó: los vehículos guardados con este texto pasaron a esa marca. Los que se guarden después pasan con la próxima versión.",
     ],
     [
       { ...added, applied: true, moved: true },
-      "Ya se publicó: los vehículos guardados con este texto pasaron a ese nombre.",
+      "Ya se publicó: los vehículos guardados con este texto pasaron a ese nombre. Los que se guarden después pasan con la próxima versión.",
+    ],
+    // No form saves a text without its type any more.
+    [
+      { ...yaris, type: null, moved: true },
+      "Ya se publicó: los vehículos guardados con este texto cuyo tipo lo ofrece pasaron a ese nombre.",
     ],
     [
       yaris,

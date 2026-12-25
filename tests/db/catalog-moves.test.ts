@@ -71,9 +71,11 @@ async function as(
     "SELECT set_config('app.profile_id', $1, true), set_config('app.shop_id', $2, true), set_config('role', 'app_user', true)",
     [who.profileId, who.shopId],
   );
-  const { rows } = await c.query(sql, params);
-  await c.query("ROLLBACK TO SAVEPOINT reader");
-  return rows;
+  try {
+    return (await c.query(sql, params)).rows;
+  } finally {
+    await c.query("ROLLBACK TO SAVEPOINT reader");
+  }
 }
 const onNaja = {
   make_id: zz,
@@ -182,6 +184,56 @@ describe("a decision published moves the vehicles saved with its text", () => {
       expect(await car(c, id)).toEqual(onNaja);
     }));
 
+  it("matched for a type that gets the name by another text's answer, published with it or long before", () =>
+    world(async (c, w) => {
+      const [before, beside, offers] = [
+        await vehicle(c, { type: "moped", make: zz, modelOther: "najita" }),
+        await vehicle(c, { type: "moped", make: zz, modelOther: "najica" }),
+        await vehicle(c, { type: "moped", make: zz, modelOther: "najota" }),
+      ];
+      await answer(c, "najita", { answer: "matched", model: NAJA });
+      await review(c, "taipan", "corrected", { name: "Taipán 250" });
+      expect(await publish(w)).toMatchObject({ catalogued: 0 });
+      expect((await entries(c, "najita"))[0]).toMatchObject({
+        waits: false,
+        moved: false,
+      });
+      await answer(c, "najica", { answer: "matched", model: NAJA });
+      await answer(c, "najota", {
+        answer: "matched",
+        model: NAJA,
+        offer: true,
+      });
+      // Said before the deploy that does it; the file offers the name once.
+      for (const text of ["najita", "najica"])
+        expect((await entries(c, text))[0]).toMatchObject({ waits: true });
+      expect((await download(c))!.offer).toHaveLength(1);
+      expect(await publish(w)).toMatchObject({ catalogued: 3 });
+      for (const id of [before, beside, offers]) {
+        expect(await car(c, id)).toEqual(onNaja);
+        expect(await lines(c, id)).toHaveLength(1);
+      }
+      expect((await entries(c, "najita"))[0]).toMatchObject({ moved: true });
+    }));
+
+  it("typed after its answer was published, with the next version, whatever that one brings", () =>
+    world(async (c, w) => {
+      await vehicle(c, { make: zz, modelOther: "z ciento" });
+      await answer(c, "z ciento", {
+        answer: "added",
+        makeName: MAKE,
+        modelName: "Z 150",
+      });
+      await publish(w);
+      const late = await vehicle(c, { make: zz, modelOther: "Z Ciento" });
+      await review(c, "taipan", "corrected", { name: "Taipán 250" });
+      expect(await publish(w)).toMatchObject({ catalogued: 1 });
+      expect(await car(c, late)).toEqual({
+        ...onNaja,
+        model_id: `${zz}-z150-added`,
+      });
+    }));
+
   it("a make typed alone gets the make, and the model only when the text says it", () =>
     world(async (c, w) => {
       const [alone, both] = [
@@ -206,6 +258,24 @@ describe("a decision published moves the vehicles saved with its text", () => {
       expect((await car(c, both)).model_id).toMatch(/^zonda.*uno/);
     }));
 
+  it("a make typed alone whose model has the make's own word gets the make alone", () =>
+    world(async (c, w) => {
+      const [alone, both] = [
+        await vehicle(c, { makeOther: `Minimoto ${zz}` }),
+        await vehicle(c, { makeOther: `Minimoto ${zz} (Minimoto)` }),
+      ];
+      const make = { makeName: `Minimoto ${zz}`, modelName: "Minimoto" };
+      await answer(c, `Minimoto ${zz}`, { answer: "added", ...make });
+      await answer(c, `Minimoto ${zz} (Minimoto)`, {
+        answer: "added",
+        ...make,
+      });
+      await publish(w);
+      expect((await car(c, alone)).make_id).toMatch(/^minimoto/);
+      expect((await car(c, alone)).model_id).toBeNull();
+      expect((await car(c, both)).model_id).toMatch(/minimoto-added$/);
+    }));
+
   it("a make typed alone and matched to a make, too", () =>
     world(async (c, w) => {
       const id = await vehicle(c, { makeOther: `Marka ${zz}` });
@@ -216,17 +286,18 @@ describe("a decision published moves the vehicles saved with its text", () => {
 
   it("one typed before the types were kept moves by its own type, unless that type's text has a group", () =>
     world(async (c, w) => {
-      const [bike, suv] = [
-        await vehicle(c, { make: zz, modelOther: "najota" }),
-        await vehicle(c, { type: "suv", makeOther: MAKE, modelOther: "x" }),
-      ];
+      const text = { make: zz, modelOther: "segurote" };
+      const bike = await vehicle(c, text);
       await c.query(
-        "UPDATE vehicle_catalog_misses SET type = NULL, key = 'vieja-' || key WHERE model_other = 'najota'",
+        "UPDATE vehicle_catalog_misses SET type = NULL, key = 'vieja-' || key WHERE model_other = 'segurote'",
       );
-      await answer(c, "najota", { answer: "matched", model: NAJA });
+      // Its type has the name, and a group of its own no one answered.
+      const moped = await vehicle(c, { ...text, type: "moped" });
+      const old = (await entries(c, "segurote")).find((e) => !e.type)!;
+      await decide(c, old.entry, { answer: "matched", model: SEGURO });
       await publish(w);
-      expect(await car(c, bike)).toEqual(onNaja);
-      expect(await car(c, suv)).toMatchObject({ model_other: "x" });
+      expect(await car(c, bike)).toEqual({ ...onNaja, model_id: SEGURO });
+      expect(await car(c, moped)).toMatchObject({ model_other: "segurote" });
     }));
 });
 
@@ -262,7 +333,31 @@ describe("nothing moves", () => {
       expect(await lines(c, aside)).toEqual([]);
     }));
 
-  it("in a later deploy: one moved back by hand stays as its shop left it", () =>
+  it("to a name removed after the file was downloaded, until that is undone", () =>
+    world(async (c, w) => {
+      const id = await vehicle(c, { make: zz, modelOther: "najita" });
+      await answer(c, "najita", { answer: "matched", model: NAJA });
+      const file = (await download(c))!;
+      await review(c, "naja", "removed");
+      expect(await deploy(w, file)).toMatchObject({ catalogued: 0 });
+      expect(await car(c, id)).toMatchObject({ model_other: "najita" });
+      await c.query("SAVEPOINT removed");
+      const files = w.files;
+      // Its own file takes the name out, and leaves no vehicle with one off its type.
+      expect(await publish(w)).toMatchObject({
+        catalogued: 0,
+        kept: 0,
+        removed: { models: 1 },
+      });
+      await c.query("ROLLBACK TO SAVEPOINT removed");
+      w.files = files;
+      await review(c, "naja", "undone");
+      await review(c, "taipan", "corrected", { name: "Taipán 250" });
+      expect(await publish(w)).toMatchObject({ catalogued: 1 });
+      expect(await car(c, id)).toEqual(onNaja);
+    }));
+
+  it("in a later deploy: one moved back by hand stays as its shop left it, until its text has a new answer", () =>
     world(async (c, w) => {
       const id = await vehicle(c, { make: zz, modelOther: "najita" });
       await answer(c, "najita", { answer: "matched", model: NAJA });
@@ -272,6 +367,10 @@ describe("nothing moves", () => {
       expect(await publish(w)).toMatchObject({ catalogued: 0 });
       expect(await car(c, id)).toMatchObject({ model_other: "najita" });
       expect(await lines(c, id)).toHaveLength(1);
+      await answer(c, "najita", { answer: "matched", model: SEGURO });
+      expect(await publish(w)).toMatchObject({ catalogued: 1 });
+      expect(await car(c, id)).toEqual({ ...onNaja, model_id: SEGURO });
+      expect(await lines(c, id)).toHaveLength(2);
     }));
 });
 
@@ -310,7 +409,7 @@ describe("in every shop", () => {
     }));
 });
 
-it("only the deploy writes such a line, and it always says both sides", () =>
+it("no one of a shop writes such a line, and it always says both sides", () =>
   world(async (c) => {
     const id = await vehicle(c, { make: zz, modelOther: "najita" });
     const write = (
@@ -339,4 +438,11 @@ it("only the deploy writes such a line, and it always says both sides", () =>
     expect(await write(null, null, "vehicle.catalogued")).toBe(rule);
     expect(await write("a", "b", "vehicle.updated")).toBe(rule);
     expect(await write("a", "b", "vehicle.catalogued")).toBe("written");
+    for (const sql of [
+      `INSERT INTO customer_events (shop_id, action, vehicle_id, was, becomes) VALUES ('${people.shop.shopId}', 'vehicle.catalogued', $1, 'a', 'b')`,
+      "UPDATE customer_events SET becomes = 'c' WHERE vehicle_id = $1",
+    ])
+      await expect(
+        as(c, people.shop.ctx.owner, sql, [id]),
+      ).rejects.toMatchObject({ code: "42501" });
   }));

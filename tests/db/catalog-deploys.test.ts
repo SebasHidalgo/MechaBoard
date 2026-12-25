@@ -6,6 +6,7 @@ import { catalogWorld, type File, type World } from "./support/catalog";
 // Administración's answers over several deploys: the file, the build and the load, each one's own (docs/f2.md, "The catalog's decisions").
 
 const {
+  people,
   zz,
   key,
   MAKE,
@@ -652,14 +653,14 @@ describe("whatever the order", () => {
         const next = chance(seed);
         const one = <T>(list: readonly T[]) =>
           list[Math.floor(next() * list.length)];
-        for (const type of TYPES)
-          for (const [i, modelOther] of ["uno", "naja", "dos"].entries())
-            await vehicle(
-              c,
-              i % 2
-                ? { type, make: zz, modelOther }
-                : { type, makeOther: `zonda ${zz}`, modelOther },
-            );
+        const typed = TYPES.flatMap((type) =>
+          ["uno", "naja", "dos"].map((modelOther, i) =>
+            i % 2
+              ? { type, make: zz, modelOther }
+              : { type, makeOther: `zonda ${zz}`, modelOther },
+          ),
+        );
+        for (const car of typed) await vehicle(c, car);
         const mine = async () =>
           (await entries(c, "")).filter((e) =>
             String(e.make_id ?? e.make_other).includes(zz),
@@ -757,6 +758,18 @@ describe("whatever the order", () => {
             );
           }
           const after = await mine();
+          // «Ya se publicó» is true of every vehicle that still has its text: moved, and put back by hand since.
+          const { rows: still } = await c.query(
+            `SELECT md5(concat_ws('|', v.type::text, coalesce(v.make_id, ''), app.catalog_key(v.make_other), app.catalog_key(v.model_other)))::uuid AS entry
+             FROM vehicles v WHERE v.shop_id = $1 AND (v.make_other IS NOT NULL OR v.model_other IS NOT NULL)
+               AND NOT EXISTS (SELECT 1 FROM customer_events e WHERE e.vehicle_id = v.id AND e.action = 'vehicle.catalogued')`,
+            [people.shop.shopId],
+          );
+          const left = new Set(still.map((r) => r.entry));
+          expect(
+            after.filter((e) => e.moved && left.has(e.entry)),
+            story(),
+          ).toEqual([]);
           const gone = [
             ...(w.base.removed ?? []),
             ...files.flatMap((f) => f.remove),
@@ -895,7 +908,8 @@ describe("whatever the order", () => {
           if (dice < 0.4) await answerGroup();
           else if (dice < 0.7) await answerName();
           else if (dice < 0.8) old = (await download(c)) ?? old;
-          else if (dice < 0.84) await useOne();
+          else if (dice < 0.83) await useOne();
+          else if (dice < 0.85) await vehicle(c, one(typed));
           else if (dice < 0.87) await bring();
           else if (dice < 0.89) await byHand();
           else await deployOne();

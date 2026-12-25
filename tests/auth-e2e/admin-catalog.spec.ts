@@ -610,7 +610,7 @@ test("what is decided downloads as a file of names alone; its deploy publishes i
       `${make} Volador ya está en el catálogo, para «Motocicleta».`,
     );
     await expect(page.getByRole("main")).toContainText(
-      "Ya se publicó: los vehículos guardados con este texto pasaron a ese nombre. Esta respuesta no se puede deshacer.",
+      "Ya se publicó: los vehículos guardados con este texto pasaron a ese nombre. Los que se guarden después pasan con la próxima versión. Esta respuesta no se puede deshacer.",
     );
     await expect(button(page, "Deshacer la respuesta")).toHaveCount(0);
     await shots(page, "catalogo-publicado");
