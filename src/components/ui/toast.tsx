@@ -122,7 +122,7 @@ function ToastCard({
   );
 }
 
-// A toast from the store: its text lands a moment after its box, so readers announce it.
+// A toast from the store: its words land a moment after its box, so readers announce them; their room is there from the start.
 function StoreToast({ toast: t }: { toast: Toast }) {
   const [ready, setReady] = useState(false);
   useEffect(() => {
@@ -132,7 +132,15 @@ function StoreToast({ toast: t }: { toast: Toast }) {
   return (
     <ToastCard
       variant={t.variant}
-      text={ready ? t.text : ""}
+      text={
+        ready ? (
+          t.text
+        ) : (
+          <span aria-hidden="true" className="invisible">
+            {withEmails(t.text)}
+          </span>
+        )
+      }
       hold={{
         pause: () => store.pause(t.id),
         resume: () => store.resume(t.id),
