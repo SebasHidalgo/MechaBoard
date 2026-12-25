@@ -24,6 +24,7 @@ import {
 import {
   type FormStep,
   isFormStep,
+  meant,
   sameStep,
   STEP_FIELDS,
 } from "@/lib/step-values";
@@ -240,17 +241,21 @@ export const saveStepAction = shopAction(
     const changed = (a: typeof answer) =>
       !a.ok && a.codes.includes("recepcion.cambio");
     const stale = (a: typeof answer) => changed(a) && noScripts;
-    // A move goes where the person chose with the scripts too: only a save of its own step is the conflict.
-    if (changed(answer) && (noScripts || moving) && isFormStep(step)) {
+    if (changed(answer) && isFormStep(step)) {
       const d = await draftById(ctx, id);
       const base = Object.fromEntries(
         STEP_FIELDS[step].map((f) => [f, form[`base_${f}`]]),
       );
-      // Another step saved meanwhile: this one is as the page drew it, so no conflict; saved over the newer revision.
+      // No conflict, so saved over the newer revision: theirs is the very same, or another step, this one as the page drew it.
+      const theirs = d && valuesOf(d);
+      // With the scripts «Seguir» stays, as the page shows what changed; a move goes where the person chose.
+      const untouched =
+        (noScripts || moving) &&
+        Object.values(base).every((v) => v !== undefined);
       if (
-        d &&
-        Object.values(base).every((v) => v !== undefined) &&
-        sameStep(step, valuesOf(d), base)
+        theirs &&
+        (sameStep(step, meant(form), theirs) ||
+          (untouched && sameStep(step, theirs, base)))
       )
         answer = await saveStep(
           ctx,

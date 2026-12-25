@@ -209,7 +209,20 @@ export async function tap(page: Page, zone: string) {
   await at.evaluate((el) => el.scrollIntoView({ block: "center" }));
   const box = await at.boundingBox();
   if (!box) throw new Error(`no button for ${zone}`);
-  await page.mouse.click(box.x + 1, box.y + 1);
+  const point = [box.x + 1, box.y + 1] as const;
+  // A toast this scroll left over the zone moves off once the page settles (toast-dock.ts).
+  await expect
+    .poll(
+      () =>
+        page.evaluate(
+          ([x, y]) =>
+            !!document.elementFromPoint(x, y)?.closest("[data-toaster]"),
+          point,
+        ),
+      { message: `a toast stays over ${zone}` },
+    )
+    .toBe(false);
+  await page.mouse.click(...point);
 }
 /** The marks listed under the drawing. */
 export const marked = (page: Page) =>

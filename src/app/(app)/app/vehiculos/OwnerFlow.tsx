@@ -97,7 +97,7 @@ export function OwnerFlow({
   level?: 2 | 3;
   current?: string | null;
   chosen: Owner | null;
-  // The owner the address says the choice was made over; without one, the owner now.
+  // The owner the address says the choice, or the new customer, was made over; without one, the owner now.
   over?: string | null;
   gone?: string | null;
   query: string;
@@ -115,7 +115,9 @@ export function OwnerFlow({
   children: ReactNode;
 }) {
   const [chosen, setChosen] = useState(first);
-  const [over, setOver] = useState((first && firstOver) ?? current);
+  const [over, setOver] = useState(
+    (first || firstAdding ? firstOver : null) ?? current,
+  );
   const [gone, setGone] = useState(firstGone);
   const [query, setQuery] = useState(firstQuery);
   const [asked, setAsked] = useState(firstAsked);
@@ -134,9 +136,11 @@ export function OwnerFlow({
 
   const link = (set: Record<string, string>) =>
     `${path}?${new URLSearchParams({ ...keep, ...set })}`;
-  const choice = (id: string): Record<string, string> => ({
+  const from = (owner: string | null): Record<string, string> =>
+    owner ? { [OVER]: owner } : {};
+  const choice = (id: string, owner = current) => ({
     [param]: id,
-    ...(current && { [OVER]: current }),
+    ...from(owner),
   });
   const chooseHref = (id: string) => link(choice(id));
   // The address follows the flow, so a reload or Back finds it as it was; the router keeps its page.
@@ -147,12 +151,14 @@ export function OwnerFlow({
     for (const [k, v] of Object.entries(set)) if (v) url.searchParams.set(k, v);
     window.history.replaceState(null, "", url);
   };
-  const choose = (owner: Owner | null) => {
+  const choose = (owner: Owner | null, madeOver = current) => {
     setChosen(owner);
-    setOver(current);
+    setOver(madeOver);
     if (owner) setGone(null);
     move(owner ? "card" : "search");
-    mirror(owner ? choice(owner.id) : { q: query, buscar: sent(asked) });
+    mirror(
+      owner ? choice(owner.id, madeOver) : { q: query, buscar: sent(asked) },
+    );
   };
   const stand = () => {
     setOver(current);
@@ -187,11 +193,18 @@ export function OwnerFlow({
     // Typed and not searched yet: the form starts with it, and the list is ready for «Cancelar».
     if (q !== query) void search(q);
     setAdding(true);
-    mirror({ nuevo: "1", q, buscar: sent(q === query && asked) });
+    setOver(current);
+    mirror({
+      nuevo: "1",
+      q,
+      buscar: sent(q === query && asked),
+      ...from(current),
+    });
   };
   const back = (owner: Owner | null) => {
     setAdding(false);
-    if (owner) choose(owner);
+    // Over the owner the new customer was written over, whoever has it since.
+    if (owner) choose(owner, over);
     else {
       move("search");
       mirror({ q: query, buscar: sent(asked) });
@@ -216,7 +229,7 @@ export function OwnerFlow({
     over,
     stand,
     gone,
-    choose,
+    choose: (owner) => choose(owner),
     query,
     asked,
     results,
@@ -263,9 +276,9 @@ export function OwnerFlow({
                 fields: {
                   ...newOwner.fields,
                   ...(query && { q: query }),
-                  ...(current && { [OVER]: current }),
+                  ...from(over),
                 },
-                chosenHref: chooseHref,
+                chosenHref: (id) => link(choice(id, over)),
                 onCreated: (owner) => {
                   setCreated(owner);
                   back(owner);

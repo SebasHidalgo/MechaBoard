@@ -1,10 +1,8 @@
 // pnpm catalog:fetch: the raw downloads the catalog's build reads, into data.local/catalog (gitignored); data only, never run.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { RAW, readCurated, readSeed } from "./inputs.mjs";
-import { VPIC_TYPES, WIKIDATA_CLASSES } from "./sources.mjs";
+import { AGENT, ALSO, VPIC_TYPES, WIKIDATA_CLASSES } from "./sources.mjs";
 
-// No contact or project in it: a plain name (docs/f2.md, "The catalog").
-const AGENT = "vehicle-catalog-build/1.0 (node fetch)";
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function get(url, accept = "application/json") {
@@ -76,4 +74,61 @@ for (const name of makes) {
   }
   console.log(`vpic ${name}`);
 }
+// Every model each source names for a make, whatever its class, to confirm the names (F2-L).
+const slug = (s) => encodeURIComponent(s.toLowerCase());
+const wikidataNames = async () => {
+  const suffixes = [
+    "",
+    " Motors",
+    " Motor",
+    " Motor Company",
+    " Motorcycles",
+    " Auto",
+    " Automobile",
+    " Group",
+    " Trucks",
+    " Inc.",
+    " MotoCorp",
+  ];
+  const more = Object.values(ALSO).flatMap((a) => a.wikidata ?? []);
+  for (const name of [...makes, ...more]) {
+    const path = `${RAW}/wikidata/makers/${slug(name)}.json`;
+    if (existsSync(path) && !again) continue;
+    const values = suffixes
+      .flatMap((x) => ["en", "es", "mul"].map((l) => `"${name}${x}"@${l}`))
+      .join(" ");
+    const query = `SELECT DISTINCT ?model ?label WHERE {
+  VALUES ?name { ${values} }
+  ?maker (rdfs:label|skos:altLabel) ?name .
+  ?model (wdt:P1716|wdt:P176) ?maker .
+  ?model (rdfs:label|skos:altLabel) ?label .
+  FILTER(LANG(?label) IN ("en", "es", "pt", "de", "fr", "it", "mul"))
+}`;
+    save(
+      path,
+      await get(
+        `https://query.wikidata.org/sparql?format=json&query=${encodeURIComponent(query)}`,
+        "application/sparql-results+json",
+      ),
+    );
+    await pause(1000);
+  }
+  console.log("wikidata: the makers' models");
+};
+const vpicNames = async () => {
+  const more = Object.values(ALSO).flatMap((a) => a.vpic ?? []);
+  for (const name of [...makes, ...more]) {
+    const path = `${RAW}/vpic/${slug(name)}/all-models.json`;
+    if (existsSync(path) && !again) continue;
+    save(
+      path,
+      await get(
+        `${vpic}/GetModelsForMake/${encodeURIComponent(name)}?format=json`,
+      ),
+    );
+    await pause(400);
+  }
+  console.log("vpic: the makes' models");
+};
+await Promise.all([wikidataNames(), vpicNames()]);
 console.log(`Raw downloads in ${RAW}.`);

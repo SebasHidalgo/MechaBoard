@@ -1,7 +1,8 @@
 import type { Icon } from "@phosphor-icons/react";
+import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { TARGET_ROW } from "@/components/ui/trail-text";
-import { RegionList, RegionTitle } from "@/components/ui/region";
+import { Region, RegionList, RegionTitle } from "@/components/ui/region";
 
 // What Administración's pages share: a list's head, a table that stacks on phones, an empty list, and the dates.
 
@@ -138,6 +139,64 @@ export function Facts({
         </div>
       ))}
     </dl>
+  );
+}
+
+// A white card with an ink head, as Equipo's «Invitar a alguien».
+export function Card({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <Region className="overflow-hidden rounded-panel border-2 border-border-strong bg-surface-raised">
+      <div className="surface-inverse bg-surface-inverse px-5 py-4 sm:px-6">
+        <RegionTitle className="font-display text-app-title font-extrabold text-ink-inverse">
+          {title}
+        </RegionTitle>
+      </div>
+      <div className="grid gap-5 p-5 sm:p-6">{children}</div>
+    </Region>
+  );
+}
+
+// A section's own parts (Catálogo's, Registro's): Facts whose figures are links, the current one in ink.
+export function Parts({
+  label,
+  items,
+}: {
+  label: string;
+  items: { href: string; label: string; value: number; current: boolean }[];
+}) {
+  return (
+    <nav aria-label={label} className="w-full md:w-auto">
+      <ul className="flex overflow-hidden rounded-panel border-2 border-border-strong bg-surface-raised">
+        {items.map((s) => (
+          <li
+            key={s.href}
+            className="min-w-24 flex-1 border-l-2 border-border-subtle first:border-l-0"
+          >
+            <Link
+              href={s.href}
+              aria-current={s.current ? "page" : undefined}
+              className={cn(
+                "flex h-full flex-col-reverse justify-end gap-0.5 px-4 py-2.5 whitespace-nowrap focus-visible:outline-3 focus-visible:-outline-offset-5 focus-visible:outline-focus",
+                s.current
+                  ? "surface-inverse bg-surface-inverse text-ink-inverse"
+                  : "hover:bg-surface-sunken active:bg-surface-sunken",
+              )}
+            >
+              <span className="text-app-meta font-semibold">{s.label}</span>
+              <span className="font-display numeric text-app-title leading-none font-extrabold">
+                {s.value}
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
   );
 }
 

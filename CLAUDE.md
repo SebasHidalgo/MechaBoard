@@ -55,7 +55,7 @@
 - **Before pushing:** `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm knip`, `pnpm env:check`; the full unit and DB suites (`pnpm test`, `pnpm db:test`); `pnpm build` with its trace check; the e2e and auth-e2e specs you added or touched, on Chromium only.
 - **CI is the authority** for the full e2e and auth-e2e suites on both engines: never run those full suites locally too.
 - **Push once per PR,** when the work is done; push again only to fix a CI failure: every push waits for CI again.
-- **One review round;** a second only if the first found something Critical or Important.
+- **Review until a round finds nothing Critical or Important,** at most 3 rounds; each round after the first reviews the previous round's fixes. If the third still finds something Critical or Important, fix it and say so first in the report.
 - **Screenshots** only of new or changed screens, at 390 and 1440 px, and only when a design report will compare them.
 
 ## Skills

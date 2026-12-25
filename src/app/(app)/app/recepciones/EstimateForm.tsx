@@ -4,8 +4,7 @@ import Link from "next/link";
 import { useActionState, useRef } from "react";
 import { useKept } from "@/components/kept-form";
 import { useSavedElsewhere, type Saved } from "@/components/saved-elsewhere";
-import { buttonVariants } from "@/components/ui/button";
-import { PressButton } from "@/components/ui/press-button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { AnswerToast, ToastGone } from "@/components/ui/toast";
 import { estimateSent, estimateTyped } from "@/lib/acceptance";
 import { refusalToast } from "@/lib/answer";
@@ -92,14 +91,14 @@ export function EstimateForm({
       />
       {notice}
       <div className="flex flex-col gap-3 border-t-2 border-border-subtle pt-6 sm:flex-row sm:items-center">
-        <PressButton
+        <Button
           type="submit"
           size="lg"
           pending={pending}
           className="w-full sm:w-auto"
         >
           {pending ? "Guardando…" : "Guardar fecha estimada"}
-        </PressButton>
+        </Button>
         <Link
           href={cancelHref}
           className={buttonVariants({

@@ -1,6 +1,13 @@
 import type { Browser, Locator } from "@playwright/test";
 import pg from "pg";
 import { createAccount, named, signIn } from "../support/auth";
+import {
+  arranged,
+  next,
+  running,
+  stepUrl,
+  zoneButton,
+} from "../support/damages";
 import { shopWithOwner } from "../support/shops";
 import { expect, test } from "../support/test";
 import { toast } from "../support/toasts";
@@ -207,3 +214,49 @@ for (const size of [
     await page.context().close();
   });
 }
+
+test("a toast has its words' room from its first frame: with the page scrolled as it appears, it stands on no part of the drawing (F2-L)", async ({
+  browser,
+}) => {
+  const { team, draft } = arranged(db);
+  const t = await team("sitio");
+  const d = await draft(t);
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+  });
+  const page = await context.newPage();
+  await signIn(page, t.reception.email);
+  await page.goto(stepUrl(d.id));
+  await expect(running(page)).toBeVisible();
+  // The page scrolls with the card's own arrival; each frame while the toast holds still says its height, and whether it covers the hood.
+  const frames = zoneButton(page, "hood").evaluate(
+    (hood) =>
+      new Promise<{ height: number; covered: boolean }[]>((done) => {
+        const seen: { height: number; covered: boolean }[] = [];
+        const look = (card: Element) => {
+          const at = hood.getBoundingClientRect();
+          const top = document.elementFromPoint(at.x, at.y);
+          seen.push({
+            height: (card as HTMLElement).offsetHeight,
+            covered: card.contains(top),
+          });
+          if (seen.length < 12) requestAnimationFrame(() => look(card));
+          else done(seen);
+        };
+        new MutationObserver((_, watch) => {
+          const card = document.querySelector("[data-toaster] [role=alert]");
+          if (!card) return;
+          watch.disconnect();
+          hood.scrollIntoView({ block: "center" });
+          requestAnimationFrame(() => look(card));
+        }).observe(document.body, { childList: true, subtree: true });
+      }),
+  );
+  await next(page);
+  const seen = await frames;
+  expect(seen.filter((f) => f.covered)).toEqual([]);
+  expect(new Set(seen.map((f) => f.height)).size, "its height").toBe(1);
+  await expect(toast(page, "alert", "Marque al menos un daño")).toHaveText(
+    "Marque al menos un daño, o marque «Sin daños visibles».",
+  );
+});

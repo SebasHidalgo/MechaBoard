@@ -212,6 +212,12 @@ describe("which actions carry a one-time token", () => {
       leaveLinkAction: null,
       acceptReceiptAction: "receiptAccept",
       liveRefreshAction: null,
+      // An answer is over the one its page showed, held by the database: a double tap answers once (F2-L).
+      addEntryAction: null,
+      matchEntryAction: null,
+      plainEntryAction: null,
+      reviewNameAction: null,
+      restRightAction: null,
     });
   }, 60_000);
 });

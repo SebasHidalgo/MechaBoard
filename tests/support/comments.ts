@@ -18,6 +18,9 @@ function runs(found: Found[]) {
 const startsLine = (text: string, pos: number) =>
   /^\s*$/.test(text.slice(text.lastIndexOf("\n", pos - 1) + 1, pos));
 
+// What any comment past one line leaves in the text: two lines in a row that start with one, or one left open on its line («**/*.js» opens none).
+const MARK = /^[^\S\n]*\/[/*].*\n[^\S\n]*\/[/*]|(?<!\*)\/\*(?!.*\*\/)/m;
+
 function scriptComments(name: string, text: string): Found[] {
   const kind = name.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
   const file = ts.createSourceFile(
@@ -77,7 +80,9 @@ function blockComments(text: string): Found[] {
 /** Each comment longer than one line, as "first-last" line numbers. */
 export function longComments(name: string, text: string): string[] {
   let found: Found[];
-  if (/\.(m?[jt]sx?|mts)$/.test(name)) found = scriptComments(name, text);
+  // Parsing is the slow part: only a file with the mark is parsed.
+  if (/\.(m?[jt]sx?|mts)$/.test(name))
+    found = MARK.test(text) ? scriptComments(name, text) : [];
   else if (name.endsWith(".sql")) found = lineComments(text, "--");
   else if (/\.(ya?ml|sh|py)$/.test(name)) found = lineComments(text, "#");
   else if (name.endsWith(".css")) found = blockComments(text);

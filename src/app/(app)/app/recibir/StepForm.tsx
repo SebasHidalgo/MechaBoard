@@ -14,6 +14,7 @@ import {
 import { flushSync } from "react-dom";
 import { ConflictDialog } from "@/components/conflict-dialog";
 import { useKept } from "@/components/kept-form";
+import { SeeChanges } from "@/components/see-changes";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { AnswerToast, ToastGone, toast } from "@/components/ui/toast";
@@ -40,6 +41,8 @@ import {
   type FormStep,
   type Other,
   type StepValues,
+  BROUGHT,
+  meant,
 } from "@/lib/step-values";
 import { useFieldErrors } from "@/lib/use-field-errors";
 import { useHydrated } from "@/lib/use-hydrated";
@@ -47,14 +50,7 @@ import { ActionBar } from "./ActionBar";
 import { saveStepAction } from "./actions";
 import { belongingsIn, putBelongings } from "./BelongingFields";
 import { damagesIn, putDamages } from "./DamageFields";
-import {
-  BROUGHT,
-  LINKED,
-  meant,
-  type PhotoStep,
-  shownFields,
-  StepFields,
-} from "./StepFields";
+import { LINKED, type PhotoStep, shownFields, StepFields } from "./StepFields";
 import { holdTyped, sentTyped, takeTyped } from "./carried";
 import { write } from "./write";
 
@@ -454,16 +450,12 @@ export function StepForm({
           >
             <span className="grid justify-items-start gap-3">
               <span>Lo que usted escribió sigue aquí; no se cambió nada.</span>
-              {live && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setComparing(valuesIn(form.current))}
-                >
-                  Ver cambios
-                </Button>
-              )}
+              <SeeChanges
+                onOpen={() => {
+                  if (settled(waiting)) onward.current?.focus();
+                  else setComparing(valuesIn(form.current));
+                }}
+              />
             </span>
           </Notice>
         ) : (
@@ -524,7 +516,7 @@ export function StepForm({
           formNoValidate
           variant="outline"
           size="lg"
-          disabled={pending}
+          pending={pending}
           className="px-5"
         >
           <ArrowLeft aria-hidden="true" weight="bold" />
@@ -534,8 +526,7 @@ export function StepForm({
           ref={onward}
           type="submit"
           size="lg"
-          disabled={pending}
-          aria-busy={pending || undefined}
+          pending={pending}
           className="flex-1"
         >
           {pending ? "Guardando…" : "Seguir"}

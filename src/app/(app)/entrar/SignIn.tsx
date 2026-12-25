@@ -129,7 +129,7 @@ export function SignIn({
           />
           {error && <FieldError id={`${id}-error`}>{error}</FieldError>}
         </div>
-        <Button type="submit" size="lg" className="w-full" disabled={pending}>
+        <Button type="submit" size="lg" className="w-full" pending={pending}>
           {pending ? "Enviando…" : "Enviarme un código"}
         </Button>
       </form>

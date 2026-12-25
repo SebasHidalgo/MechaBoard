@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import pg from "pg";
+import { signedInAdmin } from "../support/admin";
 import { createAccount, named, signIn } from "../support/auth";
 import { shopWithOwner } from "../support/shops";
 import { expect, test } from "../support/test";
@@ -145,6 +146,33 @@ test("a page that redirects takes the browser there, without scripts", async ({
   await page.goto(`/app/recibir?recepcion=${randomUUID()}&paso=2`);
   await expect(page).toHaveURL(/\/app\/recibir\?aviso=recepcion-no-esta$/);
   await expect(page.getByText("Esa recepción ya no está")).toBeVisible();
+});
+
+test("Administración's catalog: a group that is gone and the names with no make answer without scripts", async ({
+  page,
+}) => {
+  await signedInAdmin(page, db, `blanco-admin+${stamp()}@mechaboard.test`);
+  await noScripts(page);
+  for (const gone of [randomUUID(), "no-es-un-id"]) {
+    await page.goto(`/admin/catalogo/${gone}`);
+    await expect(
+      page.getByRole("heading", { level: 1, name: NOT_FOUND }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Ver el catálogo" }),
+    ).toHaveAttribute("href", "/admin/catalogo");
+  }
+  const names = "/admin/catalogo/nombres";
+  const sends = await page.evaluate(
+    (address) => fetch(address).then((answer) => answer.text()),
+    names,
+  );
+  expect(sends).toContain("Lo llevamos a la primera marca que falta.");
+  await page.goto(names);
+  await expect(page).toHaveURL(/\/admin\/catalogo\/nombres\?marca=.+/);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Catálogo" }),
+  ).toBeVisible();
 });
 
 test("signed out, or for another role, a page still answers without scripts", async ({

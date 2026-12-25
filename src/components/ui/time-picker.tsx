@@ -19,7 +19,7 @@ import {
   timeShown,
   type TimeProblem,
 } from "@/lib/time-of-day";
-import { useHydrated } from "@/lib/use-hydrated";
+import { useFocusHandedOver, useHydrated } from "@/lib/use-hydrated";
 import { cn } from "@/lib/utils";
 import { buttonVariants } from "./button";
 import { fieldClass } from "./field";
@@ -114,6 +114,7 @@ export function TimePicker({
     if (kept && kept !== chosen) setChosen(kept);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as the scripts take the page over
   }, []);
+  const timeRef = useFocusHandedOver(live, time, text);
   // The time the form sends, in the hidden field and in the state that redraws it.
   const send = (value: string) => {
     setChosen(value);
@@ -220,7 +221,7 @@ export function TimePicker({
       }}
     >
       <input
-        ref={time}
+        ref={timeRef}
         id={live ? undefined : id}
         name={name}
         // The browser's own field before the scripts; after, the time the clock or the typing chose, kept.

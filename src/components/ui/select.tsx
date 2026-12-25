@@ -10,7 +10,11 @@ import {
   type FocusEvent,
   type KeyboardEvent,
 } from "react";
-import { useHydrated } from "@/lib/use-hydrated";
+import {
+  useFocusHandedOver,
+  useFocusTakenOver,
+  useHydrated,
+} from "@/lib/use-hydrated";
 import { cn } from "@/lib/utils";
 import { fold } from "@/lib/vehicle-form";
 import { fieldClass, selectClass } from "./field";
@@ -427,11 +431,7 @@ function ListedSelect({
     setCurrent(el.value);
   }, [value, live, options]);
 
-  // Focused before the scripts ran: the focus goes on to the skin that hides it.
-  useEffect(() => {
-    if (live && document.activeElement === native.current)
-      trigger.current?.focus();
-  }, [live]);
+  const nativeRef = useFocusHandedOver(live, native, trigger);
 
   // A tap outside closes it: Safari never focuses a tapped button, so no blur comes.
   useEffect(() => {
@@ -601,7 +601,7 @@ function ListedSelect({
   return (
     <div ref={wrap} className="relative">
       <select
-        ref={native}
+        ref={nativeRef}
         id={live ? undefined : id}
         name={name}
         defaultValue={value ?? defaultValue}
@@ -765,7 +765,7 @@ function groupsOf(options: readonly SelectOption[]) {
   return out;
 }
 
-// Make and model: a searchable list that takes free text too (ARIA 1.2 combobox); before the scripts, a native select with «Otra» and its own field.
+// Make and model: a searchable list that takes free text too (ARIA 1.2 combobox); before the scripts, a native select with «Otra», whose own field takes its place, the list left at its arrow: nothing moves as the scripts arrive.
 function FreeSelect({
   id,
   name,
@@ -793,8 +793,7 @@ function FreeSelect({
   const list = `${id}-list`;
   const wrap = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
-  const chooser = useRef<HTMLSelectElement>(null);
-  const written = useRef<HTMLInputElement>(null);
+  const own = useFocusTakenOver(live, field);
   // Chosen or written before the scripts arrived: the page hears it as React takes over.
   const heard = useRef(onValue);
   useLayoutEffect(() => {
@@ -802,10 +801,12 @@ function FreeSelect({
   });
   const rendered = useRef(value);
   useLayoutEffect(() => {
-    const el = chooser.current;
+    const el = wrap.current?.querySelector("select");
     if (!el) return;
     const now =
-      el.value === native.value ? (written.current?.value ?? "") : el.value;
+      el.value === native.value
+        ? (wrap.current?.querySelector("input")?.value ?? "")
+        : el.value;
     if (now !== rendered.current) heard.current(now, true);
   }, [native.value]);
   const [open, setOpen] = useState(false);
@@ -874,66 +875,73 @@ function FreeSelect({
     const listed = choices.find((o) => fold(o) === fold(value));
     const chosen = listed ?? (value.trim() ? native.value : "");
     return (
-      <div className="group/free grid gap-3">
-        <div className="relative">
-          <select
-            ref={chooser}
-            id={id}
-            name={name}
-            defaultValue={chosen}
-            required={required}
-            disabled={disabled}
-            aria-invalid={invalid || undefined}
-            aria-describedby={describedBy}
-            className={cn(selectClass, className)}
-          >
-            <option value="">{native.empty}</option>
-            {lead?.count ? (
-              <>
-                <optgroup label={lead.label}>
-                  {choices.slice(0, lead.count).map((o) => (
-                    <option key={o} value={o}>
-                      {o}
-                    </option>
-                  ))}
-                </optgroup>
-                <optgroup label={lead.rest}>
-                  {choices.slice(lead.count).map((o) => (
-                    <option key={o} value={o}>
-                      {o}
-                    </option>
-                  ))}
-                </optgroup>
-              </>
-            ) : (
-              choices.map((o) => (
-                <option key={o} value={o}>
-                  {o}
-                </option>
-              ))
-            )}
-            <option value={native.value} data-other="">
-              {native.label}
-            </option>
-          </select>
-        </div>
+      <div ref={wrap} className="group/free relative">
+        <select
+          ref={own}
+          id={id}
+          name={name}
+          defaultValue={chosen}
+          required={required}
+          disabled={disabled}
+          aria-invalid={invalid || undefined}
+          aria-describedby={describedBy}
+          className={cn(
+            selectClass,
+            "has-[[data-other]:checked]:absolute has-[[data-other]:checked]:inset-y-0 has-[[data-other]:checked]:right-0 has-[[data-other]:checked]:w-12 has-[[data-other]:checked]:border-transparent has-[[data-other]:checked]:bg-transparent has-[[data-other]:checked]:text-transparent [&_optgroup]:text-ink [&_option]:text-ink",
+            className,
+          )}
+        >
+          <option value="">{native.empty}</option>
+          {lead?.count ? (
+            <>
+              <optgroup label={lead.label}>
+                {choices.slice(0, lead.count).map((o) => (
+                  <option key={o} value={o}>
+                    {o}
+                  </option>
+                ))}
+              </optgroup>
+              <optgroup label={lead.rest}>
+                {choices.slice(lead.count).map((o) => (
+                  <option key={o} value={o}>
+                    {o}
+                  </option>
+                ))}
+              </optgroup>
+            </>
+          ) : (
+            choices.map((o) => (
+              <option key={o} value={o}>
+                {o}
+              </option>
+            ))
+          )}
+          <option value={native.value} data-other="">
+            {native.label}
+          </option>
+        </select>
         {/* Shown with «Otra» chosen, by CSS. */}
-        <div className="hidden gap-1.5 group-has-[option[data-other]:checked]/free:grid">
-          <label htmlFor={`${id}-other`} className="text-app-label font-bold">
+        <div className="hidden group-has-[option[data-other]:checked]/free:block">
+          <label htmlFor={`${id}-other`} className="sr-only">
             {native.field}
           </label>
           <input
-            ref={written}
+            ref={own}
             id={`${id}-other`}
             name={native.name}
             type="text"
             defaultValue={chosen === native.value ? value : ""}
+            placeholder={native.field}
+            disabled={disabled}
             maxLength={maxLength}
             autoComplete="off"
             spellCheck={false}
-            className={cn(fieldClass, "min-h-13")}
+            aria-invalid={invalid || undefined}
+            aria-describedby={describedBy}
+            className={cn(fieldClass, "min-h-13 pr-12", className)}
           />
         </div>
+        <Mark />
       </div>
     );
   }

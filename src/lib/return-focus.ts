@@ -26,9 +26,13 @@ function land(around: Element[], options?: FocusOptions) {
 }
 
 /** Gives the focus back to what opened a dialog; once its row leaves, now or later, to its section's heading, never the page's start (docs/design-system.md, "Confirmations and feedback"). */
-export function returnFocus(opener: HTMLElement | null, around: Element[]) {
+export function returnFocus(
+  opener: HTMLElement | null,
+  around: Element[],
+  options?: FocusOptions,
+) {
   if (!opener?.isConnected) return land(around);
-  opener.focus();
+  opener.focus(options);
   // The answer's page may take the row out after this: watched until the person moves on.
   const done = new AbortController();
   const { signal } = done;

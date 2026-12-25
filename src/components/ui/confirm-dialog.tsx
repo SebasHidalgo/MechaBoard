@@ -152,7 +152,7 @@ export function ConfirmDialog({
                 type="button"
                 variant="outline"
                 size="md"
-                disabled={pending}
+                pending={pending}
               >
                 {blocked ? "Entendido" : cancelLabel}
               </Button>
@@ -162,7 +162,7 @@ export function ConfirmDialog({
                 type="button"
                 variant="outline"
                 size="md"
-                disabled={pending}
+                pending={pending}
                 onClick={() => {
                   onOpenChange(false);
                   other.onSelect();
@@ -176,14 +176,13 @@ export function ConfirmDialog({
                 type="button"
                 variant={destructive ? "destructive" : "primary"}
                 size="md"
-                disabled={pending}
-                aria-busy={pending || undefined}
+                pending={pending}
                 onClick={confirmNow}
                 // Waiting keeps the button's colour: grey would read as refused.
                 className={cn(
                   destructive
-                    ? "disabled:border-danger disabled:bg-danger disabled:text-danger-ink"
-                    : "disabled:border-border-strong disabled:bg-primary disabled:text-primary-foreground",
+                    ? "aria-disabled:border-danger aria-disabled:bg-danger aria-disabled:text-danger-ink"
+                    : "aria-disabled:border-border-strong aria-disabled:bg-primary aria-disabled:text-primary-foreground",
                 )}
               >
                 {pending && (

@@ -40,13 +40,7 @@ export function StartForm({
       <input type="hidden" name="vehicleId" value={vehicleId} />
       <input type="hidden" name="placa" value={plate} />
       <input type="hidden" name="formToken" value={formToken} />
-      <Button
-        type="submit"
-        size="lg"
-        disabled={pending}
-        aria-busy={pending || undefined}
-        className="flex-1"
-      >
+      <Button type="submit" size="lg" pending={pending} className="flex-1">
         {pending ? "Empezando…" : "Sí, es este"}
         {!pending && <ArrowRight aria-hidden="true" weight="bold" />}
       </Button>

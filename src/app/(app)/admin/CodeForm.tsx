@@ -95,7 +95,7 @@ export function CodeForm(
           type="submit"
           size="lg"
           className="w-full"
-          disabled={pending}
+          pending={pending}
         >
           {pending
             ? "Revisando…"

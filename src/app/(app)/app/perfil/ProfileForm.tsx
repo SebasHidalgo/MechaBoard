@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useId, useRef } from "react";
+import { Button } from "@/components/ui/button";
 import { useKept } from "@/components/kept-form";
 import { useSavedElsewhere } from "@/components/saved-elsewhere";
 import { MaskedInput } from "@/components/ui/masked-input";
@@ -8,7 +9,6 @@ import { AnswerToast, ToastGone } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
 import { asSent } from "@/lib/as-sent";
 import { profileParts, type ProfileFormValues } from "@/lib/form-parts";
-import { PressButton } from "@/components/ui/press-button";
 import { FieldError } from "@/components/ui/field-error";
 import { staleSafe } from "@/lib/stale-action";
 import { useFieldErrors } from "@/lib/use-field-errors";
@@ -149,14 +149,14 @@ export function ProfileForm({
       </fieldset>
       {elsewhere.notice}
       <div className="flex flex-wrap items-center gap-3">
-        <PressButton
+        <Button
           type="submit"
           size="lg"
           pending={pending}
           className="w-full sm:w-auto"
         >
           {pending ? "Guardando…" : "Guardar"}
-        </PressButton>
+        </Button>
       </div>
     </form>
   );

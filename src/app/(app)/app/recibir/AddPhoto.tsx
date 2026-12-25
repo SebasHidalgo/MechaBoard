@@ -3,6 +3,7 @@
 import { ArrowClockwise, Plus } from "@phosphor-icons/react/dist/ssr";
 import { useRouter } from "next/navigation";
 import { useId, useRef, useState, useSyncExternalStore } from "react";
+import { PressButton } from "@/components/ui/press-button";
 import { toast } from "@/components/ui/toast";
 import { EXTRA_PHOTOS_MAX, PHOTO_MESSAGES } from "@/lib/photos";
 import { useHydrated } from "@/lib/use-hydrated";
@@ -114,15 +115,15 @@ export function AddPhoto({
             onEnter={add}
             placeholder="Ej.: Rayón que no se vio al recibir"
           />
-          <button
+          <PressButton
             type="button"
-            disabled={!!sending}
+            pending={!!sending}
             className={cn(button, "sm:mt-beside-field")}
             onClick={add}
           >
             <Plus aria-hidden="true" weight="bold" className="size-4.5" />
             Agregar una foto
-          </button>
+          </PressButton>
         </div>
         {sending && (
           <progress

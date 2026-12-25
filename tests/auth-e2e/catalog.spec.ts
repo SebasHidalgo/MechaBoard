@@ -477,6 +477,41 @@ test("no answer holds the whole catalog: a type's makes and a make's models, eac
   for (const size of sizes) expect(size, sizes.join(", ")).toBeLessThan(16_000);
 });
 
+test("the scripts arriving leave the focus at the make: on its list, or in the middle of a word typed with «Otra marca»", async ({
+  page,
+}) => {
+  const s = await shop("foco");
+  const ana = await customer(s, "Ana Ñ Foco");
+  await signIn(page, s.email);
+  for (const typing of [false, true]) {
+    let release = () => {};
+    const held = new Promise<void>((r) => (release = r));
+    const hold = async (r: { continue(): Promise<void> }) => (
+      await held,
+      await r.continue().catch(() => {})
+    );
+    await page.route(NO_SCRIPTS, hold);
+    await page.goto(`/app/clientes/${ana}/vehiculos/nuevo`, {
+      waitUntil: "commit",
+    });
+    await page.getByLabel("Tipo de vehículo").selectOption("automobile");
+    const other = page.getByRole("textbox", { name: "Nombre de la marca" });
+    if (typing) {
+      await make(page).selectOption({ label: "Otra marca" });
+      await other.fill("Marca");
+    } else await make(page).focus();
+    const live = page
+      .getByRole("combobox", { name: /^Marca/ })
+      .and(page.locator("input"));
+    await expect(live).toHaveCount(0);
+    release();
+    await expect(live).toBeFocused();
+    await page.keyboard.type(" Ñ");
+    await expect(live).toHaveValue(typing ? "Marca Ñ" : " Ñ");
+    await page.unroute(NO_SCRIPTS, hold);
+  }
+});
+
 test("without scripts: type, make and model are native selects, «Ver marcas» and «Ver modelos» keep what was typed, «Otra» and «Otro» have their own fields, and an edit keeps a vehicle off its type", async ({
   page,
 }) => {

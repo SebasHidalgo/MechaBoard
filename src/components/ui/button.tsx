@@ -1,6 +1,7 @@
 import { cva, type VariantProps } from "class-variance-authority";
 import { Slot } from "radix-ui";
 import { cn } from "@/lib/utils";
+import { PressButton } from "./press-button";
 
 // Pills with a poster label; a press lands (the ink offset closes), the box never moves.
 const buttonVariants = cva(
@@ -42,17 +43,19 @@ function Button({
   variant,
   size,
   asChild = false,
+  pending,
   ...props
 }: React.ComponentProps<"button"> &
-  VariantProps<typeof buttonVariants> & { asChild?: boolean }) {
+  VariantProps<typeof buttonVariants> & {
+    asChild?: boolean;
+    // For a button that waits for its own answer, true meanwhile: held, never disabled.
+    pending?: boolean;
+  }) {
+  const styles = cn(buttonVariants({ variant, size, className }));
+  if (pending !== undefined)
+    return <PressButton pending={pending} className={styles} {...props} />;
   const Comp = asChild ? Slot.Root : "button";
-  return (
-    <Comp
-      data-slot="button"
-      className={cn(buttonVariants({ variant, size, className }))}
-      {...props}
-    />
-  );
+  return <Comp data-slot="button" className={styles} {...props} />;
 }
 
 export { Button, buttonVariants };

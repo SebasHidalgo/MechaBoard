@@ -111,7 +111,7 @@ export function OpenShop({
           type="submit"
           size="lg"
           className="w-full min-w-0"
-          disabled={pending}
+          pending={pending}
         >
           <span className="min-w-0 truncate">
             {pending

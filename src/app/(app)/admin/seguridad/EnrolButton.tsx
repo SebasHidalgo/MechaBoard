@@ -32,7 +32,7 @@ export function EnrolButton({
         size="lg"
         variant={variant}
         className="w-full"
-        disabled={pending}
+        pending={pending}
       >
         {label}
       </Button>

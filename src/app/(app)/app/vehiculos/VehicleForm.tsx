@@ -16,7 +16,6 @@ import { Button, buttonVariants, overLabel } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field-error";
 import { Input } from "@/components/ui/input";
 import { MaskedInput } from "@/components/ui/masked-input";
-import { PressButton } from "@/components/ui/press-button";
 import { Select } from "@/components/ui/select";
 import { AnswerToast, ToastGone } from "@/components/ui/toast";
 import { YearPicker } from "@/components/ui/year-picker";
@@ -712,8 +711,7 @@ export function VehicleForm({
           <Button
             type="submit"
             size="lg"
-            disabled={pending}
-            aria-busy={pending || undefined}
+            pending={pending}
             className="flex-1 px-4 sm:px-7"
           >
             {pending ? "Guardando…" : "Guardar y seguir"}
@@ -728,7 +726,7 @@ export function VehicleForm({
         </ActionBar>
       ) : (
         <div className="flex flex-col gap-3 border-t-2 border-border-subtle pt-6 sm:flex-row sm:items-center">
-          <PressButton
+          <Button
             type="submit"
             size="lg"
             pending={pending}
@@ -739,7 +737,7 @@ export function VehicleForm({
               : vehicleId
                 ? "Guardar cambios"
                 : "Guardar vehículo"}
-          </PressButton>
+          </Button>
           <Link
             href={cancelHref}
             className={buttonVariants({

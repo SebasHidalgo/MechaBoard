@@ -105,8 +105,7 @@ export function VoidForm({
             type="submit"
             variant="destructive"
             size="lg"
-            disabled={pending}
-            aria-busy={pending || undefined}
+            pending={pending}
             className="w-full sm:w-auto"
           >
             {pending ? "Anulando…" : "Anular recepción"}

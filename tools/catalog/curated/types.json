@@ -243,7 +243,8 @@
       "TRX680": ["quad"],
       "TRX700": ["quad"],
       "TRX90X": ["quad"],
-      "Talon": ["quad"]
+      "Talon": ["quad"],
+      "Elite": ["motorcycle", "moped"]
     },
     "hyundai": {
       "County": ["midibus"],
@@ -418,7 +419,8 @@
       "Maxxer": ["quad"],
       "Mongoose": ["quad"],
       "Super 8": ["motorcycle", "moped"],
-      "UXV": ["quad"]
+      "UXV": ["quad"],
+      "People": ["motorcycle", "moped"]
     },
     "lifan": {
       "LF250ZH": ["other"]
@@ -557,7 +559,10 @@
       "Traveller": ["automobile", "microbus"]
     },
     "piaggio": {
-      "Ape": ["other"]
+      "Ape": ["other"],
+      "Fly": ["motorcycle", "moped"],
+      "Typhoon": ["motorcycle", "moped"],
+      "Zip": ["motorcycle", "moped"]
     },
     "polaris": {
       "General": ["quad"],
@@ -752,6 +757,11 @@
       "YFZ450": ["quad"],
       "YXZ1000R": ["quad"],
       "Zuma": ["motorcycle", "moped"]
+    },
+    "vespa": {
+      "LX": ["motorcycle", "moped"],
+      "Primavera": ["motorcycle", "moped"],
+      "Sprint": ["motorcycle", "moped"]
     }
   },
   "reviewed": {

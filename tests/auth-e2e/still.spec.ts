@@ -9,19 +9,25 @@ import {
   signIn,
   signUp,
 } from "../support/auth";
+import { madeAdmin } from "../support/admin";
 import { arranged, stepUrl, type Team } from "../support/damages";
 import { codeField, codeMails, linkCode, linked } from "../support/link-code";
 import { receiveAsOwner } from "../support/received";
 import { expect, test } from "../support/test";
 import { choose } from "../support/select";
-import { toast } from "../support/toasts";
-import { totp } from "../support/totp";
 import { mobile, plateOf, stamp } from "../support/unique";
 
 // The scripts arriving move nothing (docs/forms.md, "Before the scripts"; F2-J5): each screen drawn with them held, then let in, every element still where it was.
 const NO_SCRIPTS = "**/_next/static/chunks/**/*.js";
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
-test.afterAll(() => db.end());
+// Taken out after: Administración's list is every test's.
+const misses: string[] = [];
+test.afterAll(async () => {
+  await db.query("DELETE FROM vehicle_catalog_misses WHERE key = ANY ($1)", [
+    misses,
+  ]);
+  await db.end();
+});
 const arrange = arranged(db);
 const { team, written, draft } = arrange;
 
@@ -117,6 +123,13 @@ async function shop(t: Team) {
   return { customer, vehicle };
 }
 
+const estimate = (t: Team, id: string) =>
+  db.query(
+    `WITH who AS (SELECT set_config('app.profile_id', $2, true), set_config('app.shop_id', $3, true), set_config('app.estimating', 'on', true))
+     UPDATE receptions SET promised_at = now() + interval '2 days' FROM who WHERE id = $1`,
+    [id, t.owner.id, t.shopId],
+  );
+
 for (const width of [390, 1440]) {
   const still = async (page: Page, paths: string[]) => {
     const found: Record<string, string[]> = {};
@@ -198,27 +211,29 @@ for (const width of [390, 1440]) {
       const email = `quieto-p${width}.${stamp()}@mechaboard.test`;
       await signUp(page, email, "Guillermo Ñ");
       await still(page, ["/sin-taller"]);
-      await db.query(
-        "INSERT INTO platform_admins (profile_id) SELECT id FROM auth.users WHERE email = $1",
-        [email],
+      await madeAdmin(page, db, email);
+      await page.goto("/admin/catalogo/nombres");
+      await expect(page).toHaveURL(/\?marca=/);
+      const names = new URL(page.url());
+      const typed = `Quieta ${stamp()}`;
+      misses.push(typed);
+      const { rows } = await db.query<{ entry: string }>(
+        `INSERT INTO vehicle_catalog_misses (key, type, make_other, model_other)
+         VALUES ($1, 'suv', $1, 'Uno')
+         RETURNING md5(concat_ws('|', 'suv', '', app.catalog_key(make_other), app.catalog_key(model_other)))::uuid AS entry`,
+        [typed],
       );
-      await page.goto("/admin");
-      await page.getByRole("button", { name: "Configurar mi app" }).click();
-      const secret = (await page.locator("code").innerText()).replace(
-        /\s/g,
-        "",
-      );
-      await page
-        .getByLabel("Código")
-        .filter({ visible: true })
-        .fill(totp(secret));
-      await expect(toast(page, "status", /quedó configurada/)).toBeVisible();
       await still(page, [
         "/admin",
         "/admin/invitar",
         "/admin/invitaciones",
         "/admin/talleres",
         "/admin/registro",
+        "/admin/registro/catalogo",
+        "/admin/catalogo",
+        `/admin/catalogo/${rows[0].entry}`,
+        `${names.pathname}${names.search}`,
+        "/admin/catalogo/decididos",
         "/admin/seguridad",
       ]);
     });
@@ -226,8 +241,17 @@ for (const width of [390, 1440]) {
     test("customers and vehicles", async ({ page }) => {
       const t = await team(`quieto-c${width}`);
       const { customer, vehicle } = await shop(t);
+      const { customer: other } = await shop(t);
+      const { customer: other2 } = await shop(t);
+      const free = await written(
+        t.owner,
+        "INSERT INTO vehicles (shop_id, customer_id, plate, type, make_other, model_other) VALUES ($1, $2, $3, 'automobile', 'Marca Ñ', 'Uno') RETURNING id",
+        [t.shopId, customer, plateOf("DÑ")],
+      );
       await signIn(page, t.owner.email);
       await still(page, [
+        // Its make and its model written with «Otra» (F2-L).
+        `/app/vehiculos/${free}/editar`,
         "/app/clientes",
         "/app/clientes/nuevo",
         `/app/clientes/${customer}`,
@@ -238,6 +262,8 @@ for (const width of [390, 1440]) {
         `/app/vehiculos/${vehicle}/dueno`,
         `/app/vehiculos/${vehicle}/dueno?q=Iris`,
         `/app/vehiculos/${vehicle}/dueno?nuevo=1`,
+        // Someone passed it on since this choice: the notice, with its button (F2-L).
+        `/app/vehiculos/${vehicle}/dueno?dueno=${other}&de=${other2}`,
       ]);
     });
 
@@ -287,6 +313,9 @@ for (const width of [390, 1440]) {
         `${at}/anular`,
         ...[2, 3, 4, 5, 6].map((n) => `${at}/corregir?paso=${n}`),
       ]);
+      // A date already saved says its day under the field, before the scripts too (F2-L).
+      await estimate(t, d.id);
+      await still(page, [at, `${at}/fecha`]);
     });
   });
 }

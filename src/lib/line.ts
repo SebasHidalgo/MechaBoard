@@ -22,6 +22,23 @@ export function line(strings: TemplateStringsArray, ...parts: Part[]): Line {
   return out;
 }
 
+// What a field the page has no name for is called.
+const OTHER_FIELD = "otro dato";
+const listed = new Intl.ListFormat("es", { type: "conjunction" });
+
+/** The fields a trail names, in words; its keys never show. */
+export const fieldsNamed = (
+  detail: string | null,
+  names: Record<string, string>,
+) =>
+  listed.format([
+    ...new Set((detail ?? "").split(",").map((f) => names[f] ?? OTHER_FIELD)),
+  ]);
+
+/** An event newer than this page (docs/deploy.md, §5.1): said in words, never by its key. */
+export const unknownEvent = (actor: Part): Line =>
+  line`${actor} hizo un cambio que esta página todavía no sabe nombrar.`;
+
 /** A member's row in Equipo, for the roles that see it. */
 export const memberHref = (profileId: string) =>
   `/app/ajustes/equipo#persona-${profileId}`;

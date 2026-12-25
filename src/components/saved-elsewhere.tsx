@@ -9,7 +9,8 @@ import {
 import { CompareList } from "@/components/compare-list";
 import { ConflictDialog } from "@/components/conflict-dialog";
 import { useKept } from "@/components/kept-form";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { SeeChanges } from "@/components/see-changes";
+import { buttonVariants } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import {
   BASE,
@@ -181,21 +182,14 @@ export function useSavedElsewhere<V extends FormValues>({
           <Notice tone="warning" title={title(other)}>
             <span className="grid justify-items-start gap-3">
               <span>Lo que usted escribió sigue aquí; no se cambió nada.</span>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
+              <SeeChanges
                 // A save on its way holds the fields: what they say can't be read.
                 disabled={pending}
-                // The field keeps the focus: its problem, said as it is left, would move this button from under the tap.
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => {
+                onOpen={() => {
                   const typed = typedNow();
                   if (!settled(typed)) setMine(typed);
                 }}
-              >
-                Ver cambios
-              </Button>
+              />
             </span>
           </Notice>
         )}

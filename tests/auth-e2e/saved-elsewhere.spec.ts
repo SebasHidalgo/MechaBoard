@@ -10,7 +10,7 @@ import { withoutLive } from "../support/live";
 import { shopDb, type Team } from "../support/team";
 import { expect, test } from "../support/test";
 import { choose } from "../support/select";
-import { fisica, juridica, plateOf, stamp } from "../support/unique";
+import { fisica, juridica, mobile, plateOf, stamp } from "../support/unique";
 
 // Someone else's save of the same form (F2-K2; docs/forms.md): refused, compared, and never lost. With Realtime out, so the server's refusal is what answers.
 const db = shopDb();
@@ -385,15 +385,16 @@ test("the same by reception, who never saw the company's cédula: said as gone, 
   expect((await it.now()).kind).toBe("person");
 });
 
-test("the conflict closed, the focus is back on the button that saves, sent by a tap or by Enter", async ({
+test("the conflict closed, the focus is back where the save was sent from: the button tapped, or the field with Enter", async ({
   browser,
 }) => {
   const f = formOf("«Editar cliente»");
   const page = await as(browser, f.me);
-  for (const send of [
-    () => save(page, f).click(),
-    () => page.getByLabel("Nombre completo").press("Enter"),
-  ]) {
+  const name = page.getByLabel("Nombre completo");
+  for (const [send, from] of [
+    [() => save(page, f).click(), save(page, f)],
+    [() => name.press("Enter"), name],
+  ] as const) {
     const it = await f.arrange(db, t);
     await page.goto(it.href);
     await running(page);
@@ -403,7 +404,7 @@ test("the conflict closed, the focus is back on the button that saves, sent by a
     const dialog = page.getByRole("dialog", { name: f.title(t) });
     await dialog.getByRole("button", { name: "Decidir después" }).click();
     await expect(dialog).toBeHidden();
-    await expect(save(page, f)).toBeFocused();
+    await expect(from).toBeFocused();
   }
 });
 
@@ -466,6 +467,57 @@ test("a date typed that can't be read, over someone else's: the first tap on «V
   await expect(f.field(page)).toHaveAttribute("aria-invalid", "true");
   expect(await it.now()).toMatchObject(f.saved.theirs);
 });
+
+test("«Cambiar fecha estimada» is written in once its own fields took the browser's place, however late React draws them", async ({
+  browser,
+}) => {
+  const f = formOf("«Cambiar fecha estimada»");
+  const page = await as(browser, f.me);
+  // React hands its work to a message port: from the form's props on, each hand-over a second late.
+  await page.addInitScript(() => {
+    const post = MessagePort.prototype.postMessage;
+    MessagePort.prototype.postMessage = function (...args: [unknown]) {
+      const form = document.querySelector("main form:not([role=search])");
+      if (form && Object.keys(form).some((k) => k.startsWith("__reactProps")))
+        setTimeout(() => post.apply(this, args), 1_000);
+      else post.apply(this, args);
+    };
+  });
+  await page.goto((await f.arrange(db, t)).href);
+  await running(page);
+  expect(await f.field(page).getAttribute("type")).toBe("text");
+});
+
+for (const [name, next] of [
+  ["Fecha", "la fecha"],
+  ["Hora", "la hora"],
+] as const)
+  test(`the browser's own «${name}», focused before the scripts arrive: the focus goes on to the field that takes its place, and ${next} picked in it stays`, async ({
+    browser,
+  }) => {
+    const f = formOf("«Cambiar fecha estimada»");
+    const page = await as(browser, f.me);
+    let release = () => {};
+    const held = new Promise<void>((r) => (release = r));
+    await page.route("**/_next/static/chunks/**/*.js", async (r) => {
+      await held;
+      await r.continue().catch(() => {});
+    });
+    await page.goto((await f.arrange(db, t)).href, { waitUntil: "commit" });
+    const field = page
+      .getByLabel(name, { exact: true })
+      .and(page.locator("input"));
+    await expect(field).toHaveAttribute(
+      "type",
+      name === "Fecha" ? "date" : "time",
+    );
+    await field.fill(name === "Fecha" ? f.mineBefore! : "16:30");
+    await field.focus();
+    release();
+    await expect(field).toHaveAttribute("type", "text");
+    await expect(field).toHaveValue(name === "Fecha" ? f.mine : "4:30 p. m.");
+    await expect(field).toBeFocused();
+  });
 
 const ownerOf = (id: string) =>
   db.db
@@ -598,3 +650,58 @@ for (const where of ["la página del vehículo", "el paso 2"] as const)
       ).click();
       await expect.poll(() => ownerOf(car)).toBe(chosen);
     });
+
+// The new customer is written over the owner the page showed as it opened, whatever arrives meanwhile; a live update's is in live-forms.spec.
+for (const how of ["a reload", "a refusal without scripts"] as const)
+  test(`«Cambiar dueño», a new customer: passed on while theirs is written, seen by ${how}, it is said and never overwritten unasked (F2-L)`, async ({
+    browser,
+  }) => {
+    const scripts = how === "a reload";
+    const page = await as(browser, "reception", scripts);
+    const [marta, ana, beto] = ["Marta", "Ana", "Beto"].map(
+      (n) => `${n} Ñ ${stamp()}`,
+    );
+    const owner = await db.customer(t, marta);
+    const passedTo = await db.customer(t, beto);
+    const car = await db.vehicle(t, owner, plateOf("GN"));
+    await page.goto(`/app/vehiculos/${car}/dueno`);
+    if (scripts) await running(page);
+    await page
+      .getByRole(scripts ? "button" : "link", { name: "Cliente nuevo" })
+      .click();
+    const customer = page.locator("[data-new-owner]");
+    const name = customer.getByRole("textbox", {
+      name: "Nombre completo",
+      exact: true,
+    });
+    await name.fill(ana);
+    if (scripts) await drafted(page, ana);
+    await db.written(
+      t.owner,
+      "UPDATE vehicles SET customer_id = $2 WHERE id = $1 RETURNING id",
+      [car, passedTo],
+    );
+    const main = page.getByRole("main");
+    const phone = customer.getByRole("textbox", {
+      name: "Teléfono",
+      exact: true,
+    });
+    const send = customer.getByRole("button", { name: "Guardar cliente" });
+    if (scripts) await page.reload();
+    else {
+      // Too short: refused, the form comes back.
+      await phone.fill("2222");
+      await send.click();
+    }
+    await expect(main).toContainText(`ahora de ${beto}`);
+    await expect(name).toHaveValue(ana);
+    if (scripts) await running(page);
+    await phone.fill(mobile());
+    await send.click();
+    await expect(customer).toHaveCount(0);
+    await expect(main).toContainText(ana);
+    if (scripts) await expect(main).toContainText(`Ahora es de ${beto}`);
+    await page.getByRole("button", { name: "Cambiar dueño" }).click();
+    await expect(main).toContainText(`Ahora es de ${beto}`);
+    expect(await ownerOf(car)).toBe(passedTo);
+  });

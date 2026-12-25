@@ -4,7 +4,14 @@ import { roleName } from "@/shared/roles";
 import type { HistoryPage } from "@/server/modules/shops/members";
 import { Notice } from "@/components/ui/notice";
 import { TrailText } from "@/components/ui/trail-text";
-import { type Line, line, linked, memberHref } from "@/lib/line";
+import {
+  fieldsNamed,
+  type Line,
+  line,
+  linked,
+  memberHref,
+  unknownEvent,
+} from "@/lib/line";
 
 type Event = HistoryPage["events"][number];
 
@@ -14,7 +21,6 @@ const FIELDS: Record<string, string> = {
   phone: "el teléfono",
   whatsapp: "el WhatsApp del fijo",
 };
-const list = new Intl.ListFormat("es", { type: "conjunction" });
 
 const dayOf = new Intl.DateTimeFormat("es-CR", {
   weekday: "long",
@@ -65,9 +71,7 @@ function describeEvent(e: Event, team: boolean): Line {
     case "invitation.revoked":
       return line`${actor} revocó una invitación con el rol ${to}.`;
     case "shop.updated":
-      return line`${actor} cambió ${list.format(
-        (e.detail ?? "").split(",").map((f) => FIELDS[f] ?? f),
-      )} del taller.`;
+      return line`${actor} cambió ${fieldsNamed(e.detail, FIELDS)} del taller.`;
     // Never which one: its data is gone (R16, F2-K).
     case "customer.erased":
       return line`${actor} borró los datos de un cliente.`;
@@ -87,7 +91,7 @@ function describeEvent(e: Event, team: boolean): Line {
     case "reception.expired":
       return receptionRecordLine(e, { team });
     default:
-      return [e.action];
+      return unknownEvent(actor);
   }
 }
 

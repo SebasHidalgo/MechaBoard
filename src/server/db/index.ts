@@ -28,6 +28,7 @@ export { withCatalog } from "./catalog";
 export {
   AdminInvitationError,
   AdminOnlyError,
+  CatalogDecisionError,
   BusyError,
   CorrectionClosedError,
   CustomerEmailMissingError,

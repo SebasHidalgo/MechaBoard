@@ -482,12 +482,14 @@ model VehicleMake {
 }
 
 model VehicleModel {
-  id       String             @id
-  makeId   String             @map("make_id")
-  name     String
-  make     VehicleMake        @relation(fields: [makeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  vehicles Vehicle[]
-  types    VehicleModelType[]
+  id          String             @id
+  makeId      String             @map("make_id")
+  name        String
+  // Neither Wikidata nor vPIC names it for its make (F2-L).
+  unconfirmed Boolean            @default(false)
+  make        VehicleMake        @relation(fields: [makeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  vehicles    Vehicle[]
+  types       VehicleModelType[]
 
   @@unique([makeId, id])
   @@unique([makeId, name])
@@ -510,6 +512,9 @@ model VehicleCatalogState {
   id       Boolean  @id @default(true)
   version  String
   loadedAt DateTime @default(now()) @map("loaded_at") @db.Timestamptz(6)
+  // The last of Administración's answers it holds, and each model it joined to another (F2-L).
+  decided  String?  @db.Uuid
+  merges   Json     @default("{}")
 
   @@map("vehicle_catalog_state")
 }
@@ -647,6 +652,40 @@ model VehicleCatalogMiss {
   make        VehicleMake? @relation(fields: [makeId], references: [id], onDelete: Cascade)
 
   @@map("vehicle_catalog_misses")
+}
+
+enum CatalogAnswer {
+  added
+  matched
+  set_aside
+  right
+  corrected
+  removed
+  undone
+
+  @@map("catalog_answer")
+}
+
+// What Administración decided of the texts typed and of the names under review (F2-L): append only, its own trail.
+model VehicleCatalogDecision {
+  id        String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  seq       Int           @unique @default(autoincrement())
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  actorId   String?       @map("actor_id") @db.Uuid
+  answer    CatalogAnswer
+  // A group of texts typed (app.catalog_entries); none for a name's.
+  entry     String?       @db.Uuid
+  type      VehicleType?
+  was       String
+  makeId    String?       @map("make_id")
+  makeName  String?       @map("make_name")
+  modelId   String?       @map("model_id")
+  modelName String?       @map("model_name")
+  offered   Boolean       @default(false)
+
+  @@index([entry, seq])
+  @@index([modelId, seq])
+  @@map("vehicle_catalog_decisions")
 }
 
 // A one-time form token's submission (docs/forms.md): its key and sealed answer, never the token.

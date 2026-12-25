@@ -59,6 +59,11 @@ const TITLES: Record<string, string> = {
   "(app)/admin/(panel)/invitar/page.tsx": "Invitar",
   "(app)/admin/(panel)/talleres/page.tsx": "Talleres",
   "(app)/admin/(panel)/registro/page.tsx": "Registro",
+  "(app)/admin/(panel)/registro/catalogo/page.tsx": "Registro del catálogo",
+  "(app)/admin/(panel)/catalogo/page.tsx": "Catálogo",
+  "(app)/admin/(panel)/catalogo/[entry]/page.tsx": "Decidir",
+  "(app)/admin/(panel)/catalogo/nombres/page.tsx": "Nombres del catálogo",
+  "(app)/admin/(panel)/catalogo/decididos/page.tsx": "Decididos",
   "(app)/admin/seguridad/page.tsx": "Seguridad",
   "(app)/admin/verificar/page.tsx": "Código de seguridad",
   "design/page.tsx": "Sistema de diseño",
@@ -131,7 +136,7 @@ describe("the tab's title", () => {
 
   it("is Administración's section only for someone on its list", () => {
     const pages = files.filter((f) => /^\(app\)\/admin\/.*page\.tsx$/.test(f));
-    expect(pages.length).toBe(7);
+    expect(pages.length).toBe(12);
     for (const f of pages)
       expect(readFileSync(join(APP, f), "utf8"), f).toContain(
         "export const generateMetadata = adminTitle({",

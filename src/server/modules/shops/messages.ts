@@ -3,6 +3,7 @@ import { brand } from "@/lib/brand";
 import {
   AdminInvitationError,
   AdminOnlyError,
+  CatalogDecisionError,
   BusyError,
   InvitationError,
   LastOwnerError,
@@ -48,7 +49,9 @@ export const SAVED_ELSEWHERE =
 export const rowChanged = (e: unknown) =>
   e instanceof RowChangedError ||
   e instanceof StaleSaveError ||
-  (e instanceof AdminInvitationError && e.reason === "changed");
+  (e instanceof AdminInvitationError && e.reason === "changed") ||
+  (e instanceof CatalogDecisionError &&
+    (e.reason === "changed" || e.reason === "in_use"));
 
 const MEANWHILE = "mientras usted tenía esto abierto";
 // What the row is now, in the words of the toast that closes its dialog.
@@ -96,11 +99,22 @@ export function describeError(e: unknown): string | undefined {
         return `El taller ya envió ${INVITATION_EMAILS_PER_HOUR} invitaciones por correo en la última hora. Espere un rato o comparta un enlace.`;
     }
   if (e instanceof AdminInvitationError) return ADMIN_INVITATION[e.reason];
+  if (e instanceof CatalogDecisionError) return CATALOG[e.reason];
   if (e instanceof AdminOnlyError)
     return "Esa cuenta es de Administración: no puede ser parte de un taller.";
   return undefined;
 }
 
+const CATALOG_NAME =
+  "Escriba otro nombre: de 1 a 60 caracteres, con alguna letra o número.";
+const CATALOG: Record<CatalogDecisionError["reason"], string> = {
+  changed: `Eso se respondió en otra pestaña, o el catálogo cambió, ${MEANWHILE}. Así está ahora.`,
+  in_use:
+    "Un vehículo ya usa ese nombre: no se puede quitar. Si está mal escrito, corríjalo.",
+  exists: "Eso ya está en el catálogo: elíjalo con «Es este».",
+  invalid: CATALOG_NAME,
+  invalid_make: CATALOG_NAME,
+};
 // Administración's invitations to open a shop: the limits are Guillermo's (answer 5).
 const ADMIN_INVITATION: Record<AdminInvitationError["reason"], string> = {
   open: "Ese correo ya tiene una invitación abierta. Reenvíela o anúlela en Invitaciones.",
@@ -115,10 +129,12 @@ const ADMIN_INVITATION: Record<AdminInvitationError["reason"], string> = {
 export function toneOf(e: unknown): Tone | undefined {
   if (
     e instanceof RowChangedError ||
-    (e instanceof AdminInvitationError && e.reason === "changed")
+    (e instanceof AdminInvitationError && e.reason === "changed") ||
+    (e instanceof CatalogDecisionError && e.reason === "changed")
   )
     return "info";
-  if (e instanceof AdminInvitationError) return "warning";
+  if (e instanceof AdminInvitationError || e instanceof CatalogDecisionError)
+    return "warning";
   if (
     e instanceof BusyError ||
     e instanceof StaleSaveError ||

@@ -96,7 +96,7 @@ export function TheirDetails({
           legend="¿Cómo escribimos su puesto? (opcional)"
           hint="Puede dejarlo para después, en su perfil."
         />
-        <Button type="submit" size="lg" className="w-full" disabled={pending}>
+        <Button type="submit" size="lg" className="w-full" pending={pending}>
           Seguir
         </Button>
       </form>

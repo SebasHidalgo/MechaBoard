@@ -340,13 +340,12 @@ export function AcceptanceForm({
         <Button
           type="submit"
           size="lg"
-          disabled={pending}
-          aria-busy={pending || undefined}
+          pending={pending}
           // Off, not disabled: the keyboard still reaches it and hears why; before the scripts the server says it.
           aria-disabled={waits ? true : undefined}
           aria-describedby={waits}
           onClick={(e) => waits && e.preventDefault()}
-          className="flex-1 aria-disabled:cursor-not-allowed aria-disabled:border-border-subtle aria-disabled:bg-surface-sunken aria-disabled:text-ink-muted aria-disabled:shadow-none aria-disabled:hover:bg-surface-sunken aria-disabled:active:bg-surface-sunken aria-disabled:active:shadow-none"
+          className="flex-1 aria-disabled:cursor-not-allowed"
         >
           {!pending && <Check aria-hidden="true" weight="bold" />}
           {pending ? "Recibiendo…" : "Recibir"}

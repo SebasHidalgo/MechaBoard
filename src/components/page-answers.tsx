@@ -7,15 +7,15 @@ import { StrayCard, StrayFrame } from "@/components/ui/stray-frame";
 // Why a page answers here, not by notFound() or redirect(): docs/f2.md, F2-F5 ("No blank pages").
 export const NOT_FOUND_TITLE = "Página no encontrada";
 
-function NotFoundCard({ inApp }: { inApp: boolean }) {
+function NotFoundCard({ back }: { back?: { href: string; label: string } }) {
   return (
     <StrayCard
       mark="404"
       title="No encontramos esa página"
       actions={
-        inApp ? (
+        back ? (
           <Button asChild size="lg">
-            <Link href="/app">Ir a Inicio</Link>
+            <Link href={back.href}>{back.label}</Link>
           </Button>
         ) : (
           <>
@@ -38,16 +38,20 @@ function NotFoundCard({ inApp }: { inApp: boolean }) {
 export function NotFoundPage() {
   return (
     <StrayFrame>
-      <NotFoundCard inApp={false} />
+      <NotFoundCard />
     </StrayFrame>
   );
 }
 
-/** The 404 inside the app's shell: a customer or a vehicle not in this shop; its tab keeps the page's title. */
-export function NotFoundHere() {
+/** The 404 inside its shell: a customer or a vehicle not in this shop, a group Administración has not; its tab keeps the page's title. */
+export function NotFoundHere({
+  back = { href: "/app", label: "Ir a Inicio" },
+}: {
+  back?: { href: string; label: string };
+}) {
   return (
     <div className="grid justify-items-center py-6 md:py-10">
-      <NotFoundCard inApp />
+      <NotFoundCard back={back} />
     </div>
   );
 }

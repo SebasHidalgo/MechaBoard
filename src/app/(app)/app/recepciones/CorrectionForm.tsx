@@ -4,26 +4,25 @@ import Link from "next/link";
 import { useActionState, useRef } from "react";
 import { useKept } from "@/components/kept-form";
 import { useSavedElsewhere, type Saved } from "@/components/saved-elsewhere";
-import { buttonVariants } from "@/components/ui/button";
-import { PressButton } from "@/components/ui/press-button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { AnswerToast, ToastGone, toast } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
 import { asSent } from "@/lib/as-sent";
 import { correctHref, type Correctable } from "@/lib/corrections";
 import type { Drawing } from "@/lib/damage";
 import { STEP_PROBLEM } from "@/lib/reception";
-import { STEP_FIELDS, stepParts, type StepValues } from "@/lib/step-values";
+import {
+  STEP_FIELDS,
+  stepParts,
+  type StepValues,
+  asFields,
+  BROUGHT,
+  meant,
+} from "@/lib/step-values";
 import { staleSafe } from "@/lib/stale-action";
 import { useFieldErrors } from "@/lib/use-field-errors";
 import { useHydrated } from "@/lib/use-hydrated";
-import {
-  asFields,
-  BROUGHT,
-  LINKED,
-  meant,
-  shownFields,
-  StepFields,
-} from "../recibir/StepFields";
+import { LINKED, shownFields, StepFields } from "../recibir/StepFields";
 import { correctReceptionAction } from "./actions";
 
 /** One part of a received reception, corrected (F2-H2, R12): the step's own fields; saved, the reception's page lists it. */
@@ -117,14 +116,14 @@ export function CorrectionForm({
       </fieldset>
       {notice}
       <div className="flex flex-col gap-3 border-t-2 border-border-subtle pt-6 sm:flex-row sm:items-center">
-        <PressButton
+        <Button
           type="submit"
           size="lg"
           pending={pending}
           className="w-full sm:w-auto"
         >
           {pending ? "Guardando…" : "Guardar corrección"}
-        </PressButton>
+        </Button>
         <Link
           href={cancelHref}
           className={buttonVariants({

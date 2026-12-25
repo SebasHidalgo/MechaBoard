@@ -12,6 +12,7 @@ const SECTIONS: NavItem[] = [
     also: ["/admin/invitar"],
   },
   { href: "/admin/talleres", label: "Talleres", icon: "shops" },
+  { href: "/admin/catalogo", label: "Catálogo", icon: "catalog" },
   { href: "/admin/registro", label: "Registro", icon: "log" },
 ];
 

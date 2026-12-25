@@ -121,6 +121,29 @@ const FLASH = {
     variant: "success",
     text: "Listo: su app autenticadora quedó configurada.",
   },
+  // The catalog's answers (F2-L): one that changes it waits for its next version.
+  "catalogo-agregado": {
+    variant: "success",
+    text: "Respuesta guardada. Los talleres lo ven con la próxima versión del catálogo.",
+  },
+  "catalogo-ofrecido": {
+    variant: "success",
+    text: "Respuesta guardada. Se ofrece también para ese tipo con la próxima versión del catálogo.",
+  },
+  "catalogo-relacionado": {
+    variant: "success",
+    text: "Respuesta guardada: ya está en el catálogo.",
+  },
+  "catalogo-de-lado": {
+    variant: "success",
+    text: "Quedó de lado: no entra al catálogo.",
+  },
+  // Answered from another tab, or loaded by a deploy, since the page was drawn.
+  "catalogo-cambiado": {
+    variant: "info",
+    text: "Eso se respondió en otra pestaña, o el catálogo cambió, mientras usted tenía esto abierto. Así está ahora.",
+  },
+  "catalogo-deshecho": { variant: "success", text: "Respuesta deshecha." },
   "sesion-abierta": {
     variant: "error",
     text: "No se pudo cerrar la sesión. Intente de nuevo.",

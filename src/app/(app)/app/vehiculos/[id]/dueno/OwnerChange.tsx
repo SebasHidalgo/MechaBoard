@@ -2,17 +2,16 @@
 
 import { useActionState, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { ConflictDialog } from "@/components/conflict-dialog";
 import { Button } from "@/components/ui/button";
+import { ConflictDialog } from "@/components/conflict-dialog";
+import { SeeChanges } from "@/components/see-changes";
 import { Notice } from "@/components/ui/notice";
-import { PressButton } from "@/components/ui/press-button";
 import { AnswerToast, ToastGone } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
 import { BASE } from "@/lib/form-changes";
 import { otherOf } from "@/lib/step-values";
 import { staleSafe } from "@/lib/stale-action";
 import { useFieldErrors } from "@/lib/use-field-errors";
-import { useHydrated } from "@/lib/use-hydrated";
 import type { ActionResult } from "@/shared/result";
 import { changeOwnerAction } from "../../actions";
 import { useOwnerFlow } from "../../OwnerFlow";
@@ -49,7 +48,6 @@ export function OwnerChange({
   const { errors, clear } = useFieldErrors(state);
   const [seen, setSeen] = useState(state);
   const [comparing, setComparing] = useState(false);
-  const live = useHydrated();
   // Passed on since the choice was made (a live fetch, a reload); with no one chosen, or the very one it went to, there is nothing to compare.
   const { chosen, over } = flow;
   const moved =
@@ -74,16 +72,11 @@ export function OwnerChange({
                 Ahora es de {owner.name}. No se cambió nada: lo que usted eligió
                 sigue aquí.
               </span>
-              {moved && live && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
+              {moved && (
+                <SeeChanges
                   disabled={pending}
-                  onClick={() => setComparing(true)}
-                >
-                  Ver cambios
-                </Button>
+                  onOpen={() => setComparing(true)}
+                />
               )}
             </span>
           </Notice>
@@ -137,14 +130,14 @@ export function OwnerChange({
         <input type="hidden" name="q" value={flow.query} />
         {volver && <input type="hidden" name="volver" value={volver} />}
         <input type="hidden" name="formToken" value={formToken} />
-        <PressButton
+        <Button
           type="submit"
           size="lg"
           pending={pending}
           className="w-full sm:w-auto"
         >
           {pending ? "Cambiando…" : "Cambiar dueño"}
-        </PressButton>
+        </Button>
       </form>
     </div>
   );
