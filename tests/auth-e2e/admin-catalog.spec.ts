@@ -401,6 +401,12 @@ test("the names are answered a make at a time, with what is left; one in use is 
     page.getByRole("heading", { level: 2, name: make.name }),
   ).toBeVisible();
   await expect(main).toContainText("Quedan 4 de 4");
+  // The whole catalog's count is its tab's, in the same face: the text face's slashed zero made «606» read as «666» (F2-M).
+  const whole = main.getByText(/^\d+ de \d+$/).last();
+  await expect(whole).toHaveCSS("font-family", /shoulders/i);
+  await expect(part(page, "Nombres")).toContainText(
+    (await whole.innerText()).split(" ")[0],
+  );
   await expect(main).toContainText("Ninguna otra fuente conoce esta marca.");
   await shots(page, "catalogo-nombres");
   await sits(page);

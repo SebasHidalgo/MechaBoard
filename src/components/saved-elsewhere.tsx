@@ -175,7 +175,7 @@ export function useSavedElsewhere<V extends FormValues>({
         </a>
       </div>
     ),
-    /** By the save button, where it moves no field: someone else saved, and the choice. */
+    /** After the form's save button, where it moves nothing: someone else saved, and the choice. */
     notice: (
       <div role="status" className="empty:hidden">
         {moved && (kept.waiting || refused) && (

@@ -97,6 +97,11 @@ export function LiveProvider({
           fetchAgain(state.current, refreshedAt);
         }, SETTLE_MS);
       },
+      fetchNow: () => {
+        if (timer.current) clearTimeout(timer.current);
+        timer.current = null;
+        fetchAgain(state.current, refreshedAt);
+      },
       hold: () => {
         const s = state.current;
         s.holds += 1;

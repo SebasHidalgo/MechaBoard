@@ -1,5 +1,6 @@
 import { CaretDown, Check, Warning, X } from "@phosphor-icons/react/dist/ssr";
 import Link from "next/link";
+import { NoticePlace } from "@/components/arriving-notice";
 import { LiveRefresh } from "@/components/live/live";
 import { DefaultSubmit } from "@/components/ui/default-submit";
 import { plateShown } from "@/lib/customer-display";
@@ -215,73 +216,80 @@ export function Frame({
       </aside>
 
       <Region className="grid min-w-0 content-start gap-4">
-        <div className="relative grid gap-3 lg:hidden">
-          {/* Its own row's end holds «Salir»; the steps open under the count, a new step closed again. */}
-          <details key={current} className="group">
-            <summary className="-ml-2 flex min-h-tap w-fit cursor-pointer list-none items-center gap-1.5 rounded-pill px-2 font-bold hover:bg-surface-sunken focus-visible:outline-3 focus-visible:outline-focus [&::-webkit-details-marker]:hidden">
-              <span className="numeric">
+        <NoticePlace>
+          <div className="relative grid gap-3 lg:hidden">
+            {/* Its own row's end holds «Salir»; the steps open under the count, a new step closed again. */}
+            <details key={current} className="group">
+              <summary className="-ml-2 flex min-h-tap w-fit cursor-pointer list-none items-center gap-1.5 rounded-pill px-2 font-bold hover:bg-surface-sunken focus-visible:outline-3 focus-visible:outline-focus [&::-webkit-details-marker]:hidden">
+                <span className="numeric">
+                  Paso {placeOf(current)} de {last}
+                </span>
+                <span className="sr-only">: ver los pasos</span>
+                <CaretDown
+                  aria-hidden="true"
+                  weight="bold"
+                  className="size-4 transition-transform duration-(--duration-fast) group-open:rotate-180 motion-reduce:transition-none"
+                />
+              </summary>
+              <StepList
+                draft={draft}
+                current={current}
+                missing={missing}
+                form={form}
+                className="mt-2 grid gap-1 rounded-panel border-2 border-border-strong bg-surface p-2"
+              />
+            </details>
+            <Link
+              href="/app"
+              className={cn(outLink, "absolute top-0 -right-2")}
+            >
+              {out}
+            </Link>
+            <div
+              aria-hidden="true"
+              className="grid auto-cols-fr grid-flow-col gap-1"
+            >
+              {STEPS.map((s) => (
+                <span
+                  key={s.n}
+                  className={cn(
+                    "h-1.5 rounded-pill",
+                    s.n === current
+                      ? "bg-accent outline-[1.5px] outline-border-strong"
+                      : missing.some((m) => m.n === s.n)
+                        ? "bg-warning"
+                        : s.n < current
+                          ? "bg-surface-inverse"
+                          : "bg-border-subtle",
+                  )}
+                />
+              ))}
+            </div>
+          </div>
+          <PresenceLine />
+          <div className="grid gap-5 lg:rounded-panel lg:border-2 lg:border-border-strong lg:bg-surface-raised lg:p-7">
+            <header className="grid gap-1.5">
+              <p className="hidden numeric text-app-label font-bold text-ink-muted lg:block">
                 Paso {placeOf(current)} de {last}
-              </span>
-              <span className="sr-only">: ver los pasos</span>
-              <CaretDown
-                aria-hidden="true"
-                weight="bold"
-                className="size-4 transition-transform duration-(--duration-fast) group-open:rotate-180 motion-reduce:transition-none"
-              />
-            </summary>
-            <StepList
-              draft={draft}
-              current={current}
-              missing={missing}
-              form={form}
-              className="mt-2 grid gap-1 rounded-panel border-2 border-border-strong bg-surface p-2"
-            />
-          </details>
-          <Link href="/app" className={cn(outLink, "absolute top-0 -right-2")}>
-            {out}
-          </Link>
-          <div
-            aria-hidden="true"
-            className="grid auto-cols-fr grid-flow-col gap-1"
-          >
-            {STEPS.map((s) => (
-              <span
-                key={s.n}
-                className={cn(
-                  "h-1.5 rounded-pill",
-                  s.n === current
-                    ? "bg-accent outline-[1.5px] outline-border-strong"
-                    : missing.some((m) => m.n === s.n)
-                      ? "bg-warning"
-                      : s.n < current
-                        ? "bg-surface-inverse"
-                        : "bg-border-subtle",
-                )}
-              />
-            ))}
+              </p>
+              <StepTitle at={`${draft?.id ?? ""}:${current}`}>
+                {title}
+              </StepTitle>
+              <p className="text-ink-muted">{lead}</p>
+            </header>
+            <div className="grid min-w-0 gap-5">{children}</div>
           </div>
-        </div>
-        <PresenceLine />
-        <div className="grid gap-5 lg:rounded-panel lg:border-2 lg:border-border-strong lg:bg-surface-raised lg:p-7">
-          <header className="grid gap-1.5">
-            <p className="hidden numeric text-app-label font-bold text-ink-muted lg:block">
-              Paso {placeOf(current)} de {last}
-            </p>
-            <StepTitle at={`${draft?.id ?? ""}:${current}`}>{title}</StepTitle>
-            <p className="text-ink-muted">{lead}</p>
-          </header>
-          <div className="grid min-w-0 gap-5">{children}</div>
-        </div>
-        {draft && (
-          <div>
-            <DiscardDraft
-              shopId={shopId}
-              receptionId={draft.id}
-              revision={draft.revision}
-              plate={plateShown(draft.vehicle.plate, draft.vehicle.noPlate)}
-            />
-          </div>
-        )}
+          {draft && (
+            <div>
+              <DiscardDraft
+                shopId={shopId}
+                receptionId={draft.id}
+                revision={draft.revision}
+                plate={plateShown(draft.vehicle.plate, draft.vehicle.noPlate)}
+              />
+            </div>
+          )}
+        </NoticePlace>
       </Region>
     </div>
   );

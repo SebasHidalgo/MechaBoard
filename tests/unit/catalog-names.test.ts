@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { confirms } from "../../tools/catalog/inputs.mjs";
 
@@ -20,4 +21,18 @@ it.each([
   ["Katana", "SMX", [], false],
 ] as const)("%s «%s» named %j: %s", (make, model, named, answer) => {
   expect(confirms(make, model, [...named])).toBe(answer);
+});
+
+// Guillermo's review is said in two places, the screen and the list of what's due before the pilot: one number (F2-M).
+it("the names left to review in the docs are the ones the dataset leaves", () => {
+  const { models } = JSON.parse(
+    readFileSync("prisma/catalog/catalog.json", "utf8"),
+  ) as { models: { from: string[] }[] };
+  const left = models.filter(
+    (m) => !m.from.some((f) => f === "wikidata" || f === "vpic"),
+  ).length;
+  const said = /- \[ \] .*?answers the ([\d,]+) names in «Nombres»/.exec(
+    readFileSync("docs/later.md", "utf8"),
+  );
+  expect(Number(said?.[1].replace(",", ""))).toBe(left);
 });

@@ -32,6 +32,8 @@ export type EditForm = {
   // The field with the other person's save in it.
   theirsShown: string;
   save: string;
+  // What a notice must leave where it is; else everything on the page. Ajustes has sections under its form.
+  still?: string;
   /** What is saved with «Guardar lo mío», and with theirs. */
   saved: { mine: Record<string, unknown>; theirs: Record<string, unknown> };
 };
@@ -199,6 +201,7 @@ export const EDIT_FORMS: EditForm[] = [
     also: { label: "Ubicación", value: "Alajuela" },
     theirsShown: "Taller Ñ Suyo",
     save: "Guardar cambios",
+    still: "main form",
     saved: {
       mine: { name: "Taller Ñ Mío", canton: "201" },
       theirs: { name: "Taller Ñ Suyo", canton: "201" },

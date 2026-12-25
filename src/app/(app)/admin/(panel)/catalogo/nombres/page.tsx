@@ -76,12 +76,18 @@ export default async function Page({
               </RegionTitle>
               <p
                 aria-live="polite"
-                className="mt-1 numeric text-app-label text-ink-muted"
+                className="mt-1 text-app-label text-ink-muted"
               >
-                {make.left
-                  ? `${make.left === 1 ? "Queda" : "Quedan"} ${make.left} de ${make.names.length}`
-                  : "Marca lista"}
-                {`. En todo el catálogo ${left === 1 ? "queda" : "quedan"} ${left} de ${total}.`}
+                {make.left ? (
+                  <>
+                    {make.left === 1 ? "Queda " : "Quedan "}
+                    <Count left={make.left} of={make.names.length} />
+                  </>
+                ) : (
+                  "Marca lista"
+                )}
+                . En todo el catálogo {left === 1 ? "queda " : "quedan "}
+                <Count left={left} of={total} />.
               </p>
             </div>
             {!make.known && make.left > 0 && (
@@ -160,6 +166,13 @@ export default async function Page({
     </div>
   );
 }
+
+// In the display face, as the tab's count: the text face's zero is slashed, and in small print «606» reads as «666» (F2-M).
+const Count = ({ left, of }: { left: number; of: number }) => (
+  <span className="font-display text-app-body font-extrabold text-ink">
+    {left} de {of}
+  </span>
+);
 
 // Every make with a name to review, one tap away; closed, so the names come first.
 function Makes({

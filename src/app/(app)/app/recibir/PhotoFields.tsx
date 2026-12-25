@@ -6,7 +6,6 @@ import {
   Plus,
   Trash,
 } from "@phosphor-icons/react/dist/ssr";
-import { useRouter } from "next/navigation";
 import {
   useEffect,
   useId,
@@ -14,6 +13,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { useFetchAgain } from "@/components/live/context";
 import { legendClass } from "@/components/ui/field";
 import { FieldError } from "@/components/ui/field-error";
 import { Notice } from "@/components/ui/notice";
@@ -107,7 +107,7 @@ export function PhotoFields({
   const live = useHydrated();
   // Seguir with neither the five nor «none»: the five slots and «none» are marked a moment (docs/forms.md).
   const missing = !!errors[STEP_PROBLEM];
-  const router = useRouter();
+  const fetchAgain = useFetchAgain();
   const all = useSyncExternalStore(subscribe, snapshot, serverSnapshot);
   const list = all.filter((i) => i.receptionId === receptionId);
   const [noneOn, setNoneOn] = useState(none);
@@ -150,7 +150,6 @@ export function PhotoFields({
     return () => window.removeEventListener("beforeunload", ask);
   }, [busy]);
 
-  const sent = () => router.refresh();
   const open = (to: Target) => {
     if (noneOn) return;
     target.current = to;
@@ -174,7 +173,7 @@ export function PhotoFields({
         replaces: before?.id ?? null,
       },
       shopId,
-      sent,
+      fetchAgain,
     );
   };
   const remove = async (id: string, name: string) => {
@@ -187,7 +186,7 @@ export function PhotoFields({
     if (answer.ok) {
       forget(list.filter((i) => i.done?.id === id).map((i) => i.key));
       toast.success(`Se quitó la foto: ${name}.`);
-      router.refresh();
+      fetchAgain();
       return;
     }
     setRemoving((r) => r.filter((x) => x !== id));
@@ -246,7 +245,7 @@ export function PhotoFields({
               <button
                 type="button"
                 className={strong}
-                onClick={() => void retry(s.item.key, shopId, sent)}
+                onClick={() => void retry(s.item.key, shopId, fetchAgain)}
               >
                 <ArrowClockwise
                   aria-hidden="true"

@@ -691,7 +691,6 @@ export function VehicleForm({
           {err("vin")}
         </div>
       </fieldset>
-      {elsewhere.notice}
 
       {receive ? (
         // Reception's step 1 (F2-F4): «Atrás» to the search and the save at the thumb.
@@ -750,6 +749,7 @@ export function VehicleForm({
           </Link>
         </div>
       )}
+      {elsewhere.notice}
     </form>
   );
   return withOwner ? (

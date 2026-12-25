@@ -219,7 +219,8 @@ export async function tap(page: Page, zone: string) {
             !!document.elementFromPoint(x, y)?.closest("[data-toaster]"),
           point,
         ),
-      { message: `a toast stays over ${zone}` },
+      // Well under a toast's five seconds: one that never moves is not waited out.
+      { message: `a toast stays over ${zone}`, timeout: 2_000 },
     )
     .toBe(false);
   await page.mouse.click(...point);

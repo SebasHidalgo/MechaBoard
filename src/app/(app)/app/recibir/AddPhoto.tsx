@@ -1,8 +1,8 @@
 "use client";
 
 import { ArrowClockwise, Plus } from "@phosphor-icons/react/dist/ssr";
-import { useRouter } from "next/navigation";
 import { useId, useRef, useState, useSyncExternalStore } from "react";
+import { useFetchAgain } from "@/components/live/context";
 import { PressButton } from "@/components/ui/press-button";
 import { toast } from "@/components/ui/toast";
 import { EXTRA_PHOTOS_MAX, PHOTO_MESSAGES } from "@/lib/photos";
@@ -32,7 +32,7 @@ export function AddPhoto({
   extras: number;
 }) {
   const live = useHydrated();
-  const router = useRouter();
+  const fetchAgain = useFetchAgain();
   const input = useRef<HTMLInputElement>(null);
   const [caption, setCaption] = useState("");
   const [captionMissing, setCaptionMissing] = useState(false);
@@ -46,7 +46,7 @@ export function AddPhoto({
   const sending = mine.find((i) => !i.failed);
   const sent = () => {
     toast.success("Se agregó la foto.");
-    router.refresh();
+    fetchAgain();
   };
   // What it shows first: the photo is asked for only with its caption (F2-I2).
   const add = () => {

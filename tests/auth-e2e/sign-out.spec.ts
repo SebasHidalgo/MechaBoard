@@ -7,6 +7,7 @@ import type {
   TestInfo,
 } from "@playwright/test";
 import { registerShop, signUp } from "../support/auth";
+import { leavesAnswered } from "../support/leaving";
 import { withoutLive } from "../support/live";
 import { toast } from "../support/toasts";
 import { expect, test } from "../support/test";
@@ -137,6 +138,7 @@ async function personBrowser(
     });
   }, words);
   const page = await context.newPage();
+  if (browserName === "webkit") leavesAnswered(page);
   const shown = async () =>
     (await page.evaluate(() =>
       JSON.parse(sessionStorage.getItem("shown") ?? "[]"),
