@@ -45,7 +45,7 @@ async function answeredAgain(client, catalog, ids) {
 /** Over a name this dataset's files leave otherwise than Administración said since. @param {string[]} names */
 const answeredOver = (names) =>
   new Error(
-    `db:catalog: Administración answered again over ${names.map((n) => `«${n}»`).join(", ")} after the last file of this dataset; download it again and build with it in that one's place, or without either when nothing waits (docs/f2.md, "The catalog's decisions").`,
+    `db:catalog: Administración answered again over ${names.map((n) => `«${n}»`).join(", ")} after the last file of this dataset; download it again and build with it beside the files already deployed, in the place of one that was not; when nothing waits, with the deployed ones alone (docs/f2.md, "The catalog's decisions").`,
   );
 
 /** Moves the vehicles saved with a text whose answer is published, by this deploy or before, in every shop, each with its history's line: once for each answer, so one its shop typed back stays (docs/f2.md, "Vehicles saved with «Otra» or «Otro»"). @param {import("pg").ClientBase} client @param {Catalog} catalog */
@@ -94,7 +94,7 @@ async function moveTyped(client, catalog) {
        WHERE v.make_other IS NOT NULL OR v.model_other IS NOT NULL
      ), goes AS (
        -- A make typed alone, added with the model a make needs: that model only when the text says it, besides the make.
-       SELECT t.id, t.type, t.was, n.decision, n.leaves, n.make_id, n.make,
+       SELECT t.id, t.type, t.was, n.decision, CASE WHEN n.leaves THEN concat(n.make, ' ', n.model) END AS leaving, n.make_id, n.make,
               CASE WHEN w.model THEN n.model_id END AS model_id, CASE WHEN w.model THEN n.model END AS model
        FROM typed t
        JOIN name n ON n.entry = t.entry
@@ -117,12 +117,12 @@ async function moveTyped(client, catalog) {
        WHERE v.id = g.id AND EXISTS (
          SELECT 1 FROM public.vehicle_models o JOIN public.vehicle_model_types o_type ON o_type.model_id = o.id
          WHERE o.make_id = g.make_id AND o.id = coalesce(g.model_id, o.id) AND o_type.type = g.type)
-       RETURNING v.id, v.shop_id, v.customer_id, g.was, concat_ws(' ', g.make, g.model) AS becomes, g.decision, g.leaves
+       RETURNING v.id, v.shop_id, v.customer_id, g.was, concat_ws(' ', g.make, g.model) AS becomes, g.decision, g.leaving
      ), lines AS (
        INSERT INTO public.customer_events (shop_id, action, customer_id, vehicle_id, was, becomes, decision_id)
        SELECT shop_id, 'vehicle.catalogued', customer_id, id, was, becomes, decision FROM moved
      )
-     SELECT count(*)::int AS n, coalesce(array_agg(DISTINCT m.becomes) FILTER (WHERE m.leaves), '{}') AS leaving FROM moved m`,
+     SELECT count(*)::int AS n, coalesce(array_agg(DISTINCT m.leaving) FILTER (WHERE m.leaving IS NOT NULL), '{}') AS leaving FROM moved m`,
     [upto, JSON.stringify(catalog.merges.models)],
   );
   const [{ n, leaving }] = rows;

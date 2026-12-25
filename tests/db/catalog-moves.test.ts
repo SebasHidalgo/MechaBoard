@@ -277,6 +277,19 @@ describe("a decision published moves the vehicles saved with its text", () => {
       expect((await car(c, both)).model_id).toMatch(/minimoto-added$/);
     }));
 
+  it("a make typed alone whose model is called as the make gets the make alone", () =>
+    world(async (c, w) => {
+      const id = await vehicle(c, { makeOther: `Minimoto ${zz}` });
+      await answer(c, `Minimoto ${zz}`, {
+        answer: "added",
+        makeName: `Minimoto ${zz}`,
+        modelName: `Minimoto ${zz}`,
+      });
+      await publish(w);
+      expect((await car(c, id)).make_id).toMatch(/^minimoto/);
+      expect((await car(c, id)).model_id).toBeNull();
+    }));
+
   it("a model that starts with its make's word, typed alone as the make, is that model", () =>
     world(async (c, w) => {
       const id = await vehicle(c, { makeOther: `Minimoto ${zz} Cobra` });
@@ -388,6 +401,43 @@ describe("nothing moves", () => {
       // With no vehicle to move there, nothing keeps the file out.
       await typeAgain(c, id, "otra cosa");
       expect(await deploy(w, file)).toMatchObject({ catalogued: 0 });
+    }));
+
+  it("to a name on its way out, in a version of the sources alone: refused until the new file goes beside the old", () =>
+    world(async (c, w) => {
+      const first = await vehicle(c, { make: zz, modelOther: "najita" });
+      await answer(c, "najita", { answer: "matched", model: NAJA });
+      await typeAgain(c, first, "otra cosa");
+      await publish(w);
+      const late = await vehicle(c, { make: zz, modelOther: "najita" });
+      await review(c, "naja", "removed");
+      w.base.makes = [{ id: zz, name: `Nueva ${zz}` }];
+      await expect(deploy(w)).rejects.toThrow(
+        /beside the files already deployed/,
+      );
+      expect(await publish(w)).toMatchObject({ catalogued: 0 });
+      expect(w.files).toHaveLength(2);
+      expect(await car(c, late)).toMatchObject({ model_other: "najita" });
+    }));
+
+  it("the refusal says the name removed, also over a make typed alone", () =>
+    world(async (c, w) => {
+      const text = `Zonda ${zz}`;
+      const first = await vehicle(c, { makeOther: text });
+      await answer(c, text, {
+        answer: "added",
+        makeName: text,
+        modelName: "Uno Ñ",
+      });
+      await publish(w);
+      expect((await car(c, first)).model_id).toBeNull();
+      const { rows } = await c.query(
+        "SELECT id FROM vehicle_models WHERE make_id = $1",
+        [(await car(c, first)).make_id],
+      );
+      await vehicle(c, { makeOther: text });
+      await review(c, rows[0].id, "removed");
+      await expect(deploy(w)).rejects.toThrow(`over «${text} Uno Ñ»`);
     }));
 
   it("in a later deploy: one moved back by hand stays as its shop left it, until its text has a new answer", () =>

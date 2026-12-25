@@ -920,6 +920,7 @@ describe("whatever the order", () => {
           await honest();
         }
         await deployOne();
+        await honest();
         expect(w.files.length).toBeGreaterThan(1);
       }),
     60_000,
