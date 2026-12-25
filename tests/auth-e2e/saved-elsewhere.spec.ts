@@ -35,19 +35,14 @@ const opened: BrowserContext[] = [];
 test.afterEach(async () => {
   await Promise.all(opened.splice(0).map((c) => c.close()));
 });
-async function as(
-  browser: Browser,
-  me: EditForm["me"],
-  scripts = true,
-  live = false,
-) {
+async function as(browser: Browser, me: EditForm["me"], scripts = true) {
   const context = await browser.newContext({
     storageState: signed[me],
     javaScriptEnabled: scripts,
   });
   opened.push(context);
   const page = await context.newPage();
-  if (scripts && !live) await withoutLive(page);
+  if (scripts) await withoutLive(page);
   return page;
 }
 const pair = (page: Page, label: string) =>
@@ -656,22 +651,13 @@ for (const where of ["la página del vehículo", "el paso 2"] as const)
       await expect.poll(() => ownerOf(car)).toBe(chosen);
     });
 
-// The new customer is written over the owner the page showed as it opened, whatever arrives meanwhile.
-for (const how of [
-  "a live update",
-  "a reload",
-  "a refusal without scripts",
-] as const)
+// The new customer is written over the owner the page showed as it opened, whatever arrives meanwhile; a live update's is in live-forms.spec.
+for (const how of ["a reload", "a refusal without scripts"] as const)
   test(`«Cambiar dueño», a new customer: passed on while theirs is written, seen by ${how}, it is said and never overwritten unasked (F2-L)`, async ({
     browser,
   }) => {
-    const scripts = how !== "a refusal without scripts";
-    const page = await as(
-      browser,
-      "reception",
-      scripts,
-      how === "a live update",
-    );
+    const scripts = how === "a reload";
+    const page = await as(browser, "reception", scripts);
     const [marta, ana, beto] = ["Marta", "Ana", "Beto"].map(
       (n) => `${n} Ñ ${stamp()}`,
     );
@@ -689,7 +675,7 @@ for (const how of [
       exact: true,
     });
     await name.fill(ana);
-    if (how === "a reload") await drafted(page, ana);
+    if (scripts) await drafted(page, ana);
     await db.written(
       t.owner,
       "UPDATE vehicles SET customer_id = $2 WHERE id = $1 RETURNING id",
@@ -701,8 +687,8 @@ for (const how of [
       exact: true,
     });
     const send = customer.getByRole("button", { name: "Guardar cliente" });
-    if (how === "a reload") await page.reload();
-    else if (!scripts) {
+    if (scripts) await page.reload();
+    else {
       // Too short: refused, the form comes back.
       await phone.fill("2222");
       await send.click();

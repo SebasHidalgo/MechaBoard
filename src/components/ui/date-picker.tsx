@@ -98,7 +98,7 @@ export function DatePicker({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as the scripts take the page over
   }, []);
-  useFocusHandedOver(live, day, text);
+  const dayRef = useFocusHandedOver(live, day, text);
 
   useEffect(() => {
     if (!open || !focus || !moving.current) return;
@@ -210,7 +210,7 @@ export function DatePicker({
         }}
       >
         <input
-          ref={day}
+          ref={dayRef}
           id={live ? undefined : id}
           name={name}
           // The browser's own field before the scripts; after, the day the calendar or the typing chose, kept.

@@ -431,7 +431,7 @@ function ListedSelect({
     setCurrent(el.value);
   }, [value, live, options]);
 
-  useFocusHandedOver(live, native, trigger);
+  const nativeRef = useFocusHandedOver(live, native, trigger);
 
   // A tap outside closes it: Safari never focuses a tapped button, so no blur comes.
   useEffect(() => {
@@ -601,7 +601,7 @@ function ListedSelect({
   return (
     <div ref={wrap} className="relative">
       <select
-        ref={native}
+        ref={nativeRef}
         id={live ? undefined : id}
         name={name}
         defaultValue={value ?? defaultValue}

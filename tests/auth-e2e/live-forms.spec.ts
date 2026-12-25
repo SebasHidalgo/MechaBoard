@@ -5,7 +5,7 @@ import { liveFetches } from "../support/live";
 import { shopDb, type Team } from "../support/team";
 import { expect, test } from "../support/test";
 import { toast } from "../support/toasts";
-import { mobile, plateOf } from "../support/unique";
+import { mobile, plateOf, stamp } from "../support/unique";
 
 // A live update while an edit form is open (F2-K2; docs/realtime.md, rule 6): never under who types, said, and theirs to load.
 const db = shopDb();
@@ -85,6 +85,45 @@ test("«Cambiar dueño»: the owner changed while choosing the new one is said, 
   await expect(
     page.getByRole("dialog", { name: "El dueño cambió mientras usted elegía" }),
   ).toContainText("Beto Ñ Otro");
+});
+
+test("«Cambiar dueño», a new customer: passed on while theirs is written, seen as it happens, it is said and never overwritten unasked (F2-L)", async ({
+  browser,
+}) => {
+  context = await browser.newContext({ storageState: signed.reception });
+  page = await context.newPage();
+  const [marta, ana, beto] = ["Marta", "Ana", "Beto"].map(
+    (n) => `${n} Ñ ${stamp()}`,
+  );
+  const car = await db.vehicle(t, await db.customer(t, marta), plateOf("GV"));
+  const passedTo = await db.customer(t, beto);
+  await page.goto(`/app/vehiculos/${car}/dueno`);
+  await running(page);
+  await page.getByRole("button", { name: "Cliente nuevo" }).click();
+  const customer = page.locator("[data-new-owner]");
+  const box = (name: string) =>
+    customer.getByRole("textbox", { name, exact: true });
+  await box("Nombre completo").fill(ana);
+  await db.written(
+    t.owner,
+    "UPDATE vehicles SET customer_id = $2 WHERE id = $1 RETURNING id",
+    [car, passedTo],
+  );
+  const main = page.getByRole("main");
+  await expect(main).toContainText(`ahora de ${beto}`);
+  await expect(box("Nombre completo")).toHaveValue(ana);
+  await box("Teléfono").fill(mobile());
+  await customer.getByRole("button", { name: "Guardar cliente" }).click();
+  await expect(customer).toHaveCount(0);
+  await expect(main).toContainText(ana);
+  await expect(main).toContainText(`Ahora es de ${beto}`);
+  await page.getByRole("button", { name: "Cambiar dueño" }).click();
+  await expect(main).toContainText(`Ahora es de ${beto}`);
+  const { rows } = await db.db.query(
+    "SELECT customer_id FROM vehicles WHERE id = $1",
+    [car],
+  );
+  expect(rows[0].customer_id).toBe(passedTo);
 });
 
 test("saved in place, twice in a row: a person's own save is never someone else's", async ({
