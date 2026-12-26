@@ -175,13 +175,9 @@ export function StepForm({
     staleSafe(saveStepAction),
     kept.answer,
   );
-  // An answer whose typed values were let go (drawn again from another save): neither the fields nor its problems follow it. `told`: its dialog said it, or «Usar lo de …» answered it.
-  const [dropped, setDropped] = useState<{
-    answer: unknown;
-    told: boolean;
-  }>();
-  const letGo = !!state && state === dropped?.answer;
-  const standing = letGo ? null : state;
+  // An answer whose typed values were let go (drawn again from another save): neither the fields nor its problems follow it.
+  const [dropped, setDropped] = useState<unknown>(null);
+  const standing = state === dropped ? null : state;
   const { errors, onChange, onPaste, setProblem } = useFieldErrors(
     standing,
     linked,
@@ -252,24 +248,6 @@ export function StepForm({
   const brought = sent
     ? sent[BROUGHT] === "1"
     : !!(base.initial.broughtByName || base.initial.broughtByPhone);
-  // Refused because another save came first, over this step's own fields: the dialog answers, not a toast.
-  const conflict =
-    standing?.ok === false &&
-    standing.rowChanged &&
-    (!!waiting ||
-      (!sameStep(step, initial, base.initial) &&
-        !sameStep(step, meant(sent ?? {}), initial)));
-  const live = useHydrated();
-  // Let go, its toast stays only where it was no field's and nothing said it (someone else saved, no connection).
-  const said =
-    letGo && (dropped?.told || (state?.ok === false && state.fieldErrors));
-  const refused =
-    conflict || said ? null : refusalToast(state, shownFields(state, live));
-  // Answered, what the toast says goes with it (docs/forms.md, "A step's own rule").
-  const settle = (e: React.FormEvent<HTMLFormElement>) => {
-    if (settles(fieldOf(e), errors, refused?.text)) toast.dismiss("recepcion");
-    onChange(e);
-  };
   // What is typed, for the page drawn again once the draft is gone (ReceptionGone).
   const hold = () =>
     holdTyped(receptionId, {
@@ -285,19 +263,12 @@ export function StepForm({
     if (carried) put(form.current, carried);
   }, [receptionId, step]);
 
-  const draw = (
-    next: { revision: number; initial: StepValues },
-    answered = false,
-  ) => {
+  const draw = (next: { revision: number; initial: StepValues }) => {
     setBase(next);
     setWaiting(null);
     setComparing(null);
     setDrawn((n) => n + 1);
-    const told = answered || (!!conflict && !!waiting);
-    setDropped((was) => ({
-      answer: state,
-      told: told || (was?.answer === state && was.told),
-    }));
+    setDropped(state);
   };
   // In the step's fields, or in a panel of theirs (a part's editor, drawn outside the form).
   const within = (el: Element | null) =>
@@ -364,6 +335,31 @@ export function StepForm({
         setJudged({ over: base, damages: waiting.initial.damages });
     }
   }
+  // A refusal is said once (docs/forms.md, "A step's own rule"): by its dialog, or by its toast, whatever a later save brings.
+  const [saidBy, setSaidBy] = useState<{ answer: unknown; dialog: boolean }>();
+  const said = saidBy?.answer === state ? saidBy : undefined;
+  const changed = state?.ok === false && !!state.rowChanged;
+  // Another save is on the page and not read yet: `arrived` tells whether there is something to choose.
+  const unread = revision !== base.revision && revision !== waiting?.revision;
+  const asked = changed && !unread && !!waiting && !!comparing;
+  // Let go, a field's problem has nothing to say; another's (someone else saved, no connection) still does.
+  const moot = !standing && state?.ok === false && !!state.fieldErrors;
+  const live = useHydrated();
+  const refused =
+    state !== answer ||
+    moot ||
+    asked ||
+    said?.dialog ||
+    (changed && unread && !said)
+      ? null
+      : refusalToast(state, shownFields(state, live));
+  if (state === answer && (asked ? !said?.dialog : refused && !said))
+    setSaidBy({ answer: state, dialog: asked });
+  // Answered, what the toast says goes with it (docs/forms.md, "A step's own rule").
+  const settle = (e: React.FormEvent<HTMLFormElement>) => {
+    if (settles(fieldOf(e), errors, refused?.text)) toast.dismiss("recepcion");
+    onChange(e);
+  };
   const mineSent = useRef(false);
   useEffect(() => {
     if (!mineSent.current || !state) return;
@@ -379,7 +375,7 @@ export function StepForm({
   }, [drawn, kept]);
   const theirs = () => {
     leaveTo.current = null;
-    if (waiting) draw(waiting, true);
+    if (waiting) draw(waiting);
   };
   const typed = () => {
     if (waiting?.quiet && !untouched())
@@ -438,7 +434,7 @@ export function StepForm({
       {refused ? (
         <AnswerToast {...refused} id="recepcion" stamp={state} />
       ) : (
-        state?.ok === false && <ToastGone id="recepcion" stamp={state} />
+        state && <ToastGone id="recepcion" stamp={state} />
       )}
       <input type="hidden" name="shopId" value={shopId} />
       <input type="hidden" name="receptionId" value={receptionId} />

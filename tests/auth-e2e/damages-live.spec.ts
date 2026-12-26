@@ -1,4 +1,9 @@
-import type { Browser, BrowserContext, Page } from "@playwright/test";
+import type {
+  Browser,
+  BrowserContext,
+  Page,
+  WebSocketRoute,
+} from "@playwright/test";
 import pg from "pg";
 import { signIn } from "../support/auth";
 import {
@@ -39,6 +44,25 @@ async function as(browser: Browser, who: Person, viewport = PHONE) {
   await signIn(page, who.email);
   return page;
 }
+// A page's live channel, cut and mended as a phone's network does.
+async function channel(page: Page) {
+  let cut = false;
+  const open: WebSocketRoute[] = [];
+  await page.routeWebSocket(/\/realtime\/v1\/websocket/, (ws) => {
+    if (cut) void ws.close({ code: 1006 });
+    else open.push(ws, ws.connectToServer());
+  });
+  return {
+    cut: async () => {
+      cut = true;
+      await Promise.all(open.splice(0).map((ws) => ws.close({ code: 1006 })));
+    },
+    mend: () => {
+      cut = false;
+    },
+  };
+}
+const CHANGED = /^Alguien más guardó esta recepción/;
 // A zone marked through its sheet.
 async function mark(page: Page, zone: string, name: string, kind: string) {
   await tap(page, zone);
@@ -592,11 +616,8 @@ for (const [who, notice] of [
     await markedBefore(db, d.id, [{ zone: "hood", kind: "dent" }]);
     const lucia = await as(browser, t.reception);
     // Her page hears nothing at first: the save itself meets the other one.
-    let cut = true;
-    await lucia.routeWebSocket(/\/realtime\/v1\/websocket/, (ws) => {
-      if (cut) void ws.close({ code: 1006 });
-      else ws.connectToServer();
-    });
+    const live = await channel(lucia);
+    await live.cut();
     await lucia.goto(stepUrl(d.id));
     await expect(running(lucia)).toBeVisible();
     const other = await as(browser, notice ? t.owner : t.reception);
@@ -622,7 +643,7 @@ for (const [who, notice] of [
     // Closed, it stays closed: a later save draws the step once the cursor leaves it, and says only its own.
     await said.getByRole("button", { name: "Cerrar aviso" }).click();
     await expect(said).toHaveCount(0);
-    cut = false;
+    live.mend();
     await lucia.getByRole("button", { name: /^Cambiar Capó/ }).focus();
     const token = lucia.locator('input[name="formToken"]');
     const before = await token.inputValue();
@@ -730,7 +751,7 @@ test("a refusal answered with «Usar lo de …», or read in its dialog, is not 
     `${t.owner.name} guardó este paso mientras usted escribía`,
   );
   const dialog = lucia.getByRole("dialog");
-  const said = toast(lucia, "alert", /^Alguien más guardó/);
+  const said = toast(lucia, "alert", CHANGED);
 
   // Refused, and answered.
   await mark(lucia, "roof", "Techo", "Golpe");
@@ -764,5 +785,102 @@ test("a refusal answered with «Usar lo de …», or read in its dialog, is not 
   // Drawn once the cursor leaves the part it was taken off.
   await lucia.getByRole("button", { name: "Seguir" }).focus();
   await expect(marked(lucia).getByRole("listitem")).toHaveCount(4);
+  await expect(said).toHaveCount(0);
+
+  // Refused, its dialog closed, and the other person's save undone.
+  await mark(lucia, "front", "Frente", "Golpe");
+  await saves("left_front_door", "Puerta delantera izquierda");
+  await expect(notice).toBeVisible();
+  await next(lucia);
+  await expect(dialog).toBeVisible();
+  await lucia.keyboard.press("Escape");
+  await owner.goto(stepUrl(d.id));
+  await owner
+    .getByRole("button", { name: "Quitar: Puerta delantera izquierda" })
+    .click();
+  await next(owner);
+  await expect(notice).toHaveCount(0);
+  await expect(marked(lucia).getByRole("listitem")).toHaveCount(5);
+  await expect(said).toHaveCount(0);
+});
+
+test("«Seguir» refused by a save the page had not heard, over one it had, with nothing left typed: said, once; and a corrected save takes the words with it", async ({
+  browser,
+}) => {
+  const t = await team("dos");
+  const d = await draft(t);
+  await markedBefore(db, d.id, [{ zone: "hood", kind: "dent" }]);
+  const lucia = await as(browser, t.reception);
+  const live = await channel(lucia);
+  await lucia.goto(stepUrl(d.id));
+  await expect(running(lucia)).toBeVisible();
+  // Her own other tab: no notice names it, so the toast is all that says it.
+  const tab = await as(browser, t.reception);
+  const saves = async (zone: string, name: string) => {
+    await tab.goto(stepUrl(d.id));
+    await expect(running(tab)).toBeVisible();
+    await mark(tab, zone, name, "Golpe");
+    await next(tab);
+    await expect(tab).toHaveURL(STEP_6);
+  };
+  const notice = lucia.getByText(
+    "Otra pestaña suya guardó este paso mientras usted escribía",
+  );
+  const said = toast(lucia, "alert", CHANGED);
+  await mark(lucia, "roof", "Techo", "Golpe");
+  await saves("trunk", "Maletero");
+  await expect(notice).toBeVisible();
+  await lucia.getByRole("button", { name: "Quitar: Techo" }).click();
+  await live.cut();
+  await saves("front", "Frente");
+  await next(lucia);
+  await expect(marked(lucia).getByRole("listitem")).toHaveCount(3);
+  await expect(said).toBeVisible();
+  // Something typed over it, and one more save: hers, chosen, leaves nothing to say.
+  live.mend();
+  await mark(lucia, "roof", "Techo", "Golpe");
+  await saves("rear", "Parte de atrás");
+  await expect(notice).toBeVisible({ timeout: 20_000 });
+  await lucia.getByRole("button", { name: "Ver cambios" }).click();
+  await lucia
+    .getByRole("dialog")
+    .getByRole("button", { name: "Guardar lo mío" })
+    .click();
+  await expect(toast(lucia, "status", "Se guardó lo suyo.")).toBeVisible();
+  await expect(said).toHaveCount(0);
+});
+
+test("«Seguir» refused because another step was saved: its toast, once closed, stays closed when this step is saved later", async ({
+  browser,
+}) => {
+  const t = await team("otro");
+  const d = await draft(t);
+  const owner = await as(browser, t.owner);
+  const lucia = await as(browser, t.reception);
+  const live = await channel(lucia);
+  await live.cut();
+  await lucia.goto(stepUrl(d.id));
+  await expect(running(lucia)).toBeVisible();
+  await mark(lucia, "roof", "Techo", "Golpe");
+  await owner.goto(stepUrl(d.id, 3));
+  await owner.getByRole("textbox").first().fill("Suena al doblar.");
+  await next(owner);
+  await expect(owner).toHaveURL(/&paso=4$/);
+  await next(lucia);
+  const said = toast(lucia, "alert", CHANGED);
+  await expect(said).toBeVisible();
+  await said.getByRole("button", { name: "Cerrar aviso" }).click();
+  await expect(said).toHaveCount(0);
+  await lucia.getByRole("button", { name: "Quitar: Techo" }).click();
+  await lucia.getByRole("button", { name: "Seguir" }).focus();
+  live.mend();
+  await owner.goto(stepUrl(d.id));
+  await expect(running(owner)).toBeVisible();
+  await mark(owner, "trunk", "Maletero", "Golpe");
+  await next(owner);
+  await expect(owner).toHaveURL(STEP_6);
+  await expect(marked(lucia).getByRole("listitem")).toHaveText([/Maletero/], {
+    timeout: 20_000,
+  });
   await expect(said).toHaveCount(0);
 });
