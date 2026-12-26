@@ -14,7 +14,7 @@ app.belonging_items() → TABLE(item text, counted boolean): sql, immutable, inv
 app.belongings_ok(jsonb) → boolean: sql, immutable, invoker, search_path="", owner <owner>
 app.catalog_answers() → TABLE(entry uuid, seq integer, answer catalog_answer, type vehicle_type, was text, make_id text, make_name text, model_id text, model_name text, offered boolean, pending boolean, now_id text): sql, stable, invoker, search_path="", owner <owner>
 app.catalog_decided() → jsonb: sql, stable, SECURITY DEFINER, search_path="", owner <owner>
-app.catalog_entries() → TABLE(entry uuid, type vehicle_type, make_id text, make text, make_other text, model_other text, seen integer, seq integer, answer catalog_answer, to_make_id text, to_make text, to_model_id text, to_model text, offered boolean, waits boolean, applied boolean): sql, stable, SECURITY DEFINER, search_path="", owner <owner>
+app.catalog_entries() → TABLE(entry uuid, type vehicle_type, make_id text, make text, make_other text, model_other text, seen integer, seq integer, answer catalog_answer, to_make_id text, to_make text, to_model_id text, to_model text, offered boolean, waits boolean, applied boolean, moved boolean): sql, stable, SECURITY DEFINER, search_path="", owner <owner>
 app.catalog_entry_decide(uuid,integer,catalog_answer,text,text,text,text,boolean) → void: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.catalog_has(text,text) → boolean: sql, stable, invoker, search_path="", owner <owner>
 app.catalog_key(text) → text: sql, immutable, invoker, search_path="", owner <owner>

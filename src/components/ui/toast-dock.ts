@@ -9,6 +9,8 @@ const DOCKS = "[data-tab-bar], [data-action-bar], [role=dialog]";
 const CONTROLS =
   "button, a[href], summary, [role=button], [role=radio], [role=checkbox], [role=combobox], input[type=checkbox], input[type=radio]";
 const FIELDS = "input:not([type=hidden]), textarea, select";
+// The damages' drawing: its parts are pressed on it, and their buttons are a pixel each.
+const DRAWING = "[data-drawing]";
 // The page's title: a computer's toast never covers it (F2-H3).
 const TITLES = "main h1, [data-step-title]";
 const HIDDEN = '[style*="display: none"]';
@@ -87,9 +89,9 @@ function band(
     : null;
 }
 
-// Every field with what names and explains it: its labels, its hint and its problem.
+// Every field with what names and explains it: its labels, its hint and its problem; and the drawing marked on.
 function words() {
-  const out: Element[] = [];
+  const out: Element[] = [...document.querySelectorAll(DRAWING)];
   for (const f of document.querySelectorAll<
     HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
   >(FIELDS)) {

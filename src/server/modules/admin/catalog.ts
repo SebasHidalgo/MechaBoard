@@ -34,6 +34,8 @@ export type TypedEntry = {
   // Until the next deploy, or in the catalog since one.
   waits: boolean;
   applied: boolean;
+  // Whether a deploy gave its vehicles the name.
+  moved: boolean;
 };
 
 /** The most typed first, and no more than this. */
@@ -46,7 +48,7 @@ const typed = (ctx: OperatorContext, entry: string | null) =>
       SELECT entry, type::text AS type, make_id AS "makeId", make, make_other AS "makeOther",
              model_other AS "modelOther", seen, coalesce(seq, 0) AS seq, answer::text AS answer,
              to_make_id AS "toMakeId", to_make AS "toMake",
-             to_model_id AS "toModelId", to_model AS "toModel", offered, waits, applied
+             to_model_id AS "toModelId", to_model AS "toModel", offered, waits, applied, moved
       FROM app.catalog_entries()
       WHERE ${entry}::uuid IS NULL OR entry = ${entry}::uuid
       ORDER BY seen DESC, coalesce(make, make_other), model_other`,

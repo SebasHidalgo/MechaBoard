@@ -2,6 +2,7 @@
 
 import { useActionState, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { ArrivingNotice } from "@/components/arriving-notice";
 import { Button } from "@/components/ui/button";
 import { ConflictDialog } from "@/components/conflict-dialog";
 import { SeeChanges } from "@/components/see-changes";
@@ -62,47 +63,47 @@ export function OwnerChange({
     stale && state.carried && state.values?.[`${BASE}ownerId`] !== owner.id;
   const refused =
     back || (stale && moved) ? null : refusalToast(state, ["ownerId"]);
+  const said = moved || back;
+  // On the page since it was drawn, it is read first; one that arrives later moves nothing.
+  const [drawn, setDrawn] = useState(said);
+  if (drawn && !said) setDrawn(false);
+  const notice = said && (
+    <Notice tone="warning" title={TITLE}>
+      <span className="grid justify-items-start gap-3">
+        <span>
+          Ahora es de {owner.name}. No se cambió nada: lo que usted eligió sigue
+          aquí.
+        </span>
+        {moved && (
+          <SeeChanges disabled={pending} onOpen={() => setComparing(true)} />
+        )}
+      </span>
+    </Notice>
+  );
   return (
     <div className="grid gap-6">
-      <div role="status" className="empty:hidden">
-        {(moved || back) && (
-          <Notice tone="warning" title={TITLE}>
-            <span className="grid justify-items-start gap-3">
-              <span>
-                Ahora es de {owner.name}. No se cambió nada: lo que usted eligió
-                sigue aquí.
-              </span>
-              {moved && (
-                <SeeChanges
-                  disabled={pending}
-                  onOpen={() => setComparing(true)}
-                />
-              )}
-            </span>
-          </Notice>
-        )}
-        {moved && (
-          <ConflictDialog
-            open={comparing}
-            onOpenChange={setComparing}
-            other={otherOf(null, "")}
-            title={TITLE}
-            rows={[{ label: "Dueño", theirs: owner.name, mine: chosen.name }]}
-            opener={() => form.current?.querySelector("button")}
-            onTheirs={() => {
+      {drawn && <div role="status">{notice}</div>}
+      {moved && (
+        <ConflictDialog
+          open={comparing}
+          onOpenChange={setComparing}
+          other={otherOf({ id: null, name: null }, "")}
+          title={TITLE}
+          rows={[{ label: "Dueño", theirs: owner.name, mine: chosen.name }]}
+          opener={() => form.current?.querySelector("button")}
+          onTheirs={() => {
+            setComparing(false);
+            flow.choose(null);
+          }}
+          onMine={() => {
+            flushSync(() => {
               setComparing(false);
-              flow.choose(null);
-            }}
-            onMine={() => {
-              flushSync(() => {
-                setComparing(false);
-                flow.stand();
-              });
-              form.current?.requestSubmit();
-            }}
-          />
-        )}
-      </div>
+              flow.stand();
+            });
+            form.current?.requestSubmit();
+          }}
+        />
+      )}
       <OwnerSlot
         form={formId}
         field="ownerId"
@@ -139,6 +140,7 @@ export function OwnerChange({
           {pending ? "Cambiando…" : "Cambiar dueño"}
         </Button>
       </form>
+      <ArrivingNotice>{!drawn && notice}</ArrivingNotice>
     </div>
   );
 }

@@ -142,17 +142,20 @@ export function catalogWorld(tag: string) {
       makeOther?: string;
       model?: string;
       modelOther?: string;
+      // Whose; the world's own shop when left out.
+      shop?: string;
     },
   ) {
+    const shop = car.shop ?? people.shop.shopId;
     const { rows } = await c.query(
       `INSERT INTO customers (shop_id, kind, name, phone) VALUES ($1, 'person', 'Ñ decide', $2) RETURNING id`,
-      [people.shop.shopId, mobile()],
+      [shop, mobile()],
     );
     const made = await c.query(
       `INSERT INTO vehicles (shop_id, customer_id, plate, type, make_id, make_other, model_id, model_other)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
       [
-        people.shop.shopId,
+        shop,
         rows[0].id,
         plateOf("ZZ"),
         car.type ?? "motorcycle",
@@ -259,6 +262,20 @@ export function catalogWorld(tag: string) {
       ),
     );
   };
+  /** A vehicle's shop types its model again over the catalog's: the one way back once published. */
+  const typeAgain = (c: pg.PoolClient, id: string, modelOther: string) =>
+    c.query(
+      "UPDATE vehicles SET model_id = NULL, model_other = $2 WHERE id = $1",
+      [id, modelOther],
+    );
+  /** Downloads what waits and deploys it, as Guillermo does. */
+  const publish = async (w: World) => {
+    const file = await download(w.c);
+    expect(file).not.toBeNull();
+    const loaded = await deploy(w, file!);
+    expect(await changes(w.c)).toEqual({});
+    return loaded;
+  };
   /** The catalog's row of a name, and the types it is offered for; none for one that is out. */
   const offered = async (c: pg.PoolClient, id: string) => {
     const { rows } = await c.query(
@@ -295,6 +312,8 @@ export function catalogWorld(tag: string) {
     download,
     changes,
     deploy,
+    publish,
+    typeAgain,
     offered,
     modelOf,
     trail,

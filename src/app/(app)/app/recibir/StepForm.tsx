@@ -12,6 +12,7 @@ import {
   useState,
 } from "react";
 import { flushSync } from "react-dom";
+import { ArrivingNotice } from "@/components/arriving-notice";
 import { ConflictDialog } from "@/components/conflict-dialog";
 import { useKept } from "@/components/kept-form";
 import { SeeChanges } from "@/components/see-changes";
@@ -442,7 +443,7 @@ export function StepForm({
         hidden
         tabIndex={-1}
       />
-      <div role="status" className="empty:hidden">
+      <ArrivingNotice>
         {waiting && !waiting.quiet && (!kept.from || kept.waiting) ? (
           <Notice
             tone="warning"
@@ -461,7 +462,7 @@ export function StepForm({
         ) : (
           updated && <Notice>{updated.name} actualizó este paso.</Notice>
         )}
-      </div>
+      </ArrivingNotice>
       {waiting && comparing && (
         <ConflictDialog
           open

@@ -7,6 +7,7 @@ import {
   type EditForm,
 } from "../support/edit-forms";
 import { withoutLive } from "../support/live";
+import { holdPlaces } from "../support/places";
 import { shopDb, type Team } from "../support/team";
 import { expect, test } from "../support/test";
 import { choose } from "../support/select";
@@ -124,7 +125,7 @@ const formOf = (name: string) => EDIT_FORMS.find((f) => f.name === name)!;
 const save = (page: Page, f: EditForm) =>
   page.getByRole("button", { name: f.save, exact: true });
 for (const f of EDIT_FORMS)
-  test(`${f.name}: reloaded with a draft typed over an older save, it is said and its save is refused; never theirs overwritten in silence`, async ({
+  test(`${f.name}: reloaded with a draft typed over an older save, it is said, moving nothing, and its save is refused; never theirs overwritten in silence`, async ({
     browser,
   }) => {
     const page = await as(browser, f.me);
@@ -133,6 +134,11 @@ for (const f of EDIT_FORMS)
     await running(page);
     await f.field(page).fill(f.mine);
     await drafted(page, f.mine);
+    // The same draft back from a reload, before anyone else saved: where everything stands with nothing to say.
+    await page.reload();
+    await running(page);
+    await expect(f.field(page)).toHaveValue(f.mine);
+    const moved = await holdPlaces(page, f.still);
     await it.theirs();
     await page.reload();
     await running(page);
@@ -140,6 +146,7 @@ for (const f of EDIT_FORMS)
     await expect(
       page.getByRole("status").filter({ hasText: f.title(t) }),
     ).toBeVisible();
+    expect(await moved()).toEqual([]);
     await save(page, f).click();
     const dialog = page.getByRole("dialog", { name: f.title(t) });
     await compared(page, f);

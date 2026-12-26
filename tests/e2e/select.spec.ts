@@ -13,6 +13,19 @@ const open = async (page: Page) => {
 const native = (page: Page, name: string) =>
   page.locator(`#d-listas select[name=${name}]`);
 
+// A busy phone's late frame: held from here on, and drawn when the test says.
+type Held = Window & { late?: FrameRequestCallback[] };
+const holdFrames = (page: Page) =>
+  page.evaluate(() => {
+    const w = window as Held;
+    w.late = [];
+    window.requestAnimationFrame = (cb) => w.late!.push(cb);
+  });
+const drawFrames = (page: Page) =>
+  page.evaluate(() => {
+    for (const cb of (window as Held).late!.splice(0)) cb(performance.now());
+  });
+
 test.describe("with scripts", () => {
   test.beforeEach(async ({ page }) => open(page));
 
@@ -70,22 +83,37 @@ test.describe("with scripts", () => {
     await fuel.click();
     const list = page.getByRole("listbox", { name: /^Combustible/ });
     await expect(list).toBeVisible();
-    await page.evaluate(() => {
-      const w = window as Window & { late?: FrameRequestCallback[] };
-      w.late = [];
-      window.requestAnimationFrame = (cb) => w.late!.push(cb);
-    });
+    await holdFrames(page);
     await list.getByRole("option", { name: "Diésel" }).click();
     // Playwright's fill in its two steps, the late frame between them: a tap on the field, then typing.
     const name = page.getByLabel("Nombre del cliente");
     await name.evaluate((el: HTMLInputElement) => el.focus());
-    await page.evaluate(() => {
-      const w = window as Window & { late?: FrameRequestCallback[] };
-      for (const cb of w.late!.splice(0)) cb(performance.now());
-    });
+    await drawFrames(page);
     await page.keyboard.insertText("Ana Mora");
     await expect(name).toBeFocused();
     await expect(name).toHaveValue("Ana Mora");
+    await expect(native(page, "fuel")).toHaveValue("diesel");
+  });
+
+  // F2-M: CI's lost tap, a person who scrolled on in that late frame was taken back to the field after the choice.
+  test("a late focus never takes back a person who scrolled past the field", async ({
+    page,
+  }) => {
+    const fuel = page.getByRole("combobox", { name: /^Combustible/ });
+    await fuel.click();
+    const list = page.getByRole("listbox", { name: /^Combustible/ });
+    await expect(list).toBeVisible();
+    await holdFrames(page);
+    await list.getByRole("option", { name: "Diésel" }).click();
+    const there = await fuel.evaluate((el) => {
+      const { bottom } = el.getBoundingClientRect();
+      scrollBy({ top: -(innerHeight - bottom) - 600, behavior: "instant" });
+      return scrollY;
+    });
+    await expect(fuel).not.toBeInViewport();
+    await drawFrames(page);
+    expect(await page.evaluate(() => scrollY)).toBe(there);
+    await expect(fuel).toBeFocused();
     await expect(native(page, "fuel")).toHaveValue("diesel");
   });
 

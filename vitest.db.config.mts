@@ -26,7 +26,10 @@ export default defineConfig({
   test: {
     include: ["tests/db/**/*.test.ts"],
     environment: "node",
-    setupFiles: ["tests/db/support/one-day.ts"],
+    setupFiles: [
+      "tests/db/support/server-turn.ts",
+      "tests/db/support/one-day.ts",
+    ],
     // One database: files run one after another.
     fileParallelism: false,
     env: {

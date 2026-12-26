@@ -2,6 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import pg from "pg";
+import { brand } from "../../src/lib/brand";
 import { applyFiles } from "../../tools/catalog/decisions.mjs";
 import { loadCatalog } from "../../tools/db/catalog-loader.mjs";
 import { signedInAdmin } from "../support/admin";
@@ -21,12 +22,13 @@ const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 const made: string[] = [];
 test.afterAll(async () => {
   for (const tag of made) {
+    // The vehicles first: their history names the answers.
     await db.query(
-      "DELETE FROM vehicle_catalog_decisions WHERE was ILIKE '%' || $1 || '%' OR make_name ILIKE '%' || $1 || '%'",
+      `DELETE FROM vehicles WHERE make_id LIKE '%' || $1 || '%' OR make_other ILIKE '%' || $1 || '%' OR model_other ILIKE '%' || $1 || '%'`,
       [tag],
     );
     await db.query(
-      `DELETE FROM vehicles WHERE make_id LIKE 'zz-' || $1 || '%' OR make_other ILIKE '%' || $1 || '%' OR model_other ILIKE '%' || $1 || '%'`,
+      "DELETE FROM vehicle_catalog_decisions WHERE was ILIKE '%' || $1 || '%' OR make_name ILIKE '%' || $1 || '%'",
       [tag],
     );
     await db.query(
@@ -233,6 +235,9 @@ test("what the shops typed is added, matched or set aside, undone while not publ
   await expect(page.getByRole("combobox", { name: "Marca" })).toHaveValue(
     `Lifán ${tag}`,
   );
+  await expect(page.getByRole("main")).toContainText(
+    "los vehículos guardados con este texto pasan al nombre que usted elija, si se ofrece para «Motocicleta», y su historial lo dice.",
+  );
   await shots(page, "catalogo-decidir");
   await sits(page);
   const model = page.getByRole("textbox", { name: "Modelo" });
@@ -294,11 +299,17 @@ test("what the shops typed is added, matched or set aside, undone while not publ
     "Es Toyota Yaris, y se ofrecerá también para «Microbús».",
   );
   await expect(row(page, `no sé ${tag}`)).not.toContainText("Falta publicarlo");
+  await expect(page.getByRole("main")).toContainText(
+    "y los vehículos guardados con esos textos pasan a su nombre.",
+  );
   await shots(page, "catalogo-decididos");
   await sits(page);
   await row(page, `no sé ${tag}`).getByRole("link", { name: /^Ver/ }).click();
   await expect(page.getByRole("main")).toContainText(
     "Quedó de lado: no entra al catálogo.",
+  );
+  await expect(page.getByRole("main")).toContainText(
+    "No cambia nada en los talleres: los vehículos conservan lo que escribieron.",
   );
   await shots(page, "catalogo-decidido");
   await button(page, "Deshacer la respuesta").click();
@@ -325,7 +336,7 @@ test("what the shops typed is added, matched or set aside, undone while not publ
   await shots(page, "catalogo-registro");
   await sits(page);
 
-  // What a vehicle was saved with stays, whatever was answered.
+  // What a vehicle was saved with stays until a deploy publishes the answer.
   expect(await typed(shop.vehicles[0])).toEqual({
     make_id: null,
     make_other: `Lifán ${tag}`,
@@ -401,6 +412,12 @@ test("the names are answered a make at a time, with what is left; one in use is 
     page.getByRole("heading", { level: 2, name: make.name }),
   ).toBeVisible();
   await expect(main).toContainText("Quedan 4 de 4");
+  // The whole catalog's count is its tab's, in the same face: the text face's slashed zero made «606» read as «666» (F2-M).
+  const whole = main.getByText(/^\d+ de \d+$/).last();
+  await expect(whole).toHaveCSS("font-family", /shoulders/i);
+  await expect(part(page, "Nombres")).toContainText(
+    (await whole.innerText()).split(" ")[0],
+  );
   await expect(main).toContainText("Ninguna otra fuente conoce esta marca.");
   await shots(page, "catalogo-nombres");
   await sits(page);
@@ -557,8 +574,9 @@ async function downloaded(page: Page) {
   };
 }
 
-test("what is decided downloads as a file of names alone, and what the catalog has of it is published, to correct or remove in Nombres", async ({
+test("what is decided downloads as a file of names alone; its deploy publishes it and moves its vehicle, and the name is corrected or removed in Nombres", async ({
   page,
+  browser,
 }) => {
   const tag = tagged();
   const make = `Quetzal ${tag}`;
@@ -592,15 +610,45 @@ test("what is decided downloads as a file of names alone, and what the catalog h
     await expect(page.getByRole("main")).toContainText(
       `${make} Volador ya está en el catálogo, para «Motocicleta».`,
     );
+    await expect(page.getByRole("main")).toContainText(
+      "Ya se publicó: los vehículos guardados con este texto pasaron a ese nombre. Los que se guarden después pasan con la próxima versión. Esta respuesta no se puede deshacer.",
+    );
     await expect(button(page, "Deshacer la respuesta")).toHaveCount(0);
     await shots(page, "catalogo-publicado");
     await sits(page);
+    // Its shop reads what the vehicle had and has; Administración, that one uses the name.
+    const [car] = shop.vehicles;
+    const added = volador(make);
+    expect(await typed(car)).toEqual({
+      make_id: added.makeId,
+      make_other: null,
+      model_id: added.id,
+      model_other: null,
+    });
+    const owner = await (await browser.newContext()).newPage();
+    await signIn(owner, shop.email);
+    await owner.goto(`/app/vehiculos/${car}`);
+    await expect(
+      owner.getByRole("region", { name: "Historial" }).getByRole("listitem"),
+    ).toContainText([
+      `${brand.name} pasó «${make} Volador», escrito a mano, a la lista de marcas y modelos: ahora tiene ese mismo nombre de la lista.`,
+      "agregó el vehículo",
+    ]);
+    await shots(owner, "vehiculo-en-el-catalogo");
+    await sits(owner);
+    await owner.context().close();
     // Its name is reviewed as any other; removed there, its group waits for an answer again.
     await page.getByRole("link", { name: "en Nombres" }).click();
     await expect(button(page, "Está bien: Volador")).toHaveAttribute(
       "aria-pressed",
       "true",
     );
+    const names = `/admin/catalogo/nombres?marca=${added.makeId}`;
+    await db.query(
+      "UPDATE vehicles SET make_id = NULL, make_other = $2, model_id = NULL, model_other = 'Volador' WHERE id = $1",
+      [car, make],
+    );
+    await page.goto(names);
     await button(page, "Quitar: Volador").click();
     await expect(row(page, "Volador")).toContainText(
       "Sale del catálogo con la próxima versión.",
@@ -614,7 +662,6 @@ test("what is decided downloads as a file of names alone, and what the catalog h
       "Si después cambia una respuesta, descárguelo de nuevo.",
     );
     await sits(page);
-    const names = `/admin/catalogo/nombres?marca=${volador(make).makeId}`;
     await page.goto(names);
     const out = button(page, "Quitar: Volador");
     await out.click();
@@ -632,7 +679,7 @@ test("what is decided downloads as a file of names alone, and what the catalog h
     await expect(row(page, "Volador")).toHaveCount(0);
     await part(page, "Por decidir").click();
     await expect(row(page, `${make} Volador`)).toBeVisible();
-    // The vehicle saved with it keeps its text.
+    // The vehicle its shop typed again keeps its text, whatever a later deploy publishes.
     expect(await typed(shop.vehicles[0])).toMatchObject({
       make_id: null,
       make_other: make,

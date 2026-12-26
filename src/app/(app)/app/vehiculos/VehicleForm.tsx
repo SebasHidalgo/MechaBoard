@@ -29,6 +29,7 @@ import { plateKey } from "@/lib/normalize";
 import { staleSafe } from "@/lib/stale-action";
 import { useFieldErrors } from "@/lib/use-field-errors";
 import { useHydrated } from "@/lib/use-hydrated";
+import { cn } from "@/lib/utils";
 import {
   LISTED_MAKE,
   LISTED_TYPE,
@@ -81,6 +82,19 @@ const LINKED = {
 const VIN = { kind: "vin" } as const;
 // How long the form waits once a plate is whole enough before it asks who has it.
 const PAUSE = 400;
+
+// What is on no list is kept as typed, and Administración reviews it (docs/f2.md, "Vehicles saved with «Otra» or «Otro»").
+const REVIEWED = {
+  make: "La revisamos para sumarla a la lista.",
+  model: "Lo revisamos para sumarlo a la lista.",
+};
+// Before the scripts no one can say whether it is on the list: said once «Otra» has something written, by CSS.
+const UNSURE = {
+  make: `Si no está en la lista, se guarda como «Otra». ${REVIEWED.make}`,
+  model: `Si no está en la lista, se guarda como «Otro». ${REVIEWED.model}`,
+};
+const onceWritten =
+  "hidden group-has-[[data-other]:checked]/pick:group-has-[input:not(:placeholder-shown)]/pick:block";
 
 // The plate's hint follows «Sin placa», before the scripts too.
 const plateOnly = "group-has-[[name=noPlate]:checked]/form:hidden";
@@ -275,19 +289,32 @@ export function VehicleForm({
       )
     );
   };
-  // Only a consequence, once the type's lists are in: what is not on them is kept as «Otra» or «Otro».
+  // Only a consequence, once the type's lists are in: what is not on them is kept as «Otra» or «Otro», and reviewed.
   const makeHint =
     cat.makesReady && make.trim() && !known
-      ? "No está en la lista: se guarda como «Otra»."
+      ? `No está en la lista: se guarda como «Otra». ${REVIEWED.make}`
       : null;
   const modelHint =
     !cat.makesReady || !make.trim() || !model.trim()
       ? null
       : !known
-        ? "Con una marca que no está en la lista, el modelo se guarda como «Otro»."
+        ? `Con una marca que no está en la lista, el modelo se guarda como «Otro». ${REVIEWED.model}`
         : !cat.modelsReady || knownModel
           ? null
-          : "No está en la lista: se guarda como «Otro».";
+          : `No está en la lista: se guarda como «Otro». ${REVIEWED.model}`;
+  const hint = (field: "make" | "model") => {
+    const known = field === "make" ? makeHint : modelHint;
+    return (
+      (known || !live) && (
+        <p
+          id={id(`${field}-hint`)}
+          className={cn("text-app-label text-ink-muted", !known && onceWritten)}
+        >
+          {known || UNSURE[field]}
+        </p>
+      )
+    );
+  };
   // A saved make or model the catalog no longer gives this type: kept as it is, marked (F2-G3).
   const typeLabel = kind ? VEHICLE_TYPE_LABEL[kind] : "";
   const misfit = (field: "make" | "model") => {
@@ -427,7 +454,7 @@ export function VehicleForm({
         </div>
 
         <div className="grid gap-x-4 gap-y-6 sm:grid-cols-2">
-          <div className="grid content-start gap-1.5">
+          <div className="group/pick grid content-start gap-1.5">
             <label
               id={id("make-label")}
               htmlFor={id("make")}
@@ -460,6 +487,7 @@ export function VehicleForm({
                   label: "Otra marca",
                   name: otherField("make"),
                   field: "Nombre de la marca",
+                  hint: makeHint ? undefined : id("make-hint"),
                 }}
                 free={(typed) =>
                   makes.some((m) => fold(m.name) === fold(typed)) ||
@@ -495,15 +523,11 @@ export function VehicleForm({
               />
               {reload("modelos", "Ver modelos")}
             </div>
-            {makeHint && (
-              <p id={id("make-hint")} className="text-app-label text-ink-muted">
-                {makeHint}
-              </p>
-            )}
+            {hint("make")}
             {misfit("make")}
             {err("make")}
           </div>
-          <div className="grid content-start gap-1.5">
+          <div className="group/pick grid content-start gap-1.5">
             <label
               id={id("model-label")}
               htmlFor={id("model")}
@@ -539,6 +563,7 @@ export function VehicleForm({
                 label: "Otro modelo",
                 name: otherField("model"),
                 field: "Nombre del modelo",
+                hint: modelHint ? undefined : id("model-hint"),
               }}
               free={(typed) =>
                 !make.trim() ||
@@ -566,14 +591,7 @@ export function VehicleForm({
                   .join(" ") || undefined
               }
             />
-            {modelHint && (
-              <p
-                id={id("model-hint")}
-                className="text-app-label text-ink-muted"
-              >
-                {modelHint}
-              </p>
-            )}
+            {hint("model")}
             {misfit("model")}
             {err("model")}
           </div>
@@ -691,7 +709,6 @@ export function VehicleForm({
           {err("vin")}
         </div>
       </fieldset>
-      {elsewhere.notice}
 
       {receive ? (
         // Reception's step 1 (F2-F4): «Atrás» to the search and the save at the thumb.
@@ -750,6 +767,7 @@ export function VehicleForm({
           </Link>
         </div>
       )}
+      {elsewhere.notice}
     </form>
   );
   return withOwner ? (

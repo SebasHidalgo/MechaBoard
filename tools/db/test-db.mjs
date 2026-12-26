@@ -6,6 +6,7 @@ import { parseEnv, testSchema } from "../../src/lib/env.mjs";
 import { command } from "../pnpm.mjs";
 import { answers, ensureAnswering } from "./container.mjs";
 import { setLocalRuntimePassword } from "./runtime-role.mjs";
+import { serverTurn } from "./server-turn.mjs";
 
 // Both URLs must be local (testSchema refuses any other host, including through ?host=).
 const env = parseEnv(testSchema, "tests", [], {
@@ -98,6 +99,9 @@ await ensureAnswering(
   { canRecreate: withDocker, where: `${admin.hostname}:${admin.port || 5432}` },
 );
 
+// The roles are the whole server's: no suite runs on another of its databases while this changes them.
+const endTurn = await serverTurn(ADMIN_URL, true);
+
 // As superuser: the Supabase roles, then the test database owned by the postgres mirror.
 const dbName = new URL(TEST_URL).pathname.slice(1);
 const c = new pg.Client({ connectionString: ADMIN_URL });
@@ -134,5 +138,6 @@ sh("pnpm", ["db:deploy"]);
 const owner = new pg.Client({ connectionString: TEST_URL });
 await owner.connect();
 await setLocalRuntimePassword(owner, TEST_URL).finally(() => owner.end());
+await endTurn();
 sh("pnpm", ["db:seed"]);
 console.log(`Test database ready: ${TEST_URL.replace(/:[^:@/]*@/, ":***@")}`);

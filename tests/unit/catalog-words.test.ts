@@ -5,6 +5,7 @@ import { catalogSentence } from "@/app/(app)/admin/(panel)/registro/catalogo/sen
 import {
   decisionWords,
   typedWith,
+  vehiclesWords,
 } from "@/app/(app)/admin/(panel)/catalogo/words";
 import type {
   CatalogLogEntry,
@@ -153,6 +154,7 @@ const typed: TypedEntry = {
   offered: false,
   waits: false,
   applied: false,
+  moved: false,
 };
 
 describe("a group typed", () => {
@@ -199,4 +201,49 @@ describe("a group typed", () => {
     ],
     [{ answer: "set_aside" }, "Quedó de lado: no entra al catálogo."],
   ])("%j", (e, words) => expect(decisionWords({ ...typed, ...e })).toBe(words));
+
+  const yaris = { answer: "matched", toMake: "Toyota", toModel: "Yaris" };
+  const added = { answer: "added", toMake: "Lifan", toModel: "X1" };
+  it.each<[object, string]>([
+    [
+      { ...added, waits: true },
+      "Cuando se publique la próxima versión del catálogo, los talleres lo ven y los vehículos guardados con este texto pasan a ese nombre.",
+    ],
+    [
+      { ...yaris, waits: true },
+      "Cuando se publique la próxima versión del catálogo, los vehículos guardados con este texto pasan a ese nombre.",
+    ],
+    [
+      { ...yaris, type: null, waits: true },
+      "Cuando se publique la próxima versión del catálogo, los vehículos guardados con este texto cuyo tipo lo ofrece pasan a ese nombre.",
+    ],
+    // A make typed alone gets the make: the model that brought it to the catalog is theirs only when the text has it.
+    [
+      { ...added, modelOther: null, waits: true },
+      "Cuando se publique la próxima versión del catálogo, los talleres lo ven y los vehículos guardados con este texto pasan a esa marca, y al modelo solo si el texto lo dice.",
+    ],
+    [
+      { answer: "matched", toMake: "Toyota", modelOther: null, moved: true },
+      "Ya se publicó: los vehículos guardados con este texto pasaron a esa marca. Los que se guarden después pasan con la próxima versión.",
+    ],
+    [
+      { ...added, applied: true, moved: true },
+      "Ya se publicó: los vehículos guardados con este texto pasaron a ese nombre. Los que se guarden después pasan con la próxima versión.",
+    ],
+    // No form saves a text without its type any more.
+    [
+      { ...yaris, type: null, moved: true },
+      "Ya se publicó: los vehículos guardados con este texto cuyo tipo lo ofrece pasaron a ese nombre.",
+    ],
+    [
+      yaris,
+      "No cambia nada en los talleres: no se ofrece para «Motocicleta», así que los vehículos conservan lo que escribieron.",
+    ],
+    [
+      { answer: "set_aside" },
+      "No cambia nada en los talleres: los vehículos conservan lo que escribieron.",
+    ],
+  ])("says what its vehicles do: %j", (e, words) =>
+    expect(vehiclesWords({ ...typed, ...e } as TypedEntry)).toBe(words),
+  );
 });

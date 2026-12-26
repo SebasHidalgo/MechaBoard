@@ -277,10 +277,11 @@ export async function changeVehicleOwner(
   });
 }
 
-// A vehicle's own lines (F2-H3): created or edited, an owner change once (by its new owner's line), a reception received.
+// A vehicle's own lines (F2-H3): created or edited, taken to the catalog (F2-M), an owner change once (by its new owner's line), a reception received.
 const VEHICLE_LINES = [
   "vehicle.created",
   "vehicle.updated",
+  "vehicle.catalogued",
   "vehicle.owner_changed",
   "reception.received",
 ];
@@ -308,6 +309,8 @@ export async function vehicleTrail(
         id: true,
         action: true,
         detail: true,
+        was: true,
+        becomes: true,
         createdAt: true,
         actorId: true,
         customer: owner,

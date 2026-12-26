@@ -2,7 +2,7 @@
 BEGIN;
 
 -- 0. Deploy forward only: where a newer version ran, this one stops first (bootstrap-versions.txt).
-SELECT set_config('app.bootstrap_version', '20270110160000', true);
+SELECT set_config('app.bootstrap_version', '20270110170000', true);
 CREATE SCHEMA IF NOT EXISTS app;
 CREATE TABLE IF NOT EXISTS app.bootstrap_runs (
   version text PRIMARY KEY,
@@ -4605,11 +4605,12 @@ CREATE OR REPLACE FUNCTION app.catalog_named()
          coalesce(max(s.seq) FILTER (WHERE s.answer = 'removed' AND s.pending)
                   > coalesce(max(s.seq) FILTER (WHERE s.entry IS NOT NULL), 0), false)
   FROM app.catalog_answers() s WHERE s.model_id IS NOT NULL GROUP BY s.model_id $$;
--- What the shops typed, by type and text, with how often, and what was decided of it: an answer whose name left the catalog since is none.
+-- What the shops typed, by type and text, with how often, and what was decided of it: an answer whose name left the catalog since is none. A deploy publishes one that changes the catalog or that vehicles take their name from (tools/db/catalog-loader.mjs), one answered before included when its type gets the name now.
+DROP FUNCTION IF EXISTS app.catalog_entries();
 CREATE OR REPLACE FUNCTION app.catalog_entries()
   RETURNS TABLE (entry uuid, type public.vehicle_type, make_id text, make text, make_other text, model_other text,
                  seen int, seq int, answer public.catalog_answer, to_make_id text, to_make text, to_model_id text,
-                 to_model text, offered boolean, waits boolean, applied boolean)
+                 to_model text, offered boolean, waits boolean, applied boolean, moved boolean)
   LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
   AS $$
   WITH typed AS (
@@ -4635,11 +4636,17 @@ CREATE OR REPLACE FUNCTION app.catalog_entries()
     SELECT DISTINCT ON (s.model_id) s.model_id, s.model_name FROM said s
     WHERE s.answer = 'added' AND s.pending ORDER BY s.model_id, s.seq DESC
   ), decided AS MATERIALIZED (
-    SELECT s.entry, s.answer, s.pending, s.offered, (s.answer = 'added' OR s.offered) AS changes,
+    SELECT s.entry, s.type, s.answer, s.pending, s.offered, (s.answer = 'added' OR s.offered) AS changes,
            coalesce(h.make_id, s.make_id) AS make_id, coalesce(k.name, nk.make_name, s.make_name) AS make_name,
            CASE WHEN h.id IS NULL THEN s.model_id ELSE h.id END AS model_id,
            coalesce(h.name, nm.model_name, s.model_name) AS model_name,
-           EXISTS (SELECT 1 FROM public.vehicle_model_types t WHERE t.model_id = s.now_id AND t.type = s.type) AS there
+           -- Whether its type has the name, as a vehicle's must.
+           CASE WHEN s.model_id IS NULL AND s.type IS NULL THEN app.catalog_has(NULL, s.make_id)
+                WHEN s.model_id IS NULL
+                THEN (s.make_id, s.type) IN (SELECT o.make_id, t.type FROM public.vehicle_models o
+                                             JOIN public.vehicle_model_types t ON t.model_id = o.id)
+                WHEN s.type IS NULL THEN h.id IS NOT NULL
+                ELSE (s.now_id, s.type) IN (SELECT t.model_id, t.type FROM public.vehicle_model_types t) END AS there
     FROM said s
     LEFT JOIN named n ON n.model_id = s.now_id
     LEFT JOIN public.vehicle_models h ON h.id = s.now_id
@@ -4654,12 +4661,18 @@ CREATE OR REPLACE FUNCTION app.catalog_entries()
                WHEN (s.answer = 'added' OR s.offered) AND NOT s.pending
                  THEN EXISTS (SELECT 1 FROM public.vehicle_model_types t WHERE t.model_id = s.now_id AND t.type = s.type)
                ELSE h.id IS NOT NULL END
+  ), coming AS MATERIALIZED (
+    -- The names the next deploy offers, each for its type.
+    SELECT DISTINCT d.make_id, d.model_id, d.type FROM decided d WHERE d.pending AND d.changes
   )
   SELECT g.entry, g.type, g.make_id, k.name, g.make_other, g.model_other, g.seen,
          -- An answer over the name changes what is shown here too.
          greatest(s.seq, n.seq), d.answer, d.make_id, d.make_name, d.model_id, d.model_name,
-         coalesce(d.offered, false), coalesce(d.changes AND d.pending AND NOT d.there, false),
-         coalesce(d.changes AND d.there, false)
+         coalesce(d.offered, false),
+         coalesce(d.pending AND (d.changes OR d.there) OR NOT d.there AND (
+           (d.model_id, d.type) IN (SELECT o.model_id, o.type FROM coming o)
+           OR d.model_id IS NULL AND (d.make_id, d.type) IN (SELECT o.make_id, o.type FROM coming o)), false),
+         coalesce(d.changes AND d.there AND NOT d.pending, false), coalesce(d.there AND NOT d.pending, false)
   FROM g
   LEFT JOIN public.vehicle_makes k ON k.id = g.make_id
   LEFT JOIN said s ON s.entry = g.entry
@@ -4730,12 +4743,14 @@ CREATE OR REPLACE FUNCTION app.catalog_matches(query text, for_type public.vehic
   WHERE app.is_admin() AND s.score >= 0.3
   ORDER BY s.score DESC, n.make, n.model NULLS FIRST
   LIMIT 8 $$;
--- What the catalog's build takes (tools/catalog/decisions.mjs): exactly what the screens say waits, over the last answer published; names of vehicles alone. Null when nothing waits.
+-- What the catalog's build takes (tools/catalog/decisions.mjs): what the screens say waits, over the last answer published; names of vehicles alone. One that only moves vehicles changes no name, so it is in no list. Null when nothing waits.
 CREATE OR REPLACE FUNCTION app.catalog_decided() RETURNS jsonb
   LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
   AS $$
   WITH e AS MATERIALIZED (
-    SELECT x.*, app.catalog_has(x.to_model_id, NULL) AS there FROM app.catalog_entries() x WHERE x.waits
+    SELECT x.*, app.catalog_has(x.to_model_id, NULL) AS there,
+           (x.type IS NULL OR EXISTS (SELECT 1 FROM public.vehicle_model_types t WHERE t.model_id = x.to_model_id AND t.type = x.type)) AS offers
+    FROM app.catalog_entries() x WHERE x.waits
   ), n AS MATERIALIZED (
     SELECT * FROM app.catalog_names() x WHERE x.waits
   ), k AS MATERIALIZED (
@@ -4748,9 +4763,10 @@ CREATE OR REPLACE FUNCTION app.catalog_decided() RETURNS jsonb
     'add', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', e.to_model_id, 'type', e.type,
               'makeId', coalesce((SELECT k.id FROM k WHERE k.id = e.to_make_id),
                                  (SELECT k.id FROM k WHERE k.key = app.catalog_key(e.to_make) LIMIT 1), e.to_make_id),
-              'make', e.to_make, 'model', e.to_model) ORDER BY e.seq), '[]') FROM e WHERE NOT e.there),
+              'make', e.to_make, 'model', e.to_model) ORDER BY e.seq), '[]')
+            FROM e WHERE e.answer = 'added' AND NOT e.there),
     'offer', (SELECT coalesce(jsonb_agg(jsonb_build_object('model', e.to_model_id, 'type', e.type) ORDER BY e.seq), '[]')
-              FROM e WHERE e.there),
+              FROM e WHERE e.there AND NOT e.offers AND (e.offered OR e.answer = 'added')),
     'rename', (SELECT coalesce(jsonb_object_agg(n.id, n.new_name), '{}') FROM n WHERE n.answer = 'corrected'),
     'remove', (SELECT coalesce(jsonb_agg(n.id ORDER BY n.id), '[]') FROM n WHERE n.answer = 'removed'))
   WHERE EXISTS (SELECT 1 FROM e) OR EXISTS (SELECT 1 FROM n) $$;

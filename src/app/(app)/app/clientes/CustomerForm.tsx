@@ -665,7 +665,6 @@ export function CustomerForm({
           {err("notes")}
         </div>
       </fieldset>
-      {elsewhere.notice}
 
       <div className="flex flex-col gap-3 border-t-2 border-border-subtle pt-6 sm:flex-row sm:items-center">
         <Button
@@ -705,6 +704,7 @@ export function CustomerForm({
           </Link>
         )}
       </div>
+      {elsewhere.notice}
       <ConfirmDialog
         open={leaving}
         onOpenChange={setLeaving}

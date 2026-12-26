@@ -1,13 +1,7 @@
 import type { Browser, Locator } from "@playwright/test";
 import pg from "pg";
 import { createAccount, named, signIn } from "../support/auth";
-import {
-  arranged,
-  next,
-  running,
-  stepUrl,
-  zoneButton,
-} from "../support/damages";
+import { arranged, next, running, stepUrl } from "../support/damages";
 import { shopWithOwner } from "../support/shops";
 import { expect, test } from "../support/test";
 import { toast } from "../support/toasts";
@@ -215,48 +209,69 @@ for (const size of [
   });
 }
 
-test("a toast has its words' room from its first frame: with the page scrolled as it appears, it stands on no part of the drawing (F2-L)", async ({
-  browser,
-}) => {
+// An answer to «Seguir» on step 5: with no damage marked, the step's own rule.
+async function atDrawing(browser: Browser, tag: string) {
   const { team, draft } = arranged(db);
-  const t = await team("sitio");
+  const t = await team(tag);
   const d = await draft(t);
-  const context = await browser.newContext({
-    viewport: { width: 390, height: 844 },
-  });
-  const page = await context.newPage();
+  const page = await phone(browser, { width: 390, height: 844 });
   await signIn(page, t.reception.email);
   await page.goto(stepUrl(d.id));
   await expect(running(page)).toBeVisible();
-  // The page scrolls with the card's own arrival; each frame while the toast holds still says its height, and whether it covers the hood.
-  const frames = zoneButton(page, "hood").evaluate(
-    (hood) =>
-      new Promise<{ height: number; covered: boolean }[]>((done) => {
-        const seen: { height: number; covered: boolean }[] = [];
-        const look = (card: Element) => {
-          const at = hood.getBoundingClientRect();
-          const top = document.elementFromPoint(at.x, at.y);
-          seen.push({
-            height: (card as HTMLElement).offsetHeight,
-            covered: card.contains(top),
-          });
+  return page;
+}
+const NO_DAMAGE = "Marque al menos un daño, o marque «Sin daños visibles».";
+
+test("a toast has its words' room from its first frame, and then its words (F2-L)", async ({
+  browser,
+}) => {
+  const page = await atDrawing(browser, "sitio");
+  // The page scrolls with the card's own arrival: each frame while the toast holds still says its height.
+  const heights = page.locator("[data-drawing]").evaluate(
+    (drawing) =>
+      new Promise<number[]>((done) => {
+        const seen: number[] = [];
+        const look = (card: HTMLElement) => {
+          seen.push(card.offsetHeight);
           if (seen.length < 12) requestAnimationFrame(() => look(card));
           else done(seen);
         };
         new MutationObserver((_, watch) => {
-          const card = document.querySelector("[data-toaster] [role=alert]");
+          const card = document.querySelector<HTMLElement>(
+            "[data-toaster] [role=alert]",
+          );
           if (!card) return;
           watch.disconnect();
-          hood.scrollIntoView({ block: "center" });
+          drawing.scrollIntoView({ block: "center" });
           requestAnimationFrame(() => look(card));
         }).observe(document.body, { childList: true, subtree: true });
       }),
   );
   await next(page);
-  const seen = await frames;
-  expect(seen.filter((f) => f.covered)).toEqual([]);
-  expect(new Set(seen.map((f) => f.height)).size, "its height").toBe(1);
-  await expect(toast(page, "alert", "Marque al menos un daño")).toHaveText(
-    "Marque al menos un daño, o marque «Sin daños visibles».",
+  expect(new Set(await heights).size, "its height").toBe(1);
+  // The words themselves, never the unseen copy that kept their room.
+  const said = toast(page, "alert", NO_DAMAGE);
+  await expect(said.getByText(NO_DAMAGE, { exact: true })).toBeVisible();
+  await expect(said.locator("p [aria-hidden=true]")).toHaveCount(0);
+  await page.context().close();
+});
+
+test("a toast at rest stands off the damages' drawing, whose parts are pressed, while the screen has another place (F2-M)", async ({
+  browser,
+}) => {
+  const page = await atDrawing(browser, "dibujo");
+  await next(page);
+  const said = toast(page, "alert", NO_DAMAGE);
+  await landed(said);
+  const drawing = page.locator("[data-drawing]");
+  // The drawing under the toast's lowest place, with room for the toast over it.
+  await drawing.evaluate((el) =>
+    scrollBy(0, el.getBoundingClientRect().top - 340),
   );
+  await expect
+    .poll(async () =>
+      overlaps((await said.boundingBox())!, (await drawing.boundingBox())!),
+    )
+    .toBe(false);
+  await page.context().close();
 });

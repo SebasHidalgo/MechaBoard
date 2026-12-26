@@ -122,7 +122,6 @@ export function ShopDetails({
           }}
         />
       </fieldset>
-      {elsewhere.notice}
       <Button
         type="submit"
         size="lg"
@@ -132,6 +131,7 @@ export function ShopDetails({
       >
         {pending ? "Guardando…" : "Guardar cambios"}
       </Button>
+      {elsewhere.notice}
     </form>
   );
 }

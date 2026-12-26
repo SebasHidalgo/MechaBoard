@@ -30,6 +30,7 @@ import {
   times,
   typedWith,
   typeName,
+  vehiclesWords,
 } from "../words";
 import { AddForm } from "./AddForm";
 import { SearchField } from "./SearchField";
@@ -120,6 +121,7 @@ export default async function Page({
                     model={entry.modelOther ?? ""}
                     makes={makes.map((m) => m.name)}
                     kind={quoted(entry.type)}
+                    makeAlone={!entry.modelOther}
                   />
                 </KeptForm>
               </Card>
@@ -144,8 +146,10 @@ export default async function Page({
               </ActionForm>
             </Region>
             <p className="text-app-label text-ink-muted">
-              Los vehículos ya guardados conservan el texto que escribió el
-              taller, responda lo que responda.
+              Al publicarse, los vehículos guardados con este texto pasan al
+              nombre que usted elija, si se ofrece para{" "}
+              {entry.type ? quoted(entry.type) : "su tipo"}, y su historial lo
+              dice. Si lo deja de lado, conservan lo que escribieron.
             </p>
           </div>
         </div>
@@ -224,17 +228,17 @@ function Decided({
   return (
     <div className="grid max-w-3xl gap-4">
       <Notice
-        tone={entry.applied ? "success" : "info"}
+        tone={entry.moved ? "success" : "info"}
         title={decisionWords(entry)}
       >
-        {entry.waits ? (
-          "Los talleres lo ven cuando se publique la próxima versión del catálogo."
-        ) : !entry.applied ? (
-          "No cambia nada en los talleres."
+        {vehiclesWords(entry)}
+        {!entry.applied ? (
+          entry.moved &&
+          " Si deshace la respuesta, los que ya pasaron no vuelven atrás."
         ) : listed && entry.toMakeId && entry.toModelId ? (
           <>
-            Ya se publicó: esta respuesta no se puede deshacer. El nombre se
-            corrige o se quita{" "}
+            {" "}
+            Esta respuesta no se puede deshacer. El nombre se corrige o se quita{" "}
             <Link
               href={namesHref(entry.toMakeId, { name: entry.toModelId })}
               className="font-bold underline"
@@ -244,7 +248,7 @@ function Decided({
             .
           </>
         ) : (
-          "Ya se publicó: esta respuesta no se puede deshacer."
+          " Esta respuesta no se puede deshacer."
         )}
       </Notice>
       {!entry.applied && (

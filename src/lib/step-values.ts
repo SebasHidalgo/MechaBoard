@@ -6,6 +6,7 @@ import {
   belongingsText,
   typedBelongings,
 } from "./belongings";
+import { brand } from "./brand";
 import {
   damageFields,
   damagesFrom,
@@ -55,14 +56,14 @@ export const NO_VALUES: StepValues = {
 /** Who saved the other version, as a sentence's subject and after «lo de». */
 export type Other = { name: string; of: string };
 
-/** Who saved last, as the notices and the conflict name them. */
+/** Who saved last, as the notices and the conflict name them; a save by no person is a deploy's (tools/db/catalog-loader.mjs). */
 export function otherOf(
   by: { id: string | null; name: string | null } | null,
   me: string,
 ): Other {
-  if (by?.id === me)
-    return { name: "Otra pestaña suya", of: "la otra pestaña" };
-  if (by?.name) return { name: by.name, of: by.name };
+  if (!by) return { name: brand.name, of: brand.name };
+  if (by.id === me) return { name: "Otra pestaña suya", of: "la otra pestaña" };
+  if (by.name) return { name: by.name, of: by.name };
   return { name: "Otra persona", of: "la otra persona" };
 }
 

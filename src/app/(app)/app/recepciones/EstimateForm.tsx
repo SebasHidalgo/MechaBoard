@@ -89,7 +89,6 @@ export function EstimateForm({
         setProblem={setProblem}
         disabled={pending}
       />
-      {notice}
       <div className="flex flex-col gap-3 border-t-2 border-border-subtle pt-6 sm:flex-row sm:items-center">
         <Button
           type="submit"
@@ -110,6 +109,7 @@ export function EstimateForm({
           Cancelar
         </Link>
       </div>
+      {notice}
     </form>
   );
 }

@@ -213,6 +213,35 @@ test("a reception's step, without scripts: refused for its own field on a page s
   await expect(page.getByRole("main")).toContainText("Lo mío");
 });
 
+test("a notice that came with the page stays where it was drawn as the scripts arrive, and moves no field", async ({
+  browser,
+}) => {
+  const d = await draft(t);
+  const page = await as(browser);
+  let release = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  await page.route("**/_next/static/chunks/**/*.js", async (r) => {
+    await held;
+    await r.continue().catch(() => {});
+  });
+  await page.goto(stepUrl(d.id, 3), { waitUntil: "commit" });
+  await expect(words(page)).toBeVisible();
+  await theirs(d.id, "reported = 'Lo de ella'");
+  await words(page).fill(" ");
+  await next(page).click();
+  await expect(notice(page)).toBeVisible();
+  const at = async () => [
+    (await notice(page).boundingBox())!.y,
+    (await words(page).boundingBox())!.y,
+  ];
+  const before = await at();
+  release();
+  await running(page);
+  await expect(page.getByRole("button", { name: "Ver cambios" })).toBeVisible();
+  expect(await at()).toEqual(before);
+  expect(before[0]).toBeLessThan(before[1]);
+});
+
 // A send whose answer never reaches the page: the server saved it, and the page is loaded again.
 test("step 3 reloaded before its own save's answer: nothing to choose, nothing said, and «Seguir» goes on", async ({
   browser,

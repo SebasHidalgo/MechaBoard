@@ -35,3 +35,27 @@ export function decisionWords(e: TypedEntry) {
       return "Quedó de lado: no entra al catálogo.";
   }
 }
+
+/** What the vehicles saved with a group's text do, before and after the deploy that publishes its answer. */
+export function vehiclesWords(e: TypedEntry) {
+  const those = `los vehículos guardados con este texto${e.type ? "" : " cuyo tipo lo ofrece"}`;
+  const to =
+    e.toModel && (e.modelOther || e.answer === "matched")
+      ? "ese nombre"
+      : e.toModel
+        ? "esa marca, y al modelo solo si el texto lo dice"
+        : "esa marca";
+  if (e.waits)
+    return `Cuando se publique la próxima versión del catálogo, ${
+      e.answer === "added" || e.offered ? "los talleres lo ven y " : ""
+    }${those} pasan a ${to}.`;
+  if (e.moved)
+    return `Ya se publicó: ${those} pasaron a ${to}.${
+      e.type ? " Los que se guarden después pasan con la próxima versión." : ""
+    }`;
+  return `No cambia nada en los talleres: ${
+    e.answer === "matched" && e.type
+      ? `no se ofrece para ${quoted(e.type)}, así que `
+      : ""
+  }los vehículos conservan lo que escribieron.`;
+}

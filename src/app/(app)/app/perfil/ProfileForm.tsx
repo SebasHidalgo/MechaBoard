@@ -147,7 +147,6 @@ export function ProfileForm({
           </div>
         )}
       </fieldset>
-      {elsewhere.notice}
       <div className="flex flex-wrap items-center gap-3">
         <Button
           type="submit"
@@ -158,6 +157,7 @@ export function ProfileForm({
           {pending ? "Guardando…" : "Guardar"}
         </Button>
       </div>
+      {elsewhere.notice}
     </form>
   );
 }

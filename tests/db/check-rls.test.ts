@@ -12,6 +12,7 @@ const adminUrl = new URL(
     "postgresql://postgres:postgres@127.0.0.1:25339/postgres",
 );
 adminUrl.pathname = new URL(process.env.DIRECT_URL!).pathname;
+const database = adminUrl.pathname.slice(1);
 const admin = new pg.Pool({ connectionString: adminUrl.toString() });
 afterAll(() => Promise.all([pool.end(), admin.end()]));
 
@@ -492,8 +493,8 @@ describe("db:check-rls", () => {
     ],
     [
       "mechaboard_runtime owns the database",
-      ["ALTER DATABASE mechaboard_test OWNER TO mechaboard_runtime"],
-      /mechaboard_runtime owns database mechaboard_test/,
+      [`ALTER DATABASE ${database} OWNER TO mechaboard_runtime`],
+      new RegExp(`mechaboard_runtime owns database ${database}`),
       true,
     ],
     [

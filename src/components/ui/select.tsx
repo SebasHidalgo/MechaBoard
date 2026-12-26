@@ -80,13 +80,14 @@ type Free = Common & {
   maxLength?: number;
   // The page's list before the scripts, in a native select (F2-H).
   fallback?: readonly string[];
-  // Before the scripts the select's first option says `empty`, its last is «Otra» (`value`, `label`), and that one's words go in a field of their own (`name`, labelled `field`).
+  // Before the scripts the select's first option says `empty`, its last is «Otra» (`value`, `label`), and that one's words go in a field of their own (`name`, labelled `field`, described by `hint` alone).
   native: {
     empty: string;
     value: string;
     label: string;
     name: string;
     field: string;
+    hint?: string;
   };
   // The first `count` options under their own header, the rest under `rest`, while nothing is typed.
   lead?: { count: number; label: string; rest: string };
@@ -136,11 +137,13 @@ export function focusNext(from: HTMLElement) {
   all[last + 1]?.focus();
 }
 
-// Once the list is gone; a busy phone draws that frame late, and a person already in another field keeps it there.
+// Once the list is gone; a busy phone draws that frame late, and a person already in another field, or who scrolled this one away, is left there.
 function focusNextSoon(from: HTMLElement) {
   requestAnimationFrame(() => {
     const now = document.activeElement;
     if (now && now !== document.body && !from.contains(now)) return;
+    const { top, bottom } = from.getBoundingClientRect();
+    if (bottom < 0 || top > innerHeight) return;
     focusNext(from);
   });
 }
@@ -937,7 +940,9 @@ function FreeSelect({
             autoComplete="off"
             spellCheck={false}
             aria-invalid={invalid || undefined}
-            aria-describedby={describedBy}
+            aria-describedby={
+              [describedBy, native.hint].filter(Boolean).join(" ") || undefined
+            }
             className={cn(fieldClass, "min-h-13 pr-12", className)}
           />
         </div>

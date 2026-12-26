@@ -42,6 +42,95 @@ async function answeredAgain(client, catalog, ids) {
   });
 }
 
+/** Over a name this dataset's files leave otherwise than Administración said since. @param {string[]} names */
+const answeredOver = (names) =>
+  new Error(
+    `db:catalog: Administración answered again over ${names.map((n) => `«${n}»`).join(", ")} after the last file of this dataset; download it again and build with it beside the files already deployed, in the place of one that was not; when nothing waits, with the deployed ones alone (docs/f2.md, "The catalog's decisions").`,
+  );
+
+/** Moves the vehicles saved with a text whose answer is published, by this deploy or before, in every shop, each with its history's line: once for each answer, so one its shop typed back stays (docs/f2.md, "Vehicles saved with «Otra» or «Otro»"). @param {import("pg").ClientBase} client @param {Catalog} catalog */
+async function moveTyped(client, catalog) {
+  const upto = catalog.decided.at(-1) ?? null;
+  const answered = await client.query(
+    "SELECT 1 FROM public.vehicle_catalog_decisions d WHERE d.id = $1",
+    [upto],
+  );
+  if (!answered.rowCount) return 0;
+  // Never «cambió la marca», a person's line; the guard stays, for the revision an open form is held to.
+  await client.query(
+    "ALTER TABLE public.vehicles DISABLE TRIGGER vehicles_log",
+  );
+  const { rows } = await client.query(
+    `WITH said AS (
+       -- A group's last answer, and a name's: one undone or changed after the file moves nothing.
+       SELECT DISTINCT ON (d.entry, CASE WHEN d.entry IS NULL THEN d.model_id END) d.* FROM public.vehicle_catalog_decisions d
+       ORDER BY d.entry, CASE WHEN d.entry IS NULL THEN d.model_id END, d.seq DESC
+     ), upto AS (
+       SELECT u.seq FROM public.vehicle_catalog_decisions u WHERE u.id = $1
+     ), leaves AS (
+       -- A name removed after the file, that no group chose since (app.catalog_named).
+       SELECT r.model_id FROM said r
+       WHERE r.entry IS NULL AND r.answer = 'removed' AND r.seq > (SELECT u.seq FROM upto u)
+         AND r.seq > coalesce((SELECT max(c.seq) FROM said c WHERE c.entry IS NOT NULL AND c.model_id = r.model_id), 0)
+     ), name AS (
+       SELECT s.id AS decision, s.entry, s.answer, k.id AS make_id, k.name AS make, m.id AS model_id, m.name AS model,
+              EXISTS (SELECT 1 FROM leaves l WHERE l.model_id = m.id) AS leaves
+       FROM said s
+       LEFT JOIN public.vehicle_models m ON m.id = coalesce($2::jsonb ->> s.model_id, s.model_id)
+       JOIN public.vehicle_makes k ON k.id = coalesce(m.make_id, s.make_id)
+       WHERE s.entry IS NOT NULL AND s.answer IN ('added', 'matched') AND (s.model_id IS NULL OR m.id IS NOT NULL)
+         AND s.seq <= (SELECT u.seq FROM upto u)
+     ), kept AS (
+       SELECT DISTINCT md5(concat_ws('|', m.type::text, coalesce(m.make_id, ''), app.catalog_key(m.make_other), app.catalog_key(m.model_other)))::uuid AS entry
+       FROM public.vehicle_catalog_misses m WHERE m.type IS NOT NULL
+     ), typed AS MATERIALIZED (
+       -- Each vehicle's group as app.catalog_entries has it, or the one from before the types where its type has none.
+       SELECT v.id, v.shop_id, v.type, v.make_other, v.model_other, concat_ws(' ', coalesce(k.name, v.make_other), v.model_other) AS was,
+              coalesce(x.entry, md5(concat_ws('|', '', g.key))::uuid) AS entry
+       FROM public.vehicles v
+       LEFT JOIN public.vehicle_makes k ON k.id = v.make_id
+       CROSS JOIN LATERAL (SELECT concat_ws('|', coalesce(v.make_id, ''), app.catalog_key(v.make_other), app.catalog_key(v.model_other)) AS key) g
+       LEFT JOIN kept x ON x.entry = md5(concat_ws('|', v.type::text, g.key))::uuid
+       WHERE v.make_other IS NOT NULL OR v.model_other IS NOT NULL
+     ), goes AS (
+       -- A make typed alone, added with the model a make needs: that model only when the text says it, besides the make.
+       SELECT t.id, t.type, t.was, n.decision, CASE WHEN n.leaves THEN concat(n.make, ' ', n.model) END AS leaving, n.make_id, n.make,
+              CASE WHEN w.model THEN n.model_id END AS model_id, CASE WHEN w.model THEN n.model END AS model
+       FROM typed t
+       JOIN name n ON n.entry = t.entry
+       CROSS JOIN LATERAL (
+         SELECT t.model_other IS NOT NULL OR n.answer = 'matched'
+             OR app.catalog_key(t.make_other) = app.catalog_key(concat(n.make, ' ', n.model))
+             OR (app.catalog_key(t.make_other) = app.catalog_key(n.model) AND app.catalog_key(n.model) <> app.catalog_key(n.make))
+             OR NOT EXISTS (
+               SELECT unnest(string_to_array(app.search_key(n.model), ' '))
+               EXCEPT ALL (SELECT unnest(string_to_array(app.search_key(t.make_other), ' '))
+                           EXCEPT ALL SELECT unnest(string_to_array(app.search_key(n.make), ' ')))) AS model
+       ) w
+       WHERE NOT EXISTS (SELECT 1 FROM public.customer_events e
+                         WHERE e.shop_id = t.shop_id AND e.vehicle_id = t.id AND e.decision_id = n.decision)
+     ), moved AS (
+       UPDATE public.vehicles v
+       SET make_id = g.make_id, make_other = NULL, model_id = g.model_id, model_other = NULL
+       FROM goes g
+       -- Its type has to offer the name (MB032).
+       WHERE v.id = g.id AND EXISTS (
+         SELECT 1 FROM public.vehicle_models o JOIN public.vehicle_model_types o_type ON o_type.model_id = o.id
+         WHERE o.make_id = g.make_id AND o.id = coalesce(g.model_id, o.id) AND o_type.type = g.type)
+       RETURNING v.id, v.shop_id, v.customer_id, g.was, concat_ws(' ', g.make, g.model) AS becomes, g.decision, g.leaving
+     ), lines AS (
+       INSERT INTO public.customer_events (shop_id, action, customer_id, vehicle_id, was, becomes, decision_id)
+       SELECT shop_id, 'vehicle.catalogued', customer_id, id, was, becomes, decision FROM moved
+     )
+     SELECT count(*)::int AS n, coalesce(array_agg(DISTINCT m.leaving) FILTER (WHERE m.leaving IS NOT NULL), '{}') AS leaving FROM moved m`,
+    [upto, JSON.stringify(catalog.merges.models)],
+  );
+  const [{ n, leaving }] = rows;
+  if (leaving.length) throw answeredOver(leaving);
+  await client.query("ALTER TABLE public.vehicles ENABLE TRIGGER vehicles_log");
+  return n;
+}
+
 /** @param {import("pg").ClientBase} client inside a transaction, as the tables' owner @param {Catalog} catalog @param {{ scope?: string[] }} [options] the makes it may touch, for tests; all when left out */
 export async function loadCatalog(client, catalog, { scope } = {}) {
   const q = (sql, params) => client.query(sql, params);
@@ -114,10 +203,7 @@ export async function loadCatalog(client, catalog, { scope } = {}) {
           (sources.has(id) && !catalog.merges.byHand.includes(id)),
       ),
   );
-  if (again.length)
-    throw new Error(
-      `db:catalog: Administración answered again over ${again.map((r) => `«${r.name}»`).join(", ")} after the last file of this dataset; download it again and build with it in that one's place, or without either when nothing waits (docs/f2.md, "The catalog's decisions").`,
-    );
+  if (again.length) throw answeredOver(again.map((r) => r.name));
   // It keeps its name for the vehicle that has it, and no type, so no form offers it.
   const stays = kept.map((d) => d.id);
   await q("DELETE FROM public.vehicle_models WHERE id = ANY ($1)", [
@@ -248,6 +334,8 @@ export async function loadCatalog(client, catalog, { scope } = {}) {
     ],
   );
 
+  const catalogued = await moveTyped(client, catalog);
+
   // Kept as they were (docs/forms.md, "Fields that react"): each shows marked until someone fixes it.
   const misfits = (
     await q(
@@ -262,6 +350,7 @@ export async function loadCatalog(client, catalog, { scope } = {}) {
   ).rows;
   return {
     merged,
+    catalogued,
     removed: { makes: leaves.length, models: gone.length - stays.length },
     kept: stays.length,
     misfits: Object.fromEntries(misfits.map((r) => [r.type, r.n])),

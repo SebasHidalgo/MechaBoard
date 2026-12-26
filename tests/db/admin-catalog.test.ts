@@ -173,6 +173,7 @@ describe("what the shops typed", () => {
       "makeId",
       "makeOther",
       "modelOther",
+      "moved",
       "offered",
       "seen",
       "seq",

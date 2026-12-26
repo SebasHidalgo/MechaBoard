@@ -1,7 +1,13 @@
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { signIn } from "../support/auth";
-import { EDIT_FORMS, running, type EditForm } from "../support/edit-forms";
+import {
+  drafted,
+  EDIT_FORMS,
+  running,
+  type EditForm,
+} from "../support/edit-forms";
 import { liveFetches } from "../support/live";
+import { holdPlaces } from "../support/places";
 import { shopDb, type Team } from "../support/team";
 import { expect, test } from "../support/test";
 import { toast } from "../support/toasts";
@@ -41,9 +47,11 @@ for (const f of EDIT_FORMS)
     await running(page);
     const field = f.field(page);
     await field.fill(f.mine);
+    const moved = await holdPlaces(page, f.still);
     await it.theirs();
     const notice = page.getByRole("status").filter({ hasText: f.title(t) });
     await expect(notice).toBeVisible();
+    expect(await moved()).toEqual([]);
     await expect(field).toHaveValue(f.mine);
     await expect(field).toBeFocused();
 
@@ -58,33 +66,98 @@ for (const f of EDIT_FORMS)
     expect(await it.now()).toMatchObject(f.saved.theirs);
   });
 
-test("«Cambiar dueño»: the owner changed while choosing the new one is said, the choice as it was", async ({
+for (const where of ["la página del vehículo", "el paso 2"] as const)
+  test(`«Cambiar dueño» in ${where}: the owner changed while choosing the new one is said, and moves nothing; the choice as it was`, async ({
+    browser,
+  }) => {
+    context = await browser.newContext({ storageState: signed.reception });
+    page = await context.newPage();
+    const [marta, ana, beto] = await Promise.all(
+      ["Marta Ñ Dueña", "Ana Ñ Nueva", "Beto Ñ Otro"].map((n) =>
+        db.customer(t, n),
+      ),
+    );
+    const car = await db.vehicle(t, marta, plateOf("GL"));
+    const draft = await db.written(
+      t.reception,
+      "INSERT INTO receptions (shop_id, vehicle_id) VALUES ($1, $2) RETURNING id",
+      [t.shopId, car],
+    );
+    await page.goto(
+      where === "el paso 2"
+        ? `/app/recibir?recepcion=${draft}&paso=2&cambiar=1&dueno=${ana}`
+        : `/app/vehiculos/${car}/dueno?dueno=${ana}`,
+    );
+    await running(page);
+    await expect(page.getByText("Ana Ñ Nueva")).toBeVisible();
+    const moved = await holdPlaces(page);
+    await db.written(
+      t.owner,
+      "UPDATE vehicles SET customer_id = $2 WHERE id = $1 RETURNING id",
+      [car, beto],
+    );
+    const notice = page
+      .getByRole("status")
+      .filter({ hasText: "El dueño cambió mientras usted elegía" });
+    await expect(notice).toContainText("Ahora es de Beto Ñ Otro");
+    expect(await moved()).toEqual([]);
+    await expect(page.getByText("Ana Ñ Nueva")).toBeVisible();
+    await notice.getByRole("button", { name: "Ver cambios" }).click();
+    await expect(
+      page.getByRole("dialog", {
+        name: "El dueño cambió mientras usted elegía",
+      }),
+    ).toContainText("Beto Ñ Otro");
+  });
+
+test("a step someone else saved is said and moves nothing: drawn again with nothing typed, over what was typed, and after a reload (F2-M)", async ({
   browser,
 }) => {
   context = await browser.newContext({ storageState: signed.reception });
   page = await context.newPage();
-  const [marta, ana, beto] = await Promise.all(
-    ["Marta Ñ Dueña", "Ana Ñ Nueva", "Beto Ñ Otro"].map((n) =>
-      db.customer(t, n),
-    ),
+  const car = await db.vehicle(
+    t,
+    await db.customer(t, "Marta Ñ Paso"),
+    plateOf("GP"),
   );
-  const car = await db.vehicle(t, marta, plateOf("GL"));
-  await page.goto(`/app/vehiculos/${car}/dueno?dueno=${ana}`);
+  const id = await db.written(
+    t.reception,
+    "INSERT INTO receptions (shop_id, vehicle_id, step, reported) VALUES ($1, $2, 3, 'Ruido al frenar.') RETURNING id",
+    [t.shopId, car],
+  );
+  const theirs = (words: string) =>
+    db.written(
+      t.owner,
+      "UPDATE receptions SET reported = $2 WHERE id = $1 RETURNING id",
+      [id, words],
+    );
+  await page.goto(`/app/recibir?recepcion=${id}&paso=3`);
   await running(page);
-  await db.written(
-    t.owner,
-    "UPDATE vehicles SET customer_id = $2 WHERE id = $1 RETURNING id",
-    [car, beto],
-  );
-  const notice = page
-    .getByRole("status")
-    .filter({ hasText: "El dueño cambió mientras usted elegía" });
-  await expect(notice).toContainText("Ahora es de Beto Ñ Otro");
-  await expect(page.getByText("Ana Ñ Nueva")).toBeVisible();
-  await notice.getByRole("button", { name: "Ver cambios" }).click();
-  await expect(
-    page.getByRole("dialog", { name: "El dueño cambió mientras usted elegía" }),
-  ).toContainText("Beto Ñ Otro");
+  const words = page.getByRole("textbox", { name: "Lo que dice el cliente" });
+  await expect(words).toHaveValue("Ruido al frenar.");
+  const said = (text: string) =>
+    page.getByRole("status").filter({ hasText: text });
+  let moved = await holdPlaces(page);
+  await theirs("Ruido al girar.");
+  await expect(words).toHaveValue("Ruido al girar.");
+  await expect(said(`${t.owner.name} actualizó este paso.`)).toBeVisible();
+  expect(await moved()).toEqual([]);
+
+  // Typed over: what they saved meanwhile is said where the last notice stood.
+  await words.fill("Ruido al frenar en bajada.");
+  moved = await holdPlaces(page);
+  await theirs("Ruido siempre.");
+  const kept = said(`${t.owner.name} guardó este paso mientras usted escribía`);
+  await expect(kept).toBeVisible();
+  expect(await moved()).toEqual([]);
+
+  // Back from a reload over a newer save: said again, and still nothing stands elsewhere.
+  await drafted(page, "Ruido al frenar en bajada.");
+  await page.reload();
+  await running(page);
+  await expect(kept).toBeVisible();
+  await expect(words).toHaveValue("Ruido al frenar en bajada.");
+  expect(await moved()).toEqual([]);
 });
 
 test("«Cambiar dueño», a new customer: passed on while theirs is written, seen as it happens, it is said and never overwritten unasked (F2-L)", async ({

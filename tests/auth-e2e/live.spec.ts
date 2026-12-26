@@ -706,8 +706,12 @@ test("leaving while a live update is fetched: another address, then signing out,
   let started = fetching();
   await customer(t, "Ana Ñ Salida");
   await started;
-  await owner.goto("/app/perfil");
+  // As a typed address goes, at once: `goto` waits for the page's own requests (tests/support/leaving.ts).
+  await owner.evaluate((to) => location.assign(to), "/app/perfil");
   await expect(owner).toHaveURL(/\/app\/perfil$/);
+  await expect(
+    owner.getByRole("heading", { level: 1, name: "Mi perfil" }),
+  ).toBeVisible();
 
   await owner.goto("/app/clientes");
   started = fetching();
