@@ -62,8 +62,9 @@ export type CatalogMatch = {
   make: string;
   modelId: string | null;
   model: string | null;
-  // Whether the entry's type offers it already.
+  // Whether the entry's type offers it already, and every type that does.
   offered: boolean;
+  types: VehicleType[];
 };
 
 /** One group, with the catalog's closest names to `query` or to what was typed; a make alone only for a make typed alone. */
@@ -76,10 +77,16 @@ export async function typedEntry(
   if (!z.guid().safeParse(entry).success) return null;
   const [found] = await typed(ctx, entry);
   if (!found) return null;
-  const text = query?.trim() || typedText(found);
+  // Decided, the name it was matched to: the page says the types that offer it.
+  const text =
+    query?.trim() ||
+    (found.answer === "matched"
+      ? [found.toMake, found.toModel].filter(Boolean).join(" ")
+      : typedText(found));
   const [near, listed] = await withOperator(ctx, async (tx) => [
     await tx.$queryRaw<CatalogMatch[]>`
-      SELECT make_id AS "makeId", make, model_id AS "modelId", model, offered
+      SELECT make_id AS "makeId", make, model_id AS "modelId", model, offered,
+             types::text[] AS types
       FROM app.catalog_matches(${text}, ${found.type}::vehicle_type)`,
     await tx.$queryRaw<unknown[]>`
       SELECT id FROM app.catalog_names(${found.toModelId ?? ""})`,
@@ -88,6 +95,12 @@ export async function typedEntry(
     entry: found,
     // Whether «Nombres» has the one it became: a source's own is reviewed by no one.
     listed: listed.length > 0,
+    becomes:
+      found.answer === "matched"
+        ? near.find(
+            (m) => m.makeId === found.toMakeId && m.modelId === found.toModelId,
+          )
+        : undefined,
     matches: near
       .filter((m) => m.modelId || !found.modelOther)
       .slice(0, CLOSEST),

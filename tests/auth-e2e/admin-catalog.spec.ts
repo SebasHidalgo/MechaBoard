@@ -200,6 +200,7 @@ test("what the shops typed is added, matched or set aside, undone while not publ
     { type: "motorcycle", makeOther: `Lifán ${tag}`, modelOther: "X1" },
     { type: "microbus", makeId: "toyota", modelOther: `Yarris ${tag}` },
     { type: "suv", makeOther: `no sé ${tag}` },
+    { type: "automobile", makeId: "bmw", modelOther: `x55 ${tag}` },
   ]);
   await signedInAdmin(page, db, adminMail());
   await page
@@ -275,6 +276,10 @@ test("what the shops typed is added, matched or set aside, undone while not publ
     .getByRole("listitem")
     .filter({ has: button(page, "Es este: Toyota Yaris") })
     .filter({ hasText: "Ofrecerlo también para «Microbús»" });
+  // Why matching it alone would change nothing (DANOS3).
+  await expect(yaris.first()).toContainText(
+    /El Toyota Yaris está en el catálogo como «[^.]+», no como «Microbús»\. Puede que el taller eligiera mal el tipo\. Si este modelo también se vende como «Microbús», marque «Ofrecerlo también…»; si no, déjelo así/,
+  );
   await yaris.getByRole("checkbox").first().check();
   await shots(page, "catalogo-buscar");
   await yaris
@@ -283,6 +288,23 @@ test("what the shops typed is added, matched or set aside, undone while not publ
   await expect(
     toast(page, "status", /Se ofrece también para ese tipo/),
   ).toBeVisible();
+
+  // Matched to a name of another type and left so: its page says why nothing changes, and how to change it.
+  await row(page, `x55 ${tag}`)
+    .getByRole("link", { name: /^Decidir/ })
+    .click();
+  await field(page, "Buscar otro nombre").fill("BMW X5");
+  await button(page, "Buscar").click();
+  await page
+    .getByRole("button", { name: "Es este: BMW X5", exact: true })
+    .click();
+  await expect(toast(page, "status", /./).first()).toBeVisible();
+  await part(page, "Decididos").click();
+  await row(page, `x55 ${tag}`).getByRole("link", { name: /^Ver/ }).click();
+  await expect(page.getByRole("main")).toContainText(
+    "El BMW X5 está en el catálogo como «SUV o todoterreno», no como «Automóvil». Puede que el taller eligiera mal el tipo. Si este modelo también se vende como «Automóvil», deshaga la respuesta y marque «Ofrecerlo también…».",
+  );
+  await page.goto("/admin/catalogo");
 
   // Set aside, then undone.
   await row(page, `no sé ${tag}`)
@@ -412,7 +434,7 @@ test("the names are answered a make at a time, with what is left; one in use is 
     page.getByRole("heading", { level: 2, name: make.name }),
   ).toBeVisible();
   await expect(main).toContainText("Quedan 4 de 4");
-  // The whole catalog's count is its tab's, in the same face: the text face's slashed zero made «606» read as «666» (F2-M).
+  // The whole catalog's count is its tab's, in the same face.
   const whole = main.getByText(/^\d+ de \d+$/).last();
   await expect(whole).toHaveCSS("font-family", /shoulders/i);
   await expect(part(page, "Nombres")).toContainText(

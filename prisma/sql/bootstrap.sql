@@ -2,7 +2,7 @@
 BEGIN;
 
 -- 0. Deploy forward only: where a newer version ran, this one stops first (bootstrap-versions.txt).
-SELECT set_config('app.bootstrap_version', '20270110170000', true);
+SELECT set_config('app.bootstrap_version', '20270110180000', true);
 CREATE SCHEMA IF NOT EXISTS app;
 CREATE TABLE IF NOT EXISTS app.bootstrap_runs (
   version text PRIMARY KEY,
@@ -4723,14 +4723,17 @@ CREATE OR REPLACE FUNCTION app.catalog_makes() RETURNS TABLE (id text, name text
   AS $$ SELECT k.id, k.name FROM public.vehicle_makes k
         WHERE app.is_admin() AND EXISTS (SELECT 1 FROM public.vehicle_models o JOIN public.vehicle_model_types t
                                          ON t.model_id = o.id WHERE o.make_id = k.id) $$;
--- The catalog's makes and models closest to a text, and whether the type offers each.
+-- The catalog's makes and models closest to a text, whether the type offers each, and the types that do.
+DROP FUNCTION IF EXISTS app.catalog_matches(text, public.vehicle_type);
 CREATE OR REPLACE FUNCTION app.catalog_matches(query text, for_type public.vehicle_type)
-  RETURNS TABLE (make_id text, make text, model_id text, model text, offered boolean)
+  RETURNS TABLE (make_id text, make text, model_id text, model text, offered boolean, types public.vehicle_type[])
   LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
   AS $$
   SELECT n.make_id, n.make, n.model_id, n.model,
          EXISTS (SELECT 1 FROM public.vehicle_model_types t JOIN public.vehicle_models o ON o.id = t.model_id
-                 WHERE t.type = for_type AND o.make_id = n.make_id AND o.id = coalesce(n.model_id, o.id))
+                 WHERE t.type = for_type AND o.make_id = n.make_id AND o.id = coalesce(n.model_id, o.id)),
+         ARRAY(SELECT DISTINCT t.type FROM public.vehicle_model_types t JOIN public.vehicle_models o ON o.id = t.model_id
+               WHERE o.make_id = n.make_id AND o.id = coalesce(n.model_id, o.id) ORDER BY t.type)
   FROM (SELECT k.id AS make_id, k.name AS make, o.id AS model_id, o.name AS model,
                app.search_key(concat_ws(' ', k.name, o.name)) AS key
         FROM public.vehicle_makes k JOIN public.vehicle_models o ON o.make_id = k.id

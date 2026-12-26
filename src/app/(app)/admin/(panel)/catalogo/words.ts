@@ -1,5 +1,5 @@
 import { VEHICLE_TYPE_LABEL } from "@/lib/customer-display";
-import type { TypedEntry } from "@/server/modules/admin/catalog";
+import type { CatalogMatch, TypedEntry } from "@/server/modules/admin/catalog";
 
 // The catalog's words (docs/f2.md, "The catalog"); a type is null only in a row older than F2-G3.
 export const typeName = (type: TypedEntry["type"]) =>
@@ -16,6 +16,15 @@ export const typedWith = (e: Pick<TypedEntry, "make">) =>
 
 export const nameOf = (make: string | null, model: string | null) =>
   [make, model].filter(Boolean).join(" ");
+
+const kinds = new Intl.ListFormat("es", { type: "conjunction" });
+
+/** Why a name the catalog has changes nothing for a group: its type does not offer it (DANOS3); null when it does. */
+export function mismatchWords(m: CatalogMatch, type: TypedEntry["type"]) {
+  if (!type || m.offered) return null;
+  const what = m.modelId ? "El" : "La marca";
+  return `${what} ${nameOf(m.make, m.model)} está en el catálogo como ${kinds.format(m.types.map(quoted))}, no como ${quoted(type)}. Puede que el taller eligiera mal el tipo.`;
+}
 
 /** What was decided of a group, and whether the catalog has it. */
 export function decisionWords(e: TypedEntry) {

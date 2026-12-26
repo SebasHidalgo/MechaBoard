@@ -167,7 +167,7 @@ export default async function Page({
   );
 }
 
-// In the display face, as the tab's count: the text face's zero is slashed, and in small print «606» reads as «666» (F2-M).
+// In the display face, as the tab's count.
 const Count = ({ left, of }: { left: number; of: number }) => (
   <span className="font-display text-app-body font-extrabold text-ink">
     {left} de {of}
