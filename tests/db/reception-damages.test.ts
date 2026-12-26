@@ -242,24 +242,39 @@ describe("a draft's damages", () => {
     });
   });
 
-  // What production's code writes from this schema's deploy until its merge: danos3-followup turns it around (docs/deploy.md, 5.1).
-  it("are taken in the shape of before too, one damage of the four each, and nothing else of it", async () => {
+  it("are taken in the shape of before only as they were saved, on another type's drawing too", async () => {
     const d = await draft();
-    const old = [
+    const old: OldMark[] = [
       { zone: "windshield", kind: "other", note: "Sin empaque" },
-      { zone: "left_front_wheel", kind: "dent" },
+      { zone: "roof", kind: "dent" },
     ];
-    expect(await mark(d.id, old)).toEqual([
-      { damage_drawing: "car", damages: old },
-    ]);
+    // None of it anew.
+    expect(await mark(d.id, old)).toBe("23514");
+    await markedBefore(owner, d.id, old);
     for (const bad of [
-      { zone: "hood", kind: "rust" },
-      { zone: "hood", kind: null },
-      { zone: "hood", kind: ["dent"] },
-      { zone: "hood", kind: "dent", kinds: ["dent"] },
-      { zone: "bed", kind: "dent" },
+      [{ ...old[1], kind: "broken" }],
+      [{ ...old[1], note: "Hundido" }],
+      [{ zone: "windshield", kind: "other" }],
+      [{ zone: "hood", kind: "dent" }],
+      [{ ...old[1], kinds: ["dent"] }],
+      [old[1], old[1]],
     ])
-      expect(await mark(d.id, [bad]), JSON.stringify(bad)).toBe("23514");
+      expect(await mark(d.id, bad), JSON.stringify(bad)).toBe("23514");
+    // Beside a mark of today, the one left as it was stays.
+    const both = [old[0], { zone: "hood", kinds: ["rust"] }];
+    expect(await mark(d.id, both)).toEqual([
+      { damage_drawing: "car", damages: both },
+    ]);
+    // Another type that has their parts takes them with any save.
+    await owner.query("UPDATE vehicles SET type = 'suv' WHERE id = $1", [
+      d.vehicle,
+    ]);
+    expect(
+      await mark(d.id, null, "reception", shop, "reported = 'Ruido'"),
+    ).toEqual([{ damage_drawing: "suv", damages: both }]);
+    // Received with it, it goes as it was.
+    await receiveAsOwner(owner, "id = $1", [d.id]);
+    expect(await row(d.id)).toMatchObject({ damages: both });
   });
 
   it("stay as received: a received reception's marks and drawing no longer change", async () => {

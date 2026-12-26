@@ -1286,30 +1286,6 @@ describe("the damages' step (F2-G)", () => {
     });
   });
 
-  // danos3-followup takes this out, with the shape it reads.
-  it("keeps the marks of a page drawn before DANOS3 and still open, one damage each, sent by «Seguir» or by a move", async () => {
-    const c = await car();
-    as("reception");
-    const id = await started(c.vehicle);
-    await through(id, 4);
-    const was = {
-      kind_hood: "scratch",
-      note_hood: "Junto a la insignia",
-      kind_roof: "",
-      note_roof: "",
-    };
-    const marks = [
-      { zone: "hood", kinds: ["scratch"], note: "Junto a la insignia" },
-    ];
-    await saved(id, 5, was);
-    expect((await draftById(shop.ctx.owner, id))?.damages).toEqual(marks);
-    await saved(id, 5, { ...was, kind_trunk: "dent", ir: "4" });
-    expect((await draftById(shop.ctx.owner, id))?.damages).toEqual([
-      ...marks,
-      { zone: "trunk", kinds: ["dent"] },
-    ]);
-  });
-
   it("says at its field a note without its kind, a note too long, a kind that is none, and marks with «Sin daños visibles»", async () => {
     const c = await car();
     as("admin");

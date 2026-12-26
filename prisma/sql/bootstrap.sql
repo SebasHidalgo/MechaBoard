@@ -2,7 +2,7 @@
 BEGIN;
 
 -- 0. Deploy forward only: where a newer version ran, this one stops first (bootstrap-versions.txt).
-SELECT set_config('app.bootstrap_version', '20270110180000', true);
+SELECT set_config('app.bootstrap_version', '20270110190000', true);
 CREATE SCHEMA IF NOT EXISTS app;
 CREATE TABLE IF NOT EXISTS app.bootstrap_runs (
   version text PRIMARY KEY,
@@ -3297,7 +3297,7 @@ CREATE OR REPLACE FUNCTION app.marked_kinds(damages jsonb, zone text) RETURNS te
                FROM jsonb_array_elements(coalesce(damages, '[]'::jsonb)) AS m
                WHERE m ->> 'zone' = zone)
   $$;
--- Marks a drawing takes: a list of {zone, kinds, note?}, each zone the drawing's and once, its damages once each and the part's own (or those its saved mark, `was`, already had), a trimmed note of 1 to 200.
+-- Marks a drawing takes: a list of {zone, kinds, note?}, or one of before as it was saved, each zone the drawing's and once, its damages once each and the part's own (or those its saved mark, `was`, already had), a trimmed note of 1 to 200.
 DROP FUNCTION IF EXISTS app.damages_ok(text, jsonb);
 CREATE OR REPLACE FUNCTION app.damages_ok(drawing text, damages jsonb, was jsonb) RETURNS boolean
   LANGUAGE sql IMMUTABLE SET search_path = ''
@@ -3312,9 +3312,8 @@ CREATE OR REPLACE FUNCTION app.damages_ok(drawing text, damages jsonb, was jsonb
                    WHEN m ? 'note' AND (jsonb_typeof(m -> 'note') <> 'string'
                                         OR char_length(m ->> 'note') NOT BETWEEN 1 AND 200
                                         OR (m ->> 'note') <> btrim(m ->> 'note', E' \t\r\n')) THEN false
-                   -- One kind each, as the code before DANOS3 writes them: danos3-followup takes this out (docs/deploy.md, 5.1).
-                   WHEN m - ARRAY['zone', 'kind', 'note'] = '{}'::jsonb
-                     THEN coalesce(jsonb_typeof(m -> 'kind') = 'string' AND (m ->> 'kind') IN ('scratch', 'dent', 'broken', 'other'), false)
+                   -- One damage, as the code before DANOS3 wrote it: only a mark saved so, and as it was.
+                   WHEN m ? 'kind' THEN EXISTS (SELECT 1 FROM jsonb_array_elements(coalesce(was, '[]'::jsonb)) AS o (b) WHERE b = m)
                    WHEN m - ARRAY['zone', 'kinds', 'note'] <> '{}'::jsonb OR jsonb_typeof(m -> 'kinds') <> 'array' THEN false
                    ELSE (SELECT count(*) > 0 AND count(*) = count(DISTINCT k)
                                 AND bool_and(jsonb_typeof(k) = 'string' AND coalesce(
