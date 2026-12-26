@@ -1,10 +1,10 @@
 import { Warning } from "@phosphor-icons/react/dist/ssr";
 import Link from "next/link";
-import { VehicleDrawing } from "@/components/domain/vehicle-drawing/VehicleDrawing";
+import { DrawnMarks } from "@/components/domain/vehicle-drawing/VehicleDrawing";
 import { belongingShown, belongingsShown } from "@/lib/belongings";
 import { type Correctable, isCorrectable, RESTRICTED } from "@/lib/corrections";
 import { phoneShown, plateShown } from "@/lib/customer-display";
-import { damagesShown, kindLabel, zoneLabel } from "@/lib/damage";
+import { damagesShown, kindsLabel, zoneLabel } from "@/lib/damage";
 import { Badge } from "@/components/ui/badge";
 import { PhotoLink, PhotoViewer } from "@/components/ui/photo-viewer";
 import {
@@ -170,61 +170,58 @@ export function Recorded({
               </dt>
               {s.n === 5 && d.damages?.length ? (
                 // Each mark by its number on the drawing.
-                <dd className="grid gap-4 pb-2 sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)] sm:items-start">
-                  <VehicleDrawing
-                    drawing={d.drawing}
-                    marks={d.damages}
-                    className="mx-auto w-full max-w-52"
-                  />
-                  <ol className="grid gap-2">
-                    {d.damages.map((m, i) => {
-                      const photo = d.photos.find(
-                        (p) => p.slot === "damage" && p.zone === m.zone,
-                      );
-                      return (
-                        <li key={m.zone} className="flex items-start gap-2.5">
-                          <span
-                            aria-hidden="true"
-                            className="grid size-7 shrink-0 place-items-center rounded-pill bg-danger numeric text-app-label font-bold text-danger-ink"
-                          >
-                            {i + 1}
-                          </span>
-                          <span className="grid min-w-0 flex-1 gap-0.5 pt-0.5">
-                            <span className="font-semibold">
-                              {zoneLabel(m.zone)}:{" "}
-                              {kindLabel(m.kind).toLowerCase()}
-                            </span>
-                            {m.note && (
-                              <span className="text-app-label text-ink-muted">
-                                {m.note}
-                              </span>
-                            )}
-                          </span>
-                          {photo && photo.thumb !== undefined && (
-                            <PhotoLink
-                              id={photo.id}
-                              href={`/app/fotos/${photo.id}`}
-                              label={`Abrir la foto: ${photoName(photo)}`}
-                              className="block w-16 shrink-0 overflow-hidden rounded-plate border-2 border-border-strong bg-surface-sunken focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                <dd className="pb-2">
+                  <DrawnMarks drawing={d.drawing} marks={d.damages}>
+                    <ol className="grid gap-2">
+                      {d.damages.map((m, i) => {
+                        const photo = d.photos.find(
+                          (p) => p.slot === "damage" && p.zone === m.zone,
+                        );
+                        return (
+                          <li key={m.zone} className="flex items-start gap-2.5">
+                            <span
+                              aria-hidden="true"
+                              className="grid size-7 shrink-0 place-items-center rounded-pill bg-danger numeric text-app-label font-bold text-danger-ink"
                             >
-                              {photo.thumb ? (
-                                // eslint-disable-next-line @next/next/no-img-element -- a short-lived link to a private file, never optimised
-                                <img
-                                  src={photo.thumb}
-                                  alt=""
-                                  className="aspect-[4/3] w-full object-cover"
-                                />
-                              ) : (
-                                <span className="grid aspect-[4/3] place-items-center text-app-meta text-ink-muted">
-                                  Foto
+                              {i + 1}
+                            </span>
+                            <span className="grid min-w-0 flex-1 gap-0.5 pt-0.5">
+                              <span className="font-semibold">
+                                {zoneLabel(m.zone)}:{" "}
+                                {kindsLabel(m.kinds).toLowerCase()}
+                              </span>
+                              {m.note && (
+                                <span className="text-app-label text-ink-muted">
+                                  {m.note}
                                 </span>
                               )}
-                            </PhotoLink>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ol>
+                            </span>
+                            {photo && photo.thumb !== undefined && (
+                              <PhotoLink
+                                id={photo.id}
+                                href={`/app/fotos/${photo.id}`}
+                                label={`Abrir la foto: ${photoName(photo)}`}
+                                className="block w-16 shrink-0 overflow-hidden rounded-plate border-2 border-border-strong bg-surface-sunken focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                              >
+                                {photo.thumb ? (
+                                  // eslint-disable-next-line @next/next/no-img-element -- a short-lived link to a private file, never optimised
+                                  <img
+                                    src={photo.thumb}
+                                    alt=""
+                                    className="aspect-[4/3] w-full object-cover"
+                                  />
+                                ) : (
+                                  <span className="grid aspect-[4/3] place-items-center text-app-meta text-ink-muted">
+                                    Foto
+                                  </span>
+                                )}
+                              </PhotoLink>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  </DrawnMarks>
                 </dd>
               ) : s.n === 6 && (d.belongings?.length || d.belongingsNote) ? (
                 // Each thing on its line, then the note.

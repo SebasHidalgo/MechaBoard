@@ -1,10 +1,11 @@
 "use client";
 
 import { Trash, X } from "@phosphor-icons/react/dist/ssr";
-import { Dialog } from "radix-ui";
+import { Dialog, Popover } from "radix-ui";
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useId,
   useLayoutEffect,
   useRef,
@@ -14,18 +15,22 @@ import {
 import { useFormStatus } from "react-dom";
 import { hearFields } from "./heard";
 import {
+  fromCorners,
   VehicleDrawing,
-  zoneAt,
 } from "@/components/domain/vehicle-drawing/VehicleDrawing";
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field-error";
 import { Input } from "@/components/ui/input";
-import { OptionButton, OptionTiles } from "@/components/ui/option-tiles";
-import { Select } from "@/components/ui/select";
 import {
-  DAMAGE_KINDS,
+  OptionButton,
+  OptionCheckbox,
+  OptionTiles,
+} from "@/components/ui/option-tiles";
+import {
   DAMAGE_NOTE_MAX,
+  type DamageKind,
   damageFields,
+  type Damages,
   damagesFrom,
   damagesText,
   type Drawing,
@@ -33,38 +38,37 @@ import {
   isDamageField,
   kindField,
   kindLabel,
+  kindsLabel,
   type Mark,
   NO_DAMAGE,
   noteField,
+  offered,
   typedDamages,
+  zoneHint,
   zoneLabel,
 } from "@/lib/damage";
 import { STEP_PROBLEM } from "@/lib/reception";
 import { useHydrated } from "@/lib/use-hydrated";
+import { useMedia } from "@/lib/use-media";
 import { cn } from "@/lib/utils";
 import type { FieldErrors } from "@/shared/result";
 import { NoneChoice } from "./NoneChoice";
 import { write } from "./write";
 
-// Step 5's fields (F2-G): a kind and a note per zone, always in the form (the step without scripts); with scripts the drawing writes them.
+// Step 5's fields (F2-G, DANOS3): each part's damages and its note, always in the form (the step without scripts); with scripts the drawing writes them.
 
 type Typed = Record<string, string | undefined>;
-type Field = HTMLInputElement | HTMLSelectElement;
 
-const KINDS = DAMAGE_KINDS.map((k) => ({ value: k.id, label: k.label }));
-const NAMED = "select[name], input[name]";
-// The editor's own note: it writes the zone's field, and is no field of the step itself (it names a form that is none).
+const NAMED = "input[name]";
+// The editor's own note: it writes the part's field, and is no field of the step itself (it names a form that is none).
 const NOTE = "damageNote";
 const NO_FORM = "ninguno";
 
 // The step's fields under a node, as a form would send them.
 function typedIn(root: ParentNode | null) {
   const typed: Record<string, string> = {};
-  for (const f of root?.querySelectorAll<Field>(NAMED) ?? [])
-    if (
-      isDamageField(f.name) &&
-      (f.type !== "checkbox" || f.matches(":checked"))
-    )
+  for (const f of root?.querySelectorAll<HTMLInputElement>(NAMED) ?? [])
+    if (isDamageField(f.name) && (f.type !== "checkbox" || f.checked))
       typed[f.name] = f.value;
   return typed;
 }
@@ -76,24 +80,59 @@ export const damagesIn = (form: HTMLFormElement | null) =>
 /** Marks written into a step's fields: what was marked in a draft that went (F2-F3). */
 export function putDamages(form: HTMLFormElement | null, text: string) {
   const fields = damageFields(damagesFrom(text));
-  for (const f of form?.querySelectorAll<Field>(NAMED) ?? [])
+  for (const f of form?.querySelectorAll<HTMLInputElement>(NAMED) ?? [])
     if (isDamageField(f.name)) write(f, fields[f.name] ?? "");
 }
 
-// From here the editor stands beside the drawing; under it, it is a sheet.
+// From here the editor opens by the part; under it, it is a sheet.
 const WIDE = "(min-width: 40rem)";
-const widened = (heard: () => void) => {
-  const media = matchMedia(WIDE);
-  media.addEventListener("change", heard);
-  return () => media.removeEventListener("change", heard);
+// What the pop-up takes beside a part, its gaps included.
+const POPUP = 384;
+
+const panel =
+  "surface-app z-popover border-2 border-border-strong bg-surface-paper text-ink shadow-lifted outline-none";
+
+// An open part: what it had, and where it stands for the pop-up.
+type Open = {
+  zone: string;
+  was: Mark | undefined;
+  anchor: { getBoundingClientRect: () => DOMRect };
+  side: "right" | "bottom";
 };
+
+// A part as the drawing shows it now: where it was tapped or, from the list or the keyboard, the first view that has it.
+function shapeOf(root: Element | null, zone: string, tapped?: Element) {
+  const seen = (el: Element) => el.getClientRects().length > 0;
+  const first = (within: Element | null | undefined) =>
+    [...(within?.querySelectorAll(`svg [data-zone="${zone}"]`) ?? [])].find(
+      seen,
+    );
+  if (!tapped?.isConnected || !seen(tapped)) return first(root);
+  return tapped.matches("[data-room]")
+    ? first(tapped.closest("svg")?.parentElement)
+    : tapped;
+}
+
+/** Over a phone's sheet, the part being marked and its name stay in sight. */
+function showOver(shape: Element | undefined, sheet: Element | null) {
+  if (!shape || !sheet) return;
+  const part = shape.getBoundingClientRect();
+  const room = innerHeight - sheet.clientHeight;
+  const [above, below] = [part.top - 120, part.bottom + 16 - room];
+  const by = below > 0 ? Math.min(below, above) : Math.min(0, above);
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (by) scrollBy({ top: by, behavior: calm ? "auto" : "smooth" });
+}
 
 export function DamageFields({
   drawing,
+  saved,
   fields,
   errors,
 }: {
   drawing: Drawing;
+  // The marks as saved: a damage of before stays only where one has it.
+  saved: Damages;
   // The step's fields as saved, or as a refused save sent them.
   fields: Typed;
   errors: FieldErrors;
@@ -101,20 +140,22 @@ export function DamageFields({
   const live = useHydrated();
   const uid = useId();
   const id = (name: string) => `${uid}-${name}`;
-  const wide = useSyncExternalStore(
-    widened,
-    () => matchMedia(WIDE).matches,
-    () => false,
-  );
+  const wide = useMedia(WIDE);
   const root = useRef<HTMLDivElement>(null);
-  const buttons = useRef(new Map<string, HTMLButtonElement>());
-  const zones: readonly string[] = DRAWINGS[drawing];
+  const parts = DRAWINGS[drawing].map((zone) => ({
+    zone,
+    kinds: offered(drawing, zone, saved),
+  }));
   const drawn = damagesText(
     typedDamages(
       Object.fromEntries(
-        [...zones.flatMap((z) => [kindField(z), noteField(z)]), NO_DAMAGE].map(
-          (name) => [name, fields[name]],
-        ),
+        [
+          ...parts.flatMap(({ zone, kinds }) => [
+            ...kinds.map((kind) => kindField(zone, kind)),
+            noteField(zone),
+          ]),
+          NO_DAMAGE,
+        ].map((name) => [name, fields[name]]),
       ),
     ),
   );
@@ -132,15 +173,18 @@ export function DamageFields({
   const value = damagesFrom(held);
   const marks = value ?? [];
   const none = value?.length === 0;
-  const [zone, setZone] = useState<string | null>(null);
+  const [open, setOpen] = useState<Open | null>(null);
+  const zone = open?.zone ?? null;
   // «Sin daños visibles» checked closes an editor left open on a part with nothing marked yet.
-  if (none && zone) setZone(null);
-  const [focused, setFocused] = useState<string | null>(null);
-  const [hovered, setHovered] = useState<string | null>(null);
+  if (none && open) setOpen(null);
+  // The part whose editor closed: the focus goes back to it.
+  const last = useRef<string | null>(null);
+  const sheet = useRef<HTMLDivElement>(null);
   const { pending } = useFormStatus();
-  // The list opened before the scripts stays open with them, until it is closed.
+  // The list opened before the scripts stays open with them, until it is closed; a drawing that did not come opens it.
   const list = useRef<HTMLDetailsElement>(null);
   const [listed, setListed] = useState(false);
+  const [undrawn, setUndrawn] = useState(false);
   useLayoutEffect(() => {
     if (list.current?.open) setListed(true);
   }, []);
@@ -155,48 +199,82 @@ export function DamageFields({
   // Read at the tap, from the fields: «Sin daños visibles» holds the drawing (F2-H3).
   const noneNow = () =>
     !!root.current?.querySelector(`[name="${NO_DAMAGE}"]:checked`);
-  const setKind = (z: string, kind: string) => {
-    if (kind) write(field(NO_DAMAGE), "");
-    write(field(kindField(z)), kind);
-    if (!kind) write(field(noteField(z)), "");
+  const setMark = (z: string, kinds: readonly DamageKind[], note = "") => {
+    if (kinds.length) write(field(NO_DAMAGE), "");
+    for (const kind of parts.find((p) => p.zone === z)?.kinds ?? [])
+      write(field(kindField(z, kind)), kinds.includes(kind) ? "1" : "");
+    write(field(noteField(z)), kinds.length ? note : "");
   };
-  const toZone = (z: string) =>
-    buttons.current.get(z)?.focus({ preventScroll: true });
-  const open = (z: string) => {
+  const toPart = (z: string | null) =>
+    root.current
+      ?.querySelector<HTMLElement>(`[data-part="${z}"]`)
+      ?.focus({ preventScroll: true });
+  /** The editor goes, keeping what was chosen or, unless `kept`, giving the part back what it had. */
+  const close = (kept: boolean) => {
+    if (!open) return;
+    if (!kept) setMark(open.zone, open.was?.kinds ?? [], open.was?.note);
+    last.current = open.zone;
+    setOpen(null);
+  };
+  const choose = (z: string, tapped?: Element) => {
     // A save on its way took the fields as they were: nothing is marked under it.
     if (pending || noneNow()) return;
-    setZone(z);
-    toZone(z);
+    // The open part again: closed, with nothing of this visit kept.
+    if (z === zone) return close(false);
+    const anchor = {
+      getBoundingClientRect: () =>
+        shapeOf(root.current, z, tapped)?.getBoundingClientRect() ??
+        new DOMRect(),
+    };
+    const { left, right } = anchor.getBoundingClientRect();
+    setOpen({
+      zone: z,
+      was: (typedDamages(typedIn(root.current)) ?? []).find(
+        (m) => m.zone === z,
+      ),
+      anchor,
+      side: right + POPUP <= innerWidth || left >= POPUP ? "right" : "bottom",
+    });
+    toPart(z);
   };
-  const editing = zone ? marks.find((m) => m.zone === zone) : undefined;
-  const editor = zone && (
+  const back = (e: Event) => {
+    e.preventDefault();
+    toPart(last.current);
+  };
+  const editor = open && (
     <Editor
-      key={zone}
-      zone={zone}
-      mark={editing}
+      key={open.zone}
+      zone={open.zone}
+      hint={zoneHint(drawing, open.zone)}
+      kinds={parts.find((p) => p.zone === open.zone)?.kinds ?? []}
+      mark={marks.find((m) => m.zone === open.zone)}
       sheet={!wide}
       problem={errors[NOTE]}
-      onKind={(kind) => setKind(zone, kind)}
-      onNote={(note) => write(field(noteField(zone)), note)}
-      onDone={() => {
-        setZone(null);
-        // The sheet gives the focus back by itself; the panel's goes to the zone it was about.
-        if (wide) toZone(zone);
-      }}
+      onShown={() =>
+        !wide && showOver(shapeOf(root.current, open.zone), sheet.current)
+      }
+      onMark={(kinds, note) => setMark(open.zone, kinds, note)}
+      onClose={close}
     />
   );
 
   // Seguir with nothing marked: the drawing and «Sin daños visibles» are marked a moment (docs/forms.md).
   const missing = !!errors[STEP_PROBLEM];
+  const beside = !fromCorners(drawing);
   return (
-    <div ref={root} className="grid gap-6">
+    // Under an open sheet the page gets room to scroll: its last parts rise over it too.
+    <div ref={root} className={cn("grid gap-6", open && !wide && "pb-[50svh]")}>
       {/* The drawing these fields are of: the server refuses another type's (saveStep). */}
       <input type="hidden" name="drawing" value={drawing} />
       <div
         data-step-missing={missing || undefined}
-        className="grid gap-6 sm:grid-cols-[minmax(0,20.5rem)_minmax(0,1fr)] sm:items-start"
+        className={cn(
+          "grid grid-cols-[minmax(0,1fr)] gap-6",
+          beside &&
+            "sm:grid-cols-[minmax(0,20.5rem)_minmax(0,1fr)] sm:items-start",
+        )}
       >
-        <div className="grid gap-2">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
           <p id={id("nota")} className="grid text-app-label text-ink-muted">
             <span
               className={cn("[grid-area:1/1]", !live && !none && "invisible")}
@@ -212,221 +290,259 @@ export function DamageFields({
             )}
           </p>
           {/* On a phone the drawing takes the screen's whole width: room for a thumb on its small parts. */}
-          <div className="-mx-4 sm:mx-0">
-            <div
-              data-drawing
-              className={cn(
-                "relative mx-auto w-full max-w-104 sm:max-w-none",
-                none && "cursor-not-allowed opacity-50",
-              )}
-            >
-              <VehicleDrawing
-                drawing={drawing}
-                marks={marks}
-                active={zone}
-                focused={focused}
-                hovered={none ? null : hovered}
-                onZone={none || !live ? undefined : open}
-                onHover={none ? undefined : setHovered}
-              />
-              {live &&
-                zones.map((z) => {
-                  const m = marks.find((x) => x.zone === z);
-                  return (
-                    <button
-                      key={z}
-                      ref={(el) => {
-                        if (el) buttons.current.set(z, el);
-                        else buttons.current.delete(z);
-                      }}
-                      type="button"
-                      style={zoneAt(drawing, z)}
-                      // Off, not disabled: the keyboard still reaches each part and hears why.
-                      aria-disabled={none || undefined}
-                      aria-describedby={none ? id("nota") : undefined}
-                      // A tap leaves no ring: only the keyboard's focus is drawn.
-                      onFocus={(e) =>
-                        e.currentTarget.matches(":focus-visible") &&
-                        setFocused(z)
-                      }
-                      onBlur={() => setFocused(null)}
-                      onClick={() => open(z)}
-                      className="pointer-events-none sr-only"
-                    >
-                      {zoneLabel(z)}
-                      {m && `: ${kindLabel(m.kind).toLowerCase()}`}
-                    </button>
-                  );
-                })}
-            </div>
+          <div
+            data-drawing
+            className={cn(
+              "-mx-4 sm:mx-0",
+              !beside && "lg:-mx-4",
+              none && "cursor-not-allowed opacity-50",
+            )}
+          >
+            <VehicleDrawing
+              drawing={drawing}
+              marks={marks}
+              pick={{
+                live,
+                held: none,
+                describedBy: id("nota"),
+                active: zone,
+                onZone: choose,
+              }}
+              onFailed={() => {
+                setListed(true);
+                setUndrawn(true);
+              }}
+            />
           </div>
           <div className="@container relative grid min-h-6">
-            <p
-              aria-hidden="true"
-              data-zone-focused
-              className="text-center text-app-label font-bold [grid-area:1/1]"
-            >
-              {focused && zoneLabel(focused)}
-            </p>
             {/* The marks' fields: a list of the parts before the scripts, folded under the drawing so their arrival moves nothing (F2-J5). */}
             <details
               ref={list}
               hidden={live && !listed}
               open={
-                zones.some(
-                  (z) =>
-                    errors[kindField(z)] ||
-                    errors[noteField(z)] ||
-                    (missing && fields[kindField(z)]),
-                ) || undefined
+                undrawn ||
+                parts.some(
+                  ({ zone, kinds }) =>
+                    errors[kindField(zone)] ||
+                    errors[noteField(zone)] ||
+                    (missing && kinds.some((k) => fields[kindField(zone, k)])),
+                ) ||
+                undefined
               }
-              onToggle={(e) => !e.currentTarget.open && setListed(false)}
-              className="[grid-area:1/1]"
+              onToggle={(e) =>
+                !e.currentTarget.open && !undrawn && setListed(false)
+              }
             >
               <summary className="absolute -top-2.5 left-1/2 flex min-h-tap w-max -translate-x-1/2 cursor-pointer items-center rounded-pill px-3 font-bold underline underline-offset-4 focus-visible:outline-3 focus-visible:outline-focus">
                 Marcar en una lista
               </summary>
               <div className="grid gap-5 pt-10">
                 <p className="text-app-label text-ink-muted">
-                  Elija el daño de cada parte que tenga uno, con una nota si
-                  hace falta.
+                  Elija los daños de cada parte que tenga alguno, con una nota
+                  si hace falta.
                 </p>
-                <ul className="divide-y-2 divide-border-subtle rounded-control border-2 border-border-strong bg-surface-raised">
-                  {zones.map((z) => {
-                    const name = zoneLabel(z);
+                <div className="grid gap-3">
+                  {parts.map(({ zone: z, kinds }) => {
                     const kindError = errors[kindField(z)];
                     const noteError = errors[noteField(z)];
+                    const hint = zoneHint(drawing, z);
                     return (
-                      <li key={z} className="grid gap-2 p-3">
-                        <span className="font-bold">{name}</span>
-                        <div className="grid gap-1.5">
-                          <Select
-                            // A refused save resets the form: a select goes back to the value it was mounted with.
-                            key={fields[kindField(z)] ?? ""}
-                            id={id(kindField(z))}
-                            name={kindField(z)}
-                            aria-label={`${name}: daño`}
-                            placeholder="Sin daño"
-                            clearable
-                            advance={false}
-                            options={KINDS}
-                            defaultValue={fields[kindField(z)] ?? ""}
-                            invalid={!!kindError}
-                            describedBy={
-                              kindError && id(`${kindField(z)}-error`)
-                            }
-                          />
-                          {kindError && (
-                            <FieldError id={id(`${kindField(z)}-error`)}>
-                              {kindError}
-                            </FieldError>
-                          )}
-                        </div>
-                        <div className="grid gap-1.5">
-                          <Input
-                            id={id(noteField(z))}
-                            name={noteField(z)}
-                            aria-label={`${name}: nota`}
-                            placeholder="Nota (opcional)"
-                            autoComplete="off"
-                            maxLength={DAMAGE_NOTE_MAX}
-                            defaultValue={fields[noteField(z)] ?? ""}
-                            aria-invalid={noteError ? true : undefined}
-                            aria-describedby={
-                              noteError && id(`${noteField(z)}-error`)
-                            }
-                          />
-                          {noteError && (
-                            <FieldError id={id(`${noteField(z)}-error`)}>
-                              {noteError}
-                            </FieldError>
-                          )}
-                        </div>
-                      </li>
+                      <fieldset
+                        key={z}
+                        aria-describedby={
+                          cn(
+                            hint && id(`${z}-hint`),
+                            kindError && id(`${z}-error`),
+                          ) || undefined
+                        }
+                        className="grid min-w-0 gap-2 rounded-control border-2 border-border-strong bg-surface-paper p-3"
+                      >
+                        <legend className="sr-only">{zoneLabel(z)}</legend>
+                        <p aria-hidden="true" className="font-bold">
+                          {zoneLabel(z)}
+                        </p>
+                        {hint && (
+                          <p
+                            id={id(`${z}-hint`)}
+                            className="-mt-1.5 text-app-label text-ink-muted"
+                          >
+                            {hint}
+                          </p>
+                        )}
+                        <OptionTiles>
+                          {kinds.map((kind) => {
+                            const name = kindField(z, kind);
+                            const checked = fields[name] === "1";
+                            return (
+                              <OptionCheckbox
+                                key={kind}
+                                label={kindLabel(kind)}
+                                input={
+                                  <input
+                                    // A refused save resets the form: a checkbox goes back to what it was mounted with.
+                                    key={String(checked)}
+                                    type="checkbox"
+                                    name={name}
+                                    value="1"
+                                    defaultChecked={checked}
+                                    className="sr-only"
+                                  />
+                                }
+                              />
+                            );
+                          })}
+                        </OptionTiles>
+                        {kindError && (
+                          <FieldError id={id(`${z}-error`)}>
+                            {kindError}
+                          </FieldError>
+                        )}
+                        <Input
+                          name={noteField(z)}
+                          aria-label={`${zoneLabel(z)}: nota`}
+                          placeholder="Nota (opcional)"
+                          autoComplete="off"
+                          maxLength={DAMAGE_NOTE_MAX}
+                          defaultValue={fields[noteField(z)] ?? ""}
+                          aria-invalid={noteError ? true : undefined}
+                          aria-describedby={
+                            noteError && id(`${noteField(z)}-error`)
+                          }
+                        />
+                        {noteError && (
+                          <FieldError id={id(`${noteField(z)}-error`)}>
+                            {noteError}
+                          </FieldError>
+                        )}
+                      </fieldset>
                     );
                   })}
-                </ul>
+                </div>
               </div>
             </details>
           </div>
         </div>
-        <div className="grid gap-5">
-          {!zone && (
-            <p className="rounded-control border-2 border-dashed border-border-field px-4 py-5 text-ink-muted max-sm:hidden noscript:hidden">
-              Al tocar una parte, aquí elige qué daño tiene.
+        <section aria-labelledby={id("marcados")} className="grid gap-2">
+          <h3 id={id("marcados")} className="text-app-label font-bold">
+            Marcados{marks.length > 0 && ` (${marks.length})`}
+          </h3>
+          {marks.length ? (
+            <ul className="divide-y-2 divide-border-subtle overflow-hidden rounded-control border-2 border-border-strong bg-surface-raised">
+              {marks.map((m, i) => (
+                <li key={m.zone} className="flex items-stretch">
+                  <button
+                    type="button"
+                    disabled={!live}
+                    onClick={() => choose(m.zone)}
+                    aria-label={`Cambiar ${zoneLabel(m.zone)}: ${kindsLabel(m.kinds).toLowerCase()}`}
+                    className="flex min-h-tap-lg min-w-0 flex-1 cursor-pointer items-center gap-3 px-3 py-2 text-left hover:bg-surface-paper focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-focus active:bg-surface-sunken"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="grid size-7 shrink-0 place-items-center rounded-pill bg-danger numeric text-app-label font-bold text-danger-ink"
+                    >
+                      {i + 1}
+                    </span>
+                    <span className="grid min-w-0 gap-0.5">
+                      <span className="leading-tight font-bold">
+                        {zoneLabel(m.zone)}
+                      </span>
+                      <span className="text-app-label text-ink-muted">
+                        {kindsLabel(m.kinds)}
+                        {m.note && ` · ${m.note}`}
+                      </span>
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!live}
+                    onClick={() => {
+                      setMark(m.zone, []);
+                      // Its row goes: the focus stays in the step, on the part it was.
+                      toPart(m.zone);
+                    }}
+                    aria-label={`Quitar: ${zoneLabel(m.zone)}`}
+                    className="grid w-tap-lg shrink-0 cursor-pointer place-items-center border-l-2 border-border-subtle text-ink-muted hover:bg-surface-paper hover:text-danger focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-focus active:bg-surface-sunken"
+                  >
+                    <X aria-hidden="true" weight="bold" className="size-5" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-ink-muted">
+              {none ? "Ninguno: sin daños visibles." : "Ninguno todavía."}
             </p>
           )}
-          {wide
-            ? editor
-            : zone && (
-                <Dialog.Root open onOpenChange={(o) => !o && setZone(null)}>
-                  <Dialog.Portal>
-                    <Dialog.Overlay className="fixed inset-0 z-popover bg-surface-inverse/60 data-[state=closed]:animate-fade-out data-[state=open]:animate-fade-in" />
-                    <Dialog.Content
-                      data-step-fields
-                      aria-describedby={undefined}
-                      className="surface-app fixed inset-x-0 bottom-0 z-popover max-h-[calc(100svh-2rem)] w-full overflow-y-auto rounded-t-panel border-2 border-border-strong bg-surface-paper px-5 pt-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] text-ink shadow-lifted outline-none data-[state=closed]:animate-sheet-out data-[state=open]:animate-sheet-in"
-                    >
-                      {editor}
-                    </Dialog.Content>
-                  </Dialog.Portal>
-                </Dialog.Root>
-              )}
-          <section aria-labelledby={id("marcados")} className="grid gap-2">
-            <h3 id={id("marcados")} className="text-app-label font-bold">
-              Marcados{marks.length > 0 && ` (${marks.length})`}
-            </h3>
-            {marks.length ? (
-              <ul className="divide-y-2 divide-border-subtle overflow-hidden rounded-control border-2 border-border-strong bg-surface-raised">
-                {marks.map((m, i) => (
-                  <li key={m.zone} className="flex items-stretch">
-                    <button
-                      type="button"
-                      disabled={!live}
-                      onClick={() => open(m.zone)}
-                      aria-label={`Cambiar ${zoneLabel(m.zone)}: ${kindLabel(m.kind).toLowerCase()}`}
-                      className="flex min-h-tap-lg min-w-0 flex-1 cursor-pointer items-center gap-3 px-3 py-2 text-left hover:bg-surface-paper focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-focus active:bg-surface-sunken"
-                    >
-                      <span
-                        aria-hidden="true"
-                        className="grid size-7 shrink-0 place-items-center rounded-pill bg-danger numeric text-app-label font-bold text-danger-ink"
-                      >
-                        {i + 1}
-                      </span>
-                      <span className="grid min-w-0 gap-0.5">
-                        <span className="leading-tight font-bold">
-                          {zoneLabel(m.zone)}
-                        </span>
-                        <span className="text-app-label text-ink-muted">
-                          {kindLabel(m.kind)}
-                          {m.note && ` · ${m.note}`}
-                        </span>
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={!live}
-                      onClick={() => {
-                        setKind(m.zone, "");
-                        // Its row goes: the focus stays in the step, on the zone it was.
-                        toZone(m.zone);
-                      }}
-                      aria-label={`Quitar: ${zoneLabel(m.zone)}`}
-                      className="grid w-tap-lg shrink-0 cursor-pointer place-items-center border-l-2 border-border-subtle text-ink-muted hover:bg-surface-paper hover:text-danger focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-focus active:bg-surface-sunken"
-                    >
-                      <X aria-hidden="true" weight="bold" className="size-5" />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-ink-muted">
-                {none ? "Ninguno: sin daños visibles." : "Ninguno todavía."}
-              </p>
-            )}
-          </section>
-        </div>
+        </section>
       </div>
+      {wide ? (
+        <Popover.Root open={!!open} onOpenChange={(o) => !o && close(true)}>
+          {open && <Popover.Anchor virtualRef={{ current: open.anchor }} />}
+          <Popover.Portal>
+            <Popover.Content
+              data-step-fields
+              aria-label={zone ? zoneLabel(zone) : undefined}
+              side={open?.side}
+              sideOffset={12}
+              collisionPadding={16}
+              onCloseAutoFocus={back}
+              onEscapeKeyDown={(e) => {
+                e.preventDefault();
+                close(false);
+              }}
+              // A part answers its own tap: another one opens, the open one closes.
+              onInteractOutside={(e) =>
+                e.target instanceof Element &&
+                e.target.closest("[data-zone], [data-part]") &&
+                e.preventDefault()
+              }
+              className={cn(
+                panel,
+                "max-h-(--radix-popover-content-available-height) w-[min(22rem,calc(100vw-2rem))] animate-pop-in overflow-y-auto rounded-panel p-4",
+              )}
+            >
+              {editor}
+            </Popover.Content>
+          </Popover.Portal>
+        </Popover.Root>
+      ) : (
+        open && (
+          <Dialog.Root open onOpenChange={(o) => !o && close(true)}>
+            <Dialog.Portal>
+              {/* Clear: the part being marked is looked at while its damages are chosen. */}
+              <Dialog.Overlay className="fixed inset-0 z-popover" />
+              <Dialog.Content
+                ref={sheet}
+                data-step-fields
+                aria-describedby={undefined}
+                onCloseAutoFocus={back}
+                onEscapeKeyDown={(e) => {
+                  e.preventDefault();
+                  close(false);
+                }}
+                // A part tapped over the sheet answers as on the drawing; anywhere else keeps what was chosen.
+                onPointerDownOutside={(e) => {
+                  const { clientX, clientY } = e.detail.originalEvent;
+                  const shape = document
+                    .elementsFromPoint(clientX, clientY)
+                    .find((el) => el.matches("[data-zone]"));
+                  const next = shape?.getAttribute("data-zone");
+                  if (!shape || !next) return;
+                  e.preventDefault();
+                  choose(next, shape);
+                }}
+                className={cn(
+                  panel,
+                  "fixed inset-x-0 bottom-0 max-h-[calc(100svh-2rem)] w-full overflow-y-auto rounded-t-panel px-5 pt-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] data-[state=closed]:animate-sheet-out data-[state=open]:animate-sheet-in",
+                )}
+              >
+                {editor}
+              </Dialog.Content>
+            </Dialog.Portal>
+          </Dialog.Root>
+        )
+      )}
       {/* One checkbox, with scripts and without: each side excludes the other, both ways (R8, F2-H3). */}
       <div className="sm:max-w-82">
         <NoneChoice
@@ -434,11 +550,7 @@ export function DamageFields({
           label="Sin daños visibles"
           defaultChecked={fields[NO_DAMAGE] === "1"}
           held={marks.length > 0}
-          heldNote={
-            marks.length === 1
-              ? "Para elegirlo, quite primero el daño marcado."
-              : `Para elegirlo, quite primero los ${marks.length} daños marcados.`
-          }
+          heldNote="Para elegirlo, quite primero lo marcado."
           missing={missing}
           holds={() => !!typedDamages(typedIn(root.current))?.length}
         />
@@ -447,45 +559,47 @@ export function DamageFields({
   );
 }
 
-// A zone's kind and note: a sheet's content on a phone, a panel beside the drawing from a tablet.
+// A part's damages and its note: a sheet's content on a phone, a pop-up's by the part from a tablet.
 function Editor({
   zone,
+  hint,
+  kinds,
   mark,
   sheet,
   problem,
-  onKind,
-  onNote,
-  onDone,
+  onShown,
+  onMark,
+  onClose,
 }: {
   zone: string;
+  // What the part takes in, where its name alone leaves a doubt.
+  hint: string | undefined;
+  kinds: readonly DamageKind[];
   mark: Mark | undefined;
   sheet: boolean;
   // A paste that does not fit the note, said by the step's form.
   problem: string | undefined;
-  onKind: (kind: string) => void;
-  onNote: (note: string) => void;
-  onDone: () => void;
+  // Once it is on the page.
+  onShown: () => void;
+  onMark: (kinds: DamageKind[], note?: string) => void;
+  onClose: (kept: boolean) => void;
 }) {
   const Title = sheet ? Dialog.Title : "h3";
-  const note = useId();
-  const kinds = useRef<HTMLDivElement>(null);
-  // Beside the drawing, the keyboard goes straight to the kinds: the other zones' buttons stand between.
-  useEffect(() => {
-    if (!sheet)
-      (
-        kinds.current?.querySelector<HTMLElement>("[aria-pressed=true]") ??
-        kinds.current?.querySelector("button")
-      )?.focus({ preventScroll: true });
-  }, [sheet]);
+  const uid = useId();
+  const tiles = useRef<HTMLDivElement>(null);
+  const note = useRef<HTMLInputElement>(null);
+  const chosen = mark?.kinds ?? [];
+  // The keyboard goes straight to the damages: the other parts' buttons stand between.
+  const shown = useEffectEvent(() => {
+    (
+      tiles.current?.querySelector<HTMLElement>("[aria-pressed=true]") ??
+      tiles.current?.querySelector("button")
+    )?.focus({ preventScroll: true });
+    onShown();
+  });
+  useEffect(() => shown(), []);
   return (
-    <div
-      data-zone-editor
-      className={cn(
-        "grid gap-4",
-        !sheet &&
-          "rounded-control border-2 border-border-strong bg-surface-raised p-4",
-      )}
-    >
+    <div data-zone-editor className="grid gap-4">
       <div className="grid gap-1">
         <p className="text-app-meta font-bold tracking-[0.12em] text-ink-muted uppercase">
           Daño en
@@ -493,27 +607,33 @@ function Editor({
         <Title className="font-display text-app-heading font-extrabold text-balance">
           {zoneLabel(zone)}
         </Title>
+        {hint && <p className="text-app-label text-ink-muted">{hint}</p>}
       </div>
-      <OptionTiles ref={kinds} role="group" aria-label="Tipo de daño">
-        {DAMAGE_KINDS.map((k) => (
+      <OptionTiles ref={tiles} role="group" aria-label="Daños">
+        {kinds.map((kind) => (
           <OptionButton
-            key={k.id}
-            pressed={mark?.kind === k.id}
-            onClick={() => onKind(k.id)}
+            key={kind}
+            pressed={chosen.includes(kind)}
+            // The note waits in its field while no damage is chosen.
+            onClick={() =>
+              onMark(
+                kinds.filter((k) => chosen.includes(k) !== (k === kind)),
+                note.current?.value,
+              )
+            }
           >
-            {k.label}
+            {kindLabel(kind)}
           </OptionButton>
         ))}
       </OptionTiles>
-      {/* Drawn before a kind too, so choosing one moves nothing: the sheet keeps its height. */}
+      {/* Drawn before a damage too, so choosing one moves nothing: the sheet keeps its height. */}
       <div className="grid gap-1.5">
-        <label htmlFor={note} className="text-app-label font-bold">
+        <label htmlFor={uid} className="text-app-label font-bold">
           Nota <span className="font-normal text-ink-muted">(opcional)</span>
         </label>
         <Input
-          // A new mark starts its note empty.
-          key={mark ? "mark" : "none"}
-          id={note}
+          ref={note}
+          id={uid}
           name={NOTE}
           form={NO_FORM}
           disabled={!mark}
@@ -521,19 +641,19 @@ function Editor({
           maxLength={DAMAGE_NOTE_MAX}
           defaultValue={mark?.note ?? ""}
           placeholder={
-            mark ? "Ej.: abajo, cerca de la manija" : "Elija primero el daño"
+            mark ? "Ej.: abajo, cerca de la orilla" : "Elija primero el daño"
           }
-          onChange={(e) => onNote(e.currentTarget.value)}
+          onChange={(e) => onMark(chosen, e.currentTarget.value)}
           // Enter here is «Listo», never the step's «Seguir».
           onKeyDown={(e) => {
             if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
             e.preventDefault();
-            onDone();
+            onClose(true);
           }}
           aria-invalid={problem ? true : undefined}
-          aria-describedby={problem && `${note}-error`}
+          aria-describedby={problem && `${uid}-error`}
         />
-        {problem && <FieldError id={`${note}-error`}>{problem}</FieldError>}
+        {problem && <FieldError id={`${uid}-error`}>{problem}</FieldError>}
       </div>
       <div className="flex flex-wrap justify-end gap-2 border-t-2 border-border-subtle pt-4">
         {mark && (
@@ -542,17 +662,32 @@ function Editor({
             variant="outline"
             size="md"
             onClick={() => {
-              onKind("");
-              // «Quitar» goes with the mark: the focus stays in the editor, on its first kind.
-              kinds.current?.querySelector("button")?.focus();
+              if (note.current) note.current.value = "";
+              onMark([]);
+              // «Quitar» goes with the mark: the focus stays in the editor, on its first damage.
+              tiles.current?.querySelector("button")?.focus();
             }}
-            className="mr-auto"
+            className="mr-auto px-4"
           >
             <Trash aria-hidden="true" weight="bold" />
             Quitar
           </Button>
         )}
-        <Button type="button" variant="ink" size="md" onClick={onDone}>
+        <Button
+          type="button"
+          variant="outline"
+          size="md"
+          onClick={() => onClose(false)}
+          className="px-4"
+        >
+          Cancelar
+        </Button>
+        <Button
+          type="button"
+          variant="ink"
+          size="md"
+          onClick={() => onClose(true)}
+        >
           Listo
         </Button>
       </div>

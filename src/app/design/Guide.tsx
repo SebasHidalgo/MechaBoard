@@ -24,7 +24,10 @@ import { Money } from "@/components/domain/money";
 import { OrderStateChip } from "@/components/domain/order-state-chip";
 import { PlateBadge } from "@/components/domain/plate-badge";
 import { QuoteLine } from "@/components/domain/quote-line";
-import { VehicleDrawing } from "@/components/domain/vehicle-drawing/VehicleDrawing";
+import {
+  fromCorners,
+  VehicleDrawing,
+} from "@/components/domain/vehicle-drawing/VehicleDrawing";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -38,10 +41,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { Toaster, toast } from "@/components/ui/toast";
 import { Wordmark } from "@/components/ui/wordmark";
 import { CONTRAST_PAIRS, contrastRatio } from "@/lib/contrast";
-import { DRAWINGS, type Drawing, type Mark } from "@/lib/damage";
+import { DRAWINGS, type Drawing, kindsOf, type Mark } from "@/lib/damage";
 import { board } from "@/lib/sample";
 import { STALE_VERSION } from "@/lib/stale-action";
 import { ORDER_STATES } from "@/lib/tokens";
+import { useHydrated } from "@/lib/use-hydrated";
 import { cn } from "@/lib/utils";
 import { Dates } from "./Dates";
 import { Lists } from "./Lists";
@@ -238,8 +242,25 @@ function sampleMarks(drawing: Drawing): Mark[] {
   const zones = DRAWINGS[drawing];
   return [1, Math.floor(zones.length / 2), zones.length - 1].map((i) => ({
     zone: zones[i],
-    kind: "scratch",
+    kinds: kindsOf(drawing, zones[i]).slice(0, 2),
   }));
+}
+// A drawing as step 5 has it, without its editor: a part opens at a tap, and closes at the next.
+function SampleDrawing({ drawing }: { drawing: Drawing }) {
+  const live = useHydrated();
+  const [active, setActive] = useState<string | null>(null);
+  return (
+    <VehicleDrawing
+      drawing={drawing}
+      marks={sampleMarks(drawing)}
+      pick={{
+        live,
+        held: false,
+        active,
+        onZone: (zone) => setActive(zone === active ? null : zone),
+      }}
+    />
+  );
 }
 
 const noop = () => () => {};
@@ -1097,21 +1118,29 @@ export function Guide({ today }: { today: string }) {
         </ul>
         <Sub>Dibujos para marcar daños</Sub>
         <Note>
-          Cada tipo de vehículo desplegado: el techo al centro, el frente
-          arriba, atrás abajo y un costado a cada lado. Se muestran al ancho de
-          un teléfono, con tres marcas de ejemplo.
+          El automóvil, el SUV, el panel y el pickup, desde sus cuatro esquinas:
+          dos vistas y «Ver el otro lado» en un teléfono, las cuatro desde 1024
+          px. Los demás tipos, desplegados: el techo al centro, el frente
+          arriba, atrás abajo y un costado a cada lado. Cada uno lleva tres
+          marcas de ejemplo.
         </Note>
-        <div className="grid gap-x-8 gap-y-10 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-x-8 gap-y-10 sm:grid-cols-2 xl:grid-cols-3">
           {DRAWING_NAMES.map(([drawing, name]) => (
-            <figure key={drawing}>
+            <figure
+              key={drawing}
+              className={cn(fromCorners(drawing) && "col-span-full max-w-3xl")}
+            >
               <figcaption className="mb-3 text-app-heading font-bold">
                 {name}
               </figcaption>
-              <div data-drawing={drawing} className="max-w-[20.5rem]">
-                <VehicleDrawing
-                  drawing={drawing}
-                  marks={sampleMarks(drawing)}
-                />
+              <div
+                data-drawing={drawing}
+                className={cn(
+                  "max-sm:-mx-4",
+                  !fromCorners(drawing) && "sm:max-w-[20.5rem]",
+                )}
+              >
+                <SampleDrawing drawing={drawing} />
               </div>
             </figure>
           ))}

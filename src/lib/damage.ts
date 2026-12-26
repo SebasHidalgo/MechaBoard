@@ -252,6 +252,22 @@ export function zoneLabel(zone: string) {
   return `${name} ${which}${feminine ? "a" : "o"}${after}`;
 }
 
+// What a part takes in, where its name alone leaves a doubt; the drawings of before name all of theirs.
+const HOLDS: Record<string, string> = {
+  front: "Con la parrilla y el búmper.",
+  trunk: "La tapa completa, por arriba y por atrás.",
+  rear: "Con el búmper y el panel que lo rodea.",
+  "van front": "Con la tapa del motor, la parrilla y el búmper.",
+  "pickup roof": "Con la parte de atrás de la cabina.",
+  "suv rear_window": "Todos los de ese lado, detrás del delantero.",
+  "van rear_window": "Todos los de ese lado, detrás del delantero.",
+};
+export function zoneHint(drawing: Drawing, zone: string): string | undefined {
+  const part = zone.replace(/^(left|right)_/, "");
+  if (BY_PART.includes(drawing))
+    return HOLDS[`${drawing} ${part}`] ?? HOLDS[part];
+}
+
 /** A part's damage as its checkbox; without one, the part's damages together (what a refusal names). */
 export const kindField = (zone: string, kind?: DamageKind) =>
   `kind_${zone}${kind ? `-${kind}` : ""}`;

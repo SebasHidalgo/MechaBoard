@@ -625,7 +625,10 @@ describe("removing and opening (F2-I, R9, R12, R16)", () => {
     if (typeof hood !== "object") throw new Error(String(hood));
     await receiveAsOwner(owner, "id = $1", [d.id]);
     for (const [ctx, form] of [
-      [shop.ctx.reception, { drawing: "car", "kind_left_front_door-dent": "1" }],
+      [
+        shop.ctx.reception,
+        { drawing: "car", "kind_left_front_door-dent": "1" },
+      ],
       [shop.ctx.owner, { drawing: "car", noDamage: "1" }],
     ] as const)
       expect(

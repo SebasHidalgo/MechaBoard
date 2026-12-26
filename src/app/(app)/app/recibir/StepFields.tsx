@@ -293,6 +293,7 @@ export function StepFields({
           )}
           <DamageFields
             drawing={drawing}
+            saved={damagesFrom(saved.damages)}
             fields={sent ?? damageFields(damagesFrom(saved.damages))}
             errors={errors}
           />

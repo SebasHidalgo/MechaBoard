@@ -77,7 +77,7 @@ test("two phones on the damages' step: a mark made on one appears on the other; 
   await expect(roof).toBeVisible();
   await lucia.goto(stepUrl(d.id));
   await expect(running(lucia)).toBeVisible();
-  await mark(lucia, "tailgate", "Compuerta", "Quebrado");
+  await mark(lucia, "tailgate", "Compuerta", "Óxido");
   // Each render of the step carries a new token: the owner's page has it once her save reached it.
   const token = owner.locator('input[name="formToken"]');
   const before = await token.inputValue();
@@ -101,7 +101,7 @@ test("two phones on the damages' step: a mark made on one appears on the other; 
   await owner.getByRole("button", { name: "Ver cambios" }).click();
   const dialog = owner.getByRole("dialog");
   await expect(dialog).toContainText("Daños");
-  await expect(dialog).toContainText("Compuerta: quebrado");
+  await expect(dialog).toContainText("Compuerta: óxido");
   await expect(dialog).toContainText("Techo: rayón");
   await dialog.getByRole("button", { name: "Guardar lo mío" }).click();
   await expect(toast(owner, "status", "Se guardó lo suyo.")).toBeVisible();
@@ -164,7 +164,7 @@ test("both save the damages at once, on phones: the dialog, and «Usar lo de …
   });
 });
 
-test("on a computer, a zone's editor open beside the drawing is never drawn over, wherever the cursor is", async ({
+test("on a computer, a part's editor open over the drawing is never drawn over, with nothing chosen in it yet", async ({
   browser,
 }) => {
   const t = await team("panel");
@@ -176,14 +176,13 @@ test("on a computer, a zone's editor open beside the drawing is never drawn over
   await expect(running(owner)).toBeVisible();
   await expect(running(lucia)).toBeVisible();
 
-  // The roof's editor open, then a click on the page's own words: the cursor is in no field.
+  // The roof's editor open, and the cursor in no field, nor on it: Safari leaves a tapped button without the focus.
   await tap(owner, "roof");
-  const kinds = owner.getByRole("group", { name: "Tipo de daño" });
+  const kinds = owner.getByRole("group", { name: "Daños", exact: true });
   await expect(kinds).toBeVisible();
-  await owner
-    .getByRole("heading", { level: 2, name: "Daños visibles" })
-    .click();
-  await expect(kinds.getByRole("button", { name: "Rayón" })).not.toBeFocused();
+  await owner.evaluate(() =>
+    (document.activeElement as HTMLElement | null)?.blur(),
+  );
   await mark(lucia, "trunk", "Maletero", "Golpe");
   const token = owner.locator('input[name="formToken"]');
   const before = await token.inputValue();

@@ -726,7 +726,8 @@ export async function saveStep(
     // A page that showed another type's drawing names zones this one lacks: refused, never left out in silence.
     if (step === 5 && form.drawing !== drawing)
       return { ok: false, codes: ["recepcion.dibujo"] };
-    const fields = typed ?? fieldsOf(step, form, { drawing, was: d.damages }, moving);
+    const fields =
+      typed ?? fieldsOf(step, form, { drawing, was: d.damages }, moving);
     if (!fields || Array.isArray(fields))
       return { ok: false, codes: fields ?? [] };
     // The five photos or «none» with its reason, never both (R9; the database's MB041, MB042).

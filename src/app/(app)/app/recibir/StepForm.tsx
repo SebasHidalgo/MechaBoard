@@ -277,13 +277,13 @@ export function StepForm({
     setDrawn((n) => n + 1);
     setDropped(state);
   };
-  // In the step's fields, or in a sheet of theirs (a zone's editor on a phone, drawn outside the form).
+  // In the step's fields, or in a panel of theirs (a part's editor, drawn outside the form).
   const within = (el: Element | null) =>
     !!el &&
     (!!fields.current?.contains(el) || !!el.closest("[data-step-fields]"));
-  // Someone is on the step's fields: the cursor in them, or a zone's editor open beside the drawing.
+  // Someone is on the step's fields: the cursor in them, or a part's editor open.
   const editing = (el: Element | null) =>
-    within(el) || !!fields.current?.querySelector("[data-zone-editor]");
+    within(el) || !!document.querySelector("[data-zone-editor]");
   // What someone saved is what is here: the newer revision, and nothing to choose or save.
   const settled = (newer: { revision: number; initial: StepValues }) => {
     if (!sameStep(step, valuesIn(form.current), newer.initial)) return false;

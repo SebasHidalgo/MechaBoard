@@ -955,7 +955,12 @@ describe("moving between the steps (F2-I3)", () => {
     // A change in a list is written.
     expect(
       landing(
-        await moved(id, 5, { drawing: "car", "kind_hood-dent": "1" }, { ir: "6" }),
+        await moved(
+          id,
+          5,
+          { drawing: "car", "kind_hood-dent": "1" },
+          { ir: "6" },
+        ),
       ),
     ).toBe(to(id, 6));
     expect(await draft(id)).toMatchObject({
@@ -1123,9 +1128,10 @@ describe("the damages' step (F2-G)", () => {
     ]);
     const now = (await draftById(shop.ctx.owner, id))?.damages;
     expect(now).toEqual([{ zone: "roof", kinds: ["other"], note: "Hundido" }]);
-    expect(
-      await saved(id, 5, { "kind_hood-other": "1" }),
-    ).toMatchObject({ ok: false, fieldErrors: { kind_hood: expect.any(String) } });
+    expect(await saved(id, 5, { "kind_hood-other": "1" })).toMatchObject({
+      ok: false,
+      fieldErrors: { kind_hood: expect.any(String) },
+    });
     await saved(id, 5, {
       "kind_roof-other": "1",
       note_roof: "Hundido",
@@ -1344,9 +1350,9 @@ describe("the damages' step (F2-G)", () => {
           ...fields,
         }),
       ).catch((e: unknown) => e);
-    expect(landing(await sent({ base_damages: "", "kind_hood-dent": "1" }))).toBe(
-      `/app/recibir?recepcion=${id}&paso=6`,
-    );
+    expect(
+      landing(await sent({ base_damages: "", "kind_hood-dent": "1" })),
+    ).toBe(`/app/recibir?recepcion=${id}&paso=6`);
     expect((await draftById(shop.ctx.owner, id))?.damages).toEqual([
       { zone: "hood", kinds: ["dent"] },
     ]);
@@ -1362,7 +1368,9 @@ describe("the damages' step (F2-G)", () => {
     ).toBe(`/app/recibir?recepcion=${id}&paso=5&conflicto=1`);
     expect(await conflictOf(shop.ctx.reception, id)).toEqual({
       step: 5,
-      typed: { damages: '[{"zone":"roof","kinds":["scratch"],"note":"largo"}]' },
+      typed: {
+        damages: '[{"zone":"roof","kinds":["scratch"],"note":"largo"}]',
+      },
     });
     expect((await draftById(shop.ctx.owner, id))?.damages).toEqual([
       { zone: "hood", kinds: ["dent"] },

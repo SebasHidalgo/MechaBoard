@@ -191,21 +191,30 @@ export async function stepSettled(page: Page, text: string) {
   await expect(page.getByText(text, { exact: true })).toHaveCount(0);
   await expect(page.locator("[data-step-missing]")).toHaveCount(0);
 }
-/** A zone's own button: its name, and its kind once marked («Capó: golpe»). */
+/** A zone's own button: its name, and its damages once marked («Capó: golpe»). */
 export const zoneButton = (page: Page, zone: string) =>
   page.getByRole("button", {
     name: new RegExp(`^${literal(zoneLabel(zone))}(: |$)`),
   });
-/** The zone as the drawing shows it. */
+/** The zone as the drawing shows it, in the first view that has it. */
 export const drawn = (scope: Page | Locator, zone: string) =>
-  scope.locator(`svg [data-zone="${zone}"]`).first();
+  scope.locator(`svg [data-zone="${zone}"]:visible`).first();
 /** The step once its drawing runs. */
 export const running = (page: Page) =>
   page.getByText("Toque la parte del vehículo donde ve un daño.");
+export const otherSide = (page: Page) =>
+  page.getByRole("button", { name: "Ver el otro lado", exact: true });
 
+/** The drawing on the side where a zone can be tapped. */
+export async function showing(page: Page, zone: string) {
+  if (await drawn(page, zone).isVisible()) return;
+  await otherSide(page).click();
+  await expect(drawn(page, zone)).toBeVisible();
+}
 /** A tap on the drawing where the zone's mark goes: the zone's button stands at that very point. */
 export async function tap(page: Page, zone: string) {
-  const at = zoneButton(page, zone);
+  await showing(page, zone);
+  const at = page.locator(`[data-part="${zone}"]`);
   await at.evaluate((el) => el.scrollIntoView({ block: "center" }));
   const box = await at.boundingBox();
   if (!box) throw new Error(`no button for ${zone}`);

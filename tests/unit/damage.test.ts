@@ -25,6 +25,7 @@ import {
   storedDamages,
   typedDamages,
   zoneLabel,
+  zoneHint,
 } from "@/lib/damage";
 
 // Step 5's marks (docs/f2.md, R8; F2-G, DANOS3): the kinds each part offers, each drawing's zones, and a form read as the database stores it.
@@ -125,6 +126,48 @@ describe("the drawings", () => {
           ),
         ]),
       );
+  });
+});
+
+describe("what a part holds besides its name", () => {
+  it("is said where the name leaves it out, on the four in style C", () => {
+    expect(zoneHint("car", "trunk")).toBe(
+      "La tapa completa, por arriba y por atrás.",
+    );
+    expect(zoneHint("car", "rear")).toBe(
+      "Con el búmper y el panel que lo rodea.",
+    );
+    expect(zoneHint("pickup", "front")).toBe("Con la parrilla y el búmper.");
+    // A van has no hood of its own.
+    expect(DRAWINGS.van).not.toContain("hood");
+    expect(zoneHint("van", "front")).toContain("tapa del motor");
+    expect(zoneHint("suv", "right_rear_window")).toBe(
+      zoneHint("van", "left_rear_window"),
+    );
+    // A car's rear side window is one.
+    expect(zoneHint("car", "left_rear_window")).toBeUndefined();
+    expect(zoneHint("car", "hood")).toBeUndefined();
+  });
+
+  it("is never said on the six that wait for theirs", () => {
+    for (const drawing of ["truck", "bus", "motorcycle", "other"] as const)
+      for (const zone of DRAWINGS[drawing])
+        expect(zoneHint(drawing, zone)).toBeUndefined();
+  });
+
+  it("names only parts the drawing has", () => {
+    const said = (["car", "suv", "van", "pickup"] as const).flatMap((d) =>
+      DRAWINGS[d].filter((zone) => zoneHint(d, zone)).map((z) => `${d} ${z}`),
+    );
+    for (const wanted of [
+      "van front",
+      "pickup roof",
+      "suv left_rear_window",
+      "van right_rear_window",
+      "car trunk",
+      "car rear",
+    ])
+      expect(said).toContain(wanted);
   });
 });
 

@@ -382,9 +382,14 @@ describe("correcting (F2-H2, R12)", () => {
     expect((await row(r.id)).damages).toEqual(old);
     expect(
       await correct(r, 5, { ...same, "kind_roof-other": "1" }),
-    ).toMatchObject({ ok: false, fieldErrors: { kind_roof: expect.any(String) } });
+    ).toMatchObject({
+      ok: false,
+      fieldErrors: { kind_roof: expect.any(String) },
+    });
     expect(
-      landing(await correct(r, 5, { ...same, "kind_left_front_door-rust": "1" })),
+      landing(
+        await correct(r, 5, { ...same, "kind_left_front_door-rust": "1" }),
+      ),
     ).toBe(`/app/recepciones/${r.id}?aviso=recepcion-corregida`);
     expect((await row(r.id)).damages).toEqual([
       { zone: "front", kinds: ["other"], note: "Placa doblada" },

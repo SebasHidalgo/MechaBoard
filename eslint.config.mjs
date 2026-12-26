@@ -178,6 +178,8 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // Prisma client, generated on install.
     "src/generated/**",
+    // Each person's own files, out of git.
+    "docs.local/**",
   ]),
 ]);
 

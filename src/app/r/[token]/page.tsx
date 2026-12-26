@@ -10,7 +10,7 @@ import type { Metadata } from "next";
 import { cookies, headers } from "next/headers";
 import { connection } from "next/server";
 import { PlateBadge } from "@/components/domain/plate-badge";
-import { VehicleDrawing } from "@/components/domain/vehicle-drawing/VehicleDrawing";
+import { DrawnMarks } from "@/components/domain/vehicle-drawing/VehicleDrawing";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field-error";
@@ -30,7 +30,7 @@ import {
   type Drawing,
   DRAWINGS,
   drawingOf,
-  kindLabel,
+  kindsLabel,
   storedDamages,
   zoneLabel,
 } from "@/lib/damage";
@@ -391,12 +391,7 @@ function ReceiptPage({
           <div className="grid gap-8">
             <Block id="danos" title="Daños que ya tenía">
               {damages.length ? (
-                <div className="grid items-start gap-5 sm:grid-cols-[13rem_minmax(0,1fr)]">
-                  <VehicleDrawing
-                    drawing={drawing}
-                    marks={damages}
-                    className="mx-auto w-full max-w-52"
-                  />
+                <DrawnMarks drawing={drawing} marks={damages}>
                   <ol className="grid gap-2.5">
                     {damages.map((m, i) => {
                       const photo = photos.find(
@@ -413,7 +408,7 @@ function ReceiptPage({
                           <span className="grid min-w-0 flex-1 gap-0.5 pt-0.5">
                             <span className="font-semibold">
                               {zoneLabel(m.zone)}:{" "}
-                              {kindLabel(m.kind).toLowerCase()}
+                              {kindsLabel(m.kinds).toLowerCase()}
                             </span>
                             {m.note && (
                               <span className="text-app-label text-ink-muted">
@@ -435,7 +430,7 @@ function ReceiptPage({
                       );
                     })}
                   </ol>
-                </div>
+                </DrawnMarks>
               ) : (
                 <p>Sin daños visibles al recibirlo.</p>
               )}
