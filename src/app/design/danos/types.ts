@@ -9,12 +9,23 @@ export type Item = {
   line?: string;
 };
 type Patch = { clip: string; edge?: string; bare?: boolean; items: Item[] };
-export type Spot = { at: number[]; tag: number[]; hit?: string };
+export type Zone = {
+  // What the view shows of it, whatever is in front.
+  d: string;
+  // Its edges over and under its middle, where its name points; and where its mark's words sit; 0 or the view's width, against that side.
+  top: number[];
+  foot: number[];
+  tag?: number[];
+  // A thumb's room round a part smaller than one.
+  room?: string;
+  // Too small here for a finger: another view has it.
+  far?: boolean;
+  // Only its edge shows here, along a nearer part.
+  thin?: boolean;
+};
 export type View = {
   width: number;
   height: number;
   patches: Patch[];
-  spots: Record<string, Spot>;
-  also: Record<string, Spot>;
-  labels: { text: string; at: number[] }[];
+  zones: Record<string, Zone>;
 };

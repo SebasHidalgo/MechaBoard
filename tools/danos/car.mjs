@@ -224,8 +224,8 @@ const corner = (x, y) => ({ p: [x, y], corner: true });
 const rev = (spec) => spec.trim().split(/\s+/).reverse().join(" ");
 const flipped = (spec) =>
   spec.replace(
-    /(^|\s)(-?)(X?[\d.]+),/g,
-    (_, a, s, v) => `${a}${s ? "" : "-"}${v},`,
+    /(^|\s)(@?)(-?)(X?[\d.]+),/g,
+    (_, a, at, s, v) => `${a}${at}${s ? "" : "-"}${v},`,
   );
 /** A closed shape from its half at +, listed from the axis to the axis. */
 const sym = (half) => {
@@ -265,16 +265,6 @@ const SIDE = [
   { arc: [REAR, HUB, ARCH, -16.1, 196.1] },
   { arc: [FRONT, HUB, ARCH, -16.1, 196.1] },
 ];
-const UPPER = SIDE.slice(3, -5);
-// Seen from an end or from above, the arches are edge-on: the flank with its foot straight.
-const FLANK = [corner(26, 22), corner(26, 71), ...SIDE.slice(3, -2)];
-const SHOULDER = [
-  corner(42, 60),
-  corner(42, 73),
-  ...UPPER,
-  corner(428, 93.4),
-  corner(432, 66),
-];
 const GLASS_FRONT =
   "133,93.6! 151,108.2 171,121.8 187,129.2 205,132.3 222,133! 222.6,95.6!";
 const GLASS_REAR =
@@ -308,7 +298,7 @@ const SPOKES = [90, 162, 234, 306, 18].map((deg) => {
 });
 
 /** One camera's drawing of the car: its patches from the far ones to the near ones. */
-export function scene(cam, { order, see = {}, angle, px, seen }) {
+export function scene(cam, { order, see, side: near, px, seen }) {
   const patches = [];
   const cutAll = (lift, segs, closed) =>
     (lift.limits ?? []).reduce(
@@ -316,26 +306,12 @@ export function scene(cam, { order, see = {}, angle, px, seen }) {
       segs,
     );
   // Each chart stops at the horizon this camera sees, so no part folds behind itself.
-  const { u = {}, y, x, z, foot } = see;
-  const near = angle
-    ? (list) => list.filter((_, i) => angle > 0 === !i)
-    : (list) => list;
-  const only = (axis, r) =>
-    r
-      ? [
-          [axis, r[0], 1],
-          [axis, r[1], -1],
-        ]
-      : [];
-  const chart = (name, limits) => Object.assign(LIFT[name], { limits });
   const across = (name) =>
-    chart(name, [...only(0, y ?? see[name]), ...only(1, x)]);
-  const sheet = (name) => chart(name, only(0, y));
-  const wrapped = (end) =>
-    chart(end, [...only(0, u[end]), ...(foot ? [[1, foot, 1]] : [])]);
-  const flank = (side) =>
-    Object.assign(LIFT.side(side), {
-      limits: [...only(0, x), ...(z ? [[1, z, 1]] : [])],
+    Object.assign(LIFT[name], {
+      limits: [
+        [0, see[name][0], 1],
+        [0, see[name][1], -1],
+      ],
     });
   const words = (end, spec) =>
     typeof spec === "string" && end
@@ -362,6 +338,7 @@ export function scene(cam, { order, see = {}, angle, px, seen }) {
       clip: d(clip),
       edge: o.edge ?? null,
       bare: o.bare,
+      gap: o.gap,
       items: items.flatMap((i) => {
         const list =
           Array.isArray(i.d) && typeof i.d[0] === "string" ? i.d : [i.d];
@@ -371,7 +348,8 @@ export function scene(cam, { order, see = {}, angle, px, seen }) {
       }),
     });
   }
-  const pair = (spec) => near(both(spec));
+  // Of a pair of shades or creases, the one on the side this camera is on.
+  const pair = (spec) => both(spec)[near > 0 ? 0 : 1];
   const name = (side) => (side > 0 ? "left" : "right");
 
   const parts = {
@@ -429,9 +407,11 @@ export function scene(cam, { order, see = {}, angle, px, seen }) {
       const arch = `@${hub},${HUB},${ARCH + 0.4},-16.1,196.1`;
       patch(LIFT.side(side), null, arch, [{ tone: "deep", d: arch }], {
         bare: true,
+        // The dark round a wheel is that wheel's, for a finger.
+        gap: `${name(side)}_${hub === FRONT ? "front" : "rear"}_wheel`,
       });
     },
-    side(side, { flat, far } = {}) {
+    side(side) {
       const who = name(side);
       const zones = [
         "front_fender",
@@ -439,29 +419,8 @@ export function scene(cam, { order, see = {}, angle, px, seen }) {
         "rear_door",
         "rear_fender",
       ].map((z) => ({ zone: `${who}_${z}`, base: "body", d: zoneSpec[z] }));
-      // From the front, the parts further back go under the nearer ones.
-      if (flat === "front") zones.reverse();
-      const glass = [
-        { tone: "glass", d: GLASS_FRONT },
-        { tone: "glass", d: GLASS_REAR },
-      ];
-      const band = {
-        tone: "glass",
-        d: "131,92.6! 151,108.2 171,122.4 187,130 205,133.2 227,134 255,132.8 281,127.2 303,117.2 322,106.6 335,98! 232,95!",
-      };
-      if (far)
-        return patch(flank(side), null, SHOULDER, [
-          ...zones,
-          band,
-          { tone: "pane", d: GLASS_FRONT },
-          { tone: "pane", d: GLASS_REAR },
-          { line: "gap", d: "126,90! 126.5,62!" },
-          { line: "gap", d: "227,95! 226,62!" },
-          { line: "gap", d: "337,97.6! 316,62!" },
-        ]);
-      if (flat) return patch(flank(side), null, FLANK, [...zones, ...glass]);
       patch(
-        flank(side),
+        LIFT.side(side),
         null,
         SIDE,
         [
@@ -578,7 +537,7 @@ export function scene(cam, { order, see = {}, angle, px, seen }) {
     shield() {
       const edge = "-100,0! 100,0! 100,100! -100,100!";
       patch(
-        sheet("shield"),
+        LIFT.shield,
         null,
         edge,
         [
@@ -650,7 +609,7 @@ export function scene(cam, { order, see = {}, angle, px, seen }) {
     back() {
       const edge = "-100,0! 100,0! 100,100! -100,100!";
       patch(
-        sheet("back"),
+        LIFT.back,
         null,
         edge,
         [
@@ -682,7 +641,7 @@ export function scene(cam, { order, see = {}, angle, px, seen }) {
         { zone: "trunk", base: "body", d: spec },
       ]);
     },
-    deck(plain, gap = !plain) {
+    deck(plain) {
       const edge = sym(
         "0,367.5 34,365.6 65,359.4! 64.5,385 62,408 57.5,428.4! 34,432.8 0,434",
       );
@@ -706,12 +665,12 @@ export function scene(cam, { order, see = {}, angle, px, seen }) {
                 { line: "crease", d: "0,420 -34,418 -60,411.5" },
               ]),
         ],
-        { edge: gap ? "gap" : null },
+        { edge: "gap" },
       );
     },
     front() {
       patch(
-        wrapped("front"),
+        across("front"),
         "front",
         sym(NOSE_EDGE),
         [
@@ -751,7 +710,7 @@ export function scene(cam, { order, see = {}, angle, px, seen }) {
     rear() {
       const lid = sym("0,101.2 40,100.6 57,98.6! 55,91 50,80 47,66.4,5 0,65.6");
       patch(
-        wrapped("rear"),
+        across("rear"),
         "rear",
         sym(TAIL_EDGE),
         [
@@ -831,11 +790,6 @@ export function scene(cam, { order, see = {}, angle, px, seen }) {
 }
 
 export const HUBS = { FRONT, REAR };
-/** Where each end's wrap turns out of sight of whoever faces it. */
-export const CORNER = {
-  front: PLAN.front.back(NOSE),
-  rear: PLAN.rear.back(TAIL),
-};
 /** A point of the car, for a mark: its chart, its place there, and the side when it has one. */
 export const point = (chart, at, side) =>
   side === undefined ? LIFT[chart](at) : LIFT[chart](side)(at);
