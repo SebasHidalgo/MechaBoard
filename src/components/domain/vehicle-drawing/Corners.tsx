@@ -1,23 +1,16 @@
 import { ArrowsLeftRight } from "@phosphor-icons/react/dist/ssr";
 import { Fragment, useState } from "react";
 import { Button } from "@/components/ui/button";
-import type { Mark } from "@/lib/damage";
 import { useMedia } from "@/lib/use-media";
 import { cn } from "@/lib/utils";
-import { type Acting, CornerView } from "./CornerView";
+import { type Acting, CornerView, Title, TITLES } from "./CornerView";
 import { PartButton } from "./PartButton";
 import type { DrawingProps } from "./picking";
-import { type Corner, CORNERS, isNear, needed, placed } from "./placing";
+import { type Corner, CORNERS, isNear, placed } from "./placing";
 import type { Views } from "./types";
 
 // A vehicle from its four corners (docs/design-system.md, "The vehicle's drawing"): two at a time and «Ver el otro lado», the four from 1024 px.
 
-const TITLES: Record<Corner, string> = {
-  front_left: "El frente y el lado izquierdo",
-  back_right: "Atrás y el lado derecho",
-  front_right: "El frente y el lado derecho",
-  back_left: "Atrás y el lado izquierdo",
-};
 // The two pairs «Ver el otro lado» swaps: between them, every part is near once or more.
 const PAIRS = [
   ["front_left", "back_right"],
@@ -44,52 +37,12 @@ const AREAS: Record<Corner, [name: string, picture: string]> = {
 };
 const FOUR = "(min-width: 64rem)";
 
-function Title({ corner, className }: { corner: Corner; className?: string }) {
-  return (
-    <p className={cn("text-app-label font-bold", className)}>
-      {TITLES[corner]}
-    </p>
-  );
-}
-
-/** The drawing to read: only the views where its marks are near, with their numbers. */
-function Shown({ views, marks }: { views: Views; marks: readonly Mark[] }) {
-  const shown = needed(
-    views,
-    marks.map((m) => m.zone),
-  );
-  return (
-    <div className="@container">
-      <div
-        className={cn(
-          "grid gap-4",
-          shown.length > 2
-            ? "grid-cols-2 gap-x-2"
-            : shown.length === 2 && "@md:grid-cols-2",
-        )}
-      >
-        {shown.map((corner) => (
-          <div key={corner} className="grid content-between gap-1">
-            <Title corner={corner} />
-            <CornerView
-              view={views[corner]}
-              marks={marks}
-              gap={[0, 0, 42, 54, 54][shown.length]}
-            />
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-/** The drawing to choose parts on. */
 function Chosen({
   views,
   zones,
   marks,
   pick,
-}: Required<DrawingProps> & { views: Views }) {
+}: DrawingProps & { views: Views }) {
   const { active, live, held, onZone } = pick;
   const [pressed, setPressed] = useState<string | null>(null);
   const [focused, setFocused] = useState<string | null>(null);
@@ -208,10 +161,6 @@ function Chosen({
 
 /** A vehicle's four views as its drawing. */
 export const corners = ({ default: views }: { default: Views }) =>
-  function CornersDrawing({ pick, ...drawing }: DrawingProps) {
-    return pick ? (
-      <Chosen views={views} pick={pick} {...drawing} />
-    ) : (
-      <Shown views={views} marks={drawing.marks} />
-    );
+  function CornersDrawing(props: DrawingProps) {
+    return <Chosen views={views} {...props} />;
   };

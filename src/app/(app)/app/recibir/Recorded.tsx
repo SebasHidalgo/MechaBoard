@@ -1,6 +1,6 @@
 import { Warning } from "@phosphor-icons/react/dist/ssr";
 import Link from "next/link";
-import { DrawnMarks } from "@/components/domain/vehicle-drawing/VehicleDrawing";
+import { DrawnMarks } from "@/components/domain/vehicle-drawing/DrawnMarks";
 import { belongingShown, belongingsShown } from "@/lib/belongings";
 import { type Correctable, isCorrectable, RESTRICTED } from "@/lib/corrections";
 import { phoneShown, plateShown } from "@/lib/customer-display";

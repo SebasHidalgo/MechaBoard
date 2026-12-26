@@ -178,14 +178,19 @@ const ROW_OF: Record<string, keyof typeof ROWS> = {
   front_wheel: "wheel",
   rear_wheel: "wheel",
 };
-const BY_PART: readonly Drawing[] = ["car", "suv", "van", "pickup"];
+const CORNERED = ["car", "suv", "van", "pickup"] as const;
+/** Whether a drawing shows its vehicle from its four corners, each part with damages of its own; the others are still unfolded. */
+export const fromCorners = (
+  drawing: Drawing,
+): drawing is (typeof CORNERED)[number] =>
+  (CORNERED as readonly Drawing[]).includes(drawing);
 /** The damages a drawing's part can have (the database's app.damage_kinds). */
 export const kindsOf = (
   drawing: Drawing,
   zone: string,
 ): readonly DamageKind[] =>
   ROWS[
-    BY_PART.includes(drawing)
+    fromCorners(drawing)
       ? (ROW_OF[zone.replace(/^(left|right)_/, "")] ?? "body")
       : "before"
   ];
@@ -264,8 +269,7 @@ const HOLDS: Record<string, string> = {
 };
 export function zoneHint(drawing: Drawing, zone: string): string | undefined {
   const part = zone.replace(/^(left|right)_/, "");
-  if (BY_PART.includes(drawing))
-    return HOLDS[`${drawing} ${part}`] ?? HOLDS[part];
+  if (fromCorners(drawing)) return HOLDS[`${drawing} ${part}`] ?? HOLDS[part];
 }
 
 /** A part's damage as its checkbox; without one, the part's damages together (what a refusal names). */

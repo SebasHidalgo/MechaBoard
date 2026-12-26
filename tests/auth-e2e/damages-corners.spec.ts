@@ -392,7 +392,7 @@ const MARKERS: Record<string, string> = {
 const inside = (text: string) =>
   Object.keys(MARKERS).filter((name) => text.includes(MARKERS[name]));
 
-test("only the chosen type's drawing is loaded, in the step and on the reception's page", async ({
+test("only the chosen type's drawing is loaded in the step, and none on the reception's page nor on the link: they come drawn", async ({
   browser,
 }) => {
   expect(new Set(Object.values(MARKERS)).size).toBe(10);
@@ -433,12 +433,54 @@ test("only the chosen type's drawing is loaded, in the step and on the reception
     await page.goto(`/app/recepciones/${d.id}`);
     await expect(drawn(page, "roof")).toBeVisible();
     await page.waitForLoadState("load");
-    expect(
-      [...new Set((await Promise.all(loaded)).flat())].filter(
-        (name) => name !== drawing,
-      ),
-    ).toEqual([]);
+    expect((await Promise.all(loaded)).flat()).toEqual([]);
   }
+  const l = await linked(shop, t);
+  await markedBefore(db, l.id, [...BEFORE]);
+  loaded.length = 0;
+  await unlock(page, l.path, l.email);
+  await expect(drawn(page, "roof")).toBeVisible();
+  await page.waitForLoadState("load");
+  expect(loaded.length).toBeGreaterThan(0);
+  expect((await Promise.all(loaded)).flat()).toEqual([]);
+});
+
+/** Tells a drawing's own file from the page's others, learnt on a first visit. */
+async function fileOf(page: Page, drawing: string, url: string) {
+  const files: string[] = [];
+  page.on("response", async (r) => {
+    if (r.request().resourceType() !== "script" || !r.ok()) return;
+    if (inside(await r.text().catch(() => "")).includes(drawing))
+      files.push(r.url());
+  });
+  await page.goto(url);
+  await expect.poll(() => files.length).toBeGreaterThan(0);
+  return ({ href }: URL) => files.includes(href);
+}
+
+test("a drawing still on its way holds no one: «Sin daños visibles» and the list save the step", async ({
+  browser,
+}) => {
+  const t = await team("camino");
+  const d = await draft(t, "suv");
+  const page = await as(browser, t.reception);
+  const own = await fileOf(page, "suv", stepUrl(d.id));
+  let held = 0;
+  // Never answered: the file is on its way for the whole test.
+  await page.route(own, () => void held++);
+  await page.goto(stepUrl(d.id), { waitUntil: "commit" });
+  await expect.poll(() => held).toBeGreaterThan(0);
+  await page.getByText("Marcar en una lista").click();
+  await page
+    .getByRole("group", { name: "Capó", exact: true })
+    .locator("label")
+    .filter({ hasText: "Golpe" })
+    .click();
+  await next(page);
+  await expect(page).toHaveURL(STEP_6);
+  expect((await saved(d.id)).damages).toEqual([
+    { zone: "hood", kinds: ["dent"] },
+  ]);
 });
 
 test("a drawing that does not arrive leaves the step working: it says so, and the list marks", async ({
@@ -447,12 +489,9 @@ test("a drawing that does not arrive leaves the step working: it says so, and th
   const t = await team("sinpieza");
   const d = await draft(t, "suv");
   const page = await as(browser, t.reception);
-  await page.route("**/_next/static/chunks/**/*.js", async (r) => {
-    const response = await r.fetch();
-    const text = await response.text();
-    return inside(text).includes("suv") ? r.abort() : r.fulfill({ response });
-  });
-  await page.goto(stepUrl(d.id));
+  const own = await fileOf(page, "suv", stepUrl(d.id));
+  await page.route(own, (r) => r.abort());
+  await page.reload();
   await expect(
     page.getByText(
       "No se pudo cargar el dibujo. Marque los daños en la lista.",

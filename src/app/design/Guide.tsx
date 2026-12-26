@@ -24,10 +24,7 @@ import { Money } from "@/components/domain/money";
 import { OrderStateChip } from "@/components/domain/order-state-chip";
 import { PlateBadge } from "@/components/domain/plate-badge";
 import { QuoteLine } from "@/components/domain/quote-line";
-import {
-  fromCorners,
-  VehicleDrawing,
-} from "@/components/domain/vehicle-drawing/VehicleDrawing";
+import { VehicleDrawing } from "@/components/domain/vehicle-drawing/VehicleDrawing";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -41,7 +38,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { Toaster, toast } from "@/components/ui/toast";
 import { Wordmark } from "@/components/ui/wordmark";
 import { CONTRAST_PAIRS, contrastRatio } from "@/lib/contrast";
-import { DRAWINGS, type Drawing, kindsOf, type Mark } from "@/lib/damage";
+import {
+  DRAWINGS,
+  type Drawing,
+  fromCorners,
+  kindsOf,
+  type Mark,
+} from "@/lib/damage";
 import { board } from "@/lib/sample";
 import { STALE_VERSION } from "@/lib/stale-action";
 import { ORDER_STATES } from "@/lib/tokens";

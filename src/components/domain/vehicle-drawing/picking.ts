@@ -15,6 +15,5 @@ export type DrawingProps = {
   // The drawing's parts, in the form's order.
   zones: readonly string[];
   marks: readonly Mark[];
-  // None: a picture to read.
-  pick?: Pick;
+  pick: Pick;
 };

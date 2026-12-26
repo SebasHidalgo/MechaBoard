@@ -1,10 +1,30 @@
 import { useId } from "react";
 import { type Mark, zoneLabel } from "@/lib/damage";
 import { cn } from "@/lib/utils";
-import { placed, spread, tagged } from "./placing";
+import { type Corner, placed, spread, tagged } from "./placing";
 import type { Item, View } from "./types";
 
 // A vehicle from one of its corners (docs/design-system.md, "The vehicle's drawing"): a picture only; the buttons that name its parts are the caller's.
+
+export const TITLES: Record<Corner, string> = {
+  front_left: "El frente y el lado izquierdo",
+  back_right: "Atrás y el lado derecho",
+  front_right: "El frente y el lado derecho",
+  back_left: "Atrás y el lado izquierdo",
+};
+export function Title({
+  corner,
+  className,
+}: {
+  corner: Corner;
+  className?: string;
+}) {
+  return (
+    <p className={cn("text-app-label font-bold", className)}>
+      {TITLES[corner]}
+    </p>
+  );
+}
 
 const TONES: Record<string, string> = {
   soft: "mix-blend-multiply fill-border-subtle/45",

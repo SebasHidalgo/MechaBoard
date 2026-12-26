@@ -10,7 +10,7 @@ import type { Metadata } from "next";
 import { cookies, headers } from "next/headers";
 import { connection } from "next/server";
 import { PlateBadge } from "@/components/domain/plate-badge";
-import { DrawnMarks } from "@/components/domain/vehicle-drawing/VehicleDrawing";
+import { DrawnMarks } from "@/components/domain/vehicle-drawing/DrawnMarks";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field-error";

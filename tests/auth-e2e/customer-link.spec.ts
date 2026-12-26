@@ -430,7 +430,9 @@ test("without scripts the receipt shows whole: the drawing, the thumbnails, and 
   await expect(
     customer.getByRole("heading", { name: "Daños que ya tenía" }),
   ).toBeVisible();
-  await expect(customer.locator("svg").first()).toBeVisible();
+  await expect(
+    customer.locator('[data-zone="hood"][data-marked]').first(),
+  ).toBeVisible();
   const thumbs = customer.locator("section:has(> #fotos) img");
   await expect(thumbs).toHaveCount(5);
   await expect

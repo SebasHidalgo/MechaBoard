@@ -14,10 +14,7 @@ import {
 } from "react";
 import { useFormStatus } from "react-dom";
 import { hearFields } from "./heard";
-import {
-  fromCorners,
-  VehicleDrawing,
-} from "@/components/domain/vehicle-drawing/VehicleDrawing";
+import { VehicleDrawing } from "@/components/domain/vehicle-drawing/VehicleDrawing";
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field-error";
 import { Input } from "@/components/ui/input";
@@ -35,6 +32,7 @@ import {
   damagesText,
   type Drawing,
   DRAWINGS,
+  fromCorners,
   isDamageField,
   kindField,
   kindLabel,
