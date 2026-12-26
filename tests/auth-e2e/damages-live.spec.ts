@@ -108,8 +108,8 @@ test("two phones on the damages' step: a mark made on one appears on the other; 
   expect(await saved(d.id)).toMatchObject({
     damage_drawing: "suv",
     damages: [
-      { zone: "hood", kind: "dent" },
-      { zone: "roof", kind: "scratch" },
+      { zone: "hood", kinds: ["dent"] },
+      { zone: "roof", kinds: ["scratch"] },
     ],
     updated_by: t.owner.id,
   });
@@ -159,7 +159,7 @@ test("both save the damages at once, on phones: the dialog, and «Usar lo de …
     /Maletero\s*Golpe/,
   ]);
   expect(await saved(d.id)).toMatchObject({
-    damages: [{ zone: "trunk", kind: "dent" }],
+    damages: [{ zone: "trunk", kinds: ["dent"] }],
     updated_by: t.reception.id,
   });
 });
@@ -251,7 +251,7 @@ test("a reception discarded while someone marks: the marks stay to read, and «E
   await next(lucia);
   await expect(lucia).toHaveURL(STEP_6);
   expect(await saved(second)).toMatchObject({
-    damages: [{ zone: "hood", kind: "dent" }],
+    damages: [{ zone: "hood", kinds: ["dent"] }],
   });
 });
 
@@ -287,6 +287,6 @@ test("the vehicle's type changed on another screen while someone marks: the draw
   await expect(lucia).toHaveURL(STEP_6);
   expect(await saved(d.id)).toMatchObject({
     damage_drawing: "pickup",
-    damages: [{ zone: "hood", kind: "scratch" }],
+    damages: [{ zone: "hood", kinds: ["scratch"] }],
   });
 });

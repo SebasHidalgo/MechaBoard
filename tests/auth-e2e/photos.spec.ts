@@ -47,7 +47,7 @@ async function atPhotos(t: Team) {
   const d = await draft(t);
   await written(
     t.reception,
-    `UPDATE receptions SET damages = '[{"zone":"hood","kind":"dent"}]', belongings = '[]', step = 6 WHERE id = $1 RETURNING id`,
+    `UPDATE receptions SET damages = '[{"zone":"hood","kinds":["dent"]}]', belongings = '[]', step = 6 WHERE id = $1 RETURNING id`,
     [d.id],
   );
   return d;

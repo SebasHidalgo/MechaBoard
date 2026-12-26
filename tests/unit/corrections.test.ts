@@ -90,7 +90,7 @@ describe("from what to what", () => {
       sides(
         "damages",
         { damages: [] },
-        { damages: [{ zone: "hood", kind: "dent", note: "Leve" }] },
+        { damages: [{ zone: "hood", kinds: ["dent"], note: "Leve" }] },
       ),
     ).toEqual({ before: "Sin daños visibles", after: "Capó: golpe (Leve)" });
     expect(

@@ -26,7 +26,7 @@ const reception: CustomerData["receptions"][number] = {
   fuel: 2,
   fuel_unreadable: false,
   damage_drawing: "car",
-  damages: [{ zone: "hood", kind: "dent", note: "=1+1" }],
+  damages: [{ zone: "hood", kinds: ["dent"], note: "=1+1" }],
   belongings: [{ item: "other", text: "Silla de bebé" }],
   belongings_note: "En la valija",
   photos_none_reason: null,

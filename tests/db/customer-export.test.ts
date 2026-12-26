@@ -102,7 +102,7 @@ async function customer(s: Team, tag: string, photos = 2) {
     `UPDATE receptions SET ${TO_CUSTOMER}, odometer_unreadable = true, fuel_unreadable = true, damages = $2, reported = $3, belongings = $4, belongings_note = $5, brought_by_name = $6, photos_none_reason = $7 WHERE id = $1`,
     [
       reception,
-      JSON.stringify([{ zone: "hood", kind: "dent", note: `${tag} golpe` }]),
+      JSON.stringify([{ zone: "hood", kinds: ["dent"], note: `${tag} golpe` }]),
       `${tag} reporta`,
       JSON.stringify([{ item: "other", text: `${tag} silla` }]),
       `${tag} valija`,

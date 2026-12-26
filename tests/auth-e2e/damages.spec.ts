@@ -146,7 +146,7 @@ test.describe.serial("each type's drawing, on a phone", () => {
       expect(await saved(d.id)).toMatchObject({
         step: 7,
         damage_drawing: drawing,
-        damages: [{ zone: a, kind: "scratch", note: "Abajo, viejo" }],
+        damages: [{ zone: a, kinds: ["scratch"], note: "Abajo, viejo" }],
       });
     });
 });
@@ -249,7 +249,7 @@ test("«Sin daños visibles» in one tap, never with marks, each holding the oth
   await expect(page).toHaveURL(STEP_6);
   expect(await saved(d.id)).toMatchObject({
     damage_drawing: "pickup",
-    damages: [{ zone: "hood", kind: "scratch" }],
+    damages: [{ zone: "hood", kinds: ["scratch"] }],
   });
 });
 
@@ -460,7 +460,7 @@ test("by keyboard on a computer: each zone a button in the drawing's order, its 
   await expect(page).toHaveURL(STEP_6);
   expect(await saved(d.id)).toMatchObject({
     damages: [
-      { zone: "hood", kind: "scratch", note: "Largo, del lado del chofer" },
+      { zone: "hood", kinds: ["scratch"], note: "Largo, del lado del chofer" },
     ],
   });
 });
@@ -538,7 +538,7 @@ test("a step left open while the vehicle's type changes: its save is refused, sa
   await expect(page).toHaveURL(STEP_6);
   expect(await saved(d.id)).toMatchObject({
     damage_drawing: "pickup",
-    damages: [{ zone: "hood", kind: "dent" }],
+    damages: [{ zone: "hood", kinds: ["dent"] }],
   });
 });
 
@@ -595,7 +595,7 @@ test("without scripts the step is a list of zones, each with its kind and its no
   await expect(
     page.getByRole("definition").filter({ hasText: "Cajón: rayón" }),
   ).toContainText("Rayado por dentro");
-  const mine = [{ zone: "bed", kind: "scratch", note: "Rayado por dentro" }];
+  const mine = [{ zone: "bed", kinds: ["scratch"], note: "Rayado por dentro" }];
   expect(await saved(d.id)).toMatchObject({
     damage_drawing: "pickup",
     damages: mine,
@@ -609,7 +609,7 @@ test("without scripts the step is a list of zones, each with its kind and its no
   await written(
     t.owner,
     "UPDATE receptions SET damages = $2::jsonb WHERE id = $1 RETURNING id",
-    [d.id, JSON.stringify([{ zone: "roof", kind: "broken" }])],
+    [d.id, JSON.stringify([{ zone: "roof", kinds: ["broken"] }])],
   );
   await next(page);
   await expect(page).toHaveURL(/&paso=5&conflicto=1$/);
@@ -627,7 +627,7 @@ test("without scripts the step is a list of zones, each with its kind and its no
   await page.getByRole("button", { name: "Guardar lo mío" }).click();
   await expect(page).toHaveURL(/&paso=5&aviso=recepcion-lo-suyo$/);
   expect(await saved(d.id)).toMatchObject({
-    damages: [...mine, { zone: "tailgate", kind: "dent" }],
+    damages: [...mine, { zone: "tailgate", kinds: ["dent"] }],
     updated_by: t.reception.id,
   });
   const { rows } = await db.query(
@@ -657,7 +657,7 @@ test("owner, admin and reception mark damages; a mechanic does not open the step
   expect((await saved(d.id)).damages).toEqual(
     DRAWINGS.car
       .filter((z) => Object.values<string>(zones).includes(z))
-      .map((zone) => ({ zone, kind: "other" })),
+      .map((zone) => ({ zone, kinds: ["other"] })),
   );
 
   const mechanic = await as(browser, t.mechanic);

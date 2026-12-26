@@ -308,7 +308,7 @@ describe("the belongings' migration", () => {
       );
       await c.query(
         `INSERT INTO receptions VALUES ('passed', 'draft', 5, NULL), ('none', 'draft', 5, '[]'),
-           ('marked', 'draft', 5, '[{"zone":"hood","kind":"dent"}]'), ('early', 'draft', 3, NULL),
+           ('marked', 'draft', 5, '[{"zone":"hood","kinds":["dent"]}]'), ('early', 'draft', 3, NULL),
            ('received', 'received', 5, NULL)`,
       );
       await c.query(MIGRATION);

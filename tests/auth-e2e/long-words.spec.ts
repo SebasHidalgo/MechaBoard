@@ -72,7 +72,7 @@ test("a long word with no spaces wraps on every screen of the shop, and on the c
         d.id,
         long("Reporta", 400),
         long("Trae", 120),
-        JSON.stringify([{ zone: "hood", kind: "dent", note: long("Golpe") }]),
+        JSON.stringify([{ zone: "hood", kinds: ["dent"], note: long("Golpe") }]),
         JSON.stringify([{ item: "other", text: long("Silla") }]),
         long("Valija", 200),
         long("Llovía", 200),
@@ -98,7 +98,7 @@ test("a long word with no spaces wraps on every screen of the shop, and on the c
       [
         pending,
         long("Reporta", 400),
-        JSON.stringify([{ zone: "hood", kind: "dent", note: long("Golpe") }]),
+        JSON.stringify([{ zone: "hood", kinds: ["dent"], note: long("Golpe") }]),
       ],
     );
     // Only a member voids: written here as the screen leaves it.

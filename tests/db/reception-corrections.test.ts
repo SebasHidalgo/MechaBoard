@@ -130,7 +130,7 @@ describe("correcting a received reception (F2-H2)", () => {
       "owner",
       r.id,
       `brought_by_name = ' Beto Ñ Trae ', brought_by_phone = $2, reported = 'Frenos y ruido.',
-       odometer_km = 50000, fuel = 3, damages = '[{"zone":"hood","kind":"dent","note":"Golpe Ñ"}]',
+       odometer_km = 50000, fuel = 3, damages = '[{"zone":"hood","kinds":["dent"],"note":"Golpe Ñ"}]',
        belongings = '[{"item":"spare_tire","qty":2},{"item":"other","text":"Caja Ñ"}]', belongings_note = 'Nota Ñ'`,
       ["8888-1234"],
     );
@@ -171,7 +171,7 @@ describe("correcting a received reception (F2-H2)", () => {
     });
     expect(by.damages).toMatchObject({
       before: { damages: [] },
-      after: { damages: [{ zone: "hood", kind: "dent", note: "Golpe Ñ" }] },
+      after: { damages: [{ zone: "hood", kinds: ["dent"], note: "Golpe Ñ" }] },
     });
     expect(by.belongings).toMatchObject({
       before: { belongings: [], note: null },
@@ -290,7 +290,7 @@ describe("correcting a received reception (F2-H2)", () => {
       await update(
         "owner",
         r.id,
-        `damages = '[{"zone":"handlebar","kind":"dent"}]'`,
+        `damages = '[{"zone":"handlebar","kinds":["dent"]}]'`,
       ),
     ).toBe("23514");
     expect(await update("owner", r.id, "damages = NULL")).toBe("23514");
@@ -538,7 +538,7 @@ describe("erasing the customer (R16)", () => {
       "owner",
       r.id,
       `brought_by_name = 'TOKEN-NAME', brought_by_phone = '8888-9999', reported = 'TOKEN-REPORTED',
-       odometer_km = 51000, damages = '[{"zone":"hood","kind":"dent","note":"TOKEN-MARK"}]',
+       odometer_km = 51000, damages = '[{"zone":"hood","kinds":["dent"],"note":"TOKEN-MARK"}]',
        belongings = '[{"item":"other","text":"TOKEN-OTHER"}]', belongings_note = 'TOKEN-NOTE'`,
     );
     await update(
@@ -562,7 +562,7 @@ describe("erasing the customer (R16)", () => {
       fuel_unreadable: false,
     });
     expect(by.damages.after).toEqual({
-      damages: [{ zone: "hood", kind: "dent" }],
+      damages: [{ zone: "hood", kinds: ["dent"] }],
     });
     expect(by.belongings.after).toEqual({
       belongings: [{ item: "other" }],
@@ -582,7 +582,7 @@ describe("erasing the customer (R16)", () => {
       "owner",
       r.id,
       `brought_by_name = 'TOKEN-NAME', brought_by_phone = '8888-9999', reported = 'TOKEN-REPORTED',
-       damages = '[{"zone":"hood","kind":"dent","note":"TOKEN-MARK"}]',
+       damages = '[{"zone":"hood","kinds":["dent"],"note":"TOKEN-MARK"}]',
        belongings = '[{"item":"other","text":"TOKEN-OTHER"}]', belongings_note = 'TOKEN-NOTE'`,
     );
     await update("admin", r.id, "reported = 'TOKEN-AGAIN'");

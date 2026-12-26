@@ -1,14 +1,21 @@
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { VEHICLE_TYPES } from "@/lib/customers";
-import { DRAWINGS, drawingOf } from "@/lib/damage";
+import {
+  DAMAGE_KINDS,
+  type Drawing,
+  DRAWINGS,
+  drawingOf,
+  kindsOf,
+} from "@/lib/damage";
 import type { Role } from "@/shared/permissions";
 import { as } from "./support/contexts";
 import { teamShop } from "./support/team";
+import { markedBefore, type OldMark } from "../support/marked-before";
 import { ANSWERED, receiveAsOwner } from "../support/received";
 import { mobile, plateOf } from "../support/unique";
 
-// Step 5's marks in the database (docs/f2.md, F2-G): their shape, the drawing's zones, the kinds, the roles and the shop.
+// Step 5's marks in the database (docs/f2.md, F2-G, DANOS3): their shape, the drawing's zones, each part's damages, the roles and the shop.
 
 const owner = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 type Team = Awaited<ReturnType<typeof teamShop>>;
@@ -75,7 +82,7 @@ afterAll(async () => {
 });
 
 describe("a draft's damages", () => {
-  it("are not recorded at first; none is an empty list; marks keep their zone, kind and note on the drawing of the vehicle's type", async () => {
+  it("are not recorded at first; none is an empty list; marks keep their part, its damages and its note on the drawing of the vehicle's type", async () => {
     const d = await draft();
     expect(await row(d.id)).toMatchObject({
       damage_drawing: null,
@@ -85,10 +92,15 @@ describe("a draft's damages", () => {
       { damage_drawing: "car", damages: [] },
     ]);
     const marks = [
-      { zone: "hood", kind: "scratch" },
-      { zone: "left_front_door", kind: "dent", note: "Abajo, con pintura" },
-      { zone: "right_mirror", kind: "broken" },
-      { zone: "roof", kind: "other", note: "x".repeat(200) },
+      { zone: "hood", kinds: ["scratch"] },
+      {
+        zone: "left_front_door",
+        kinds: ["scratch", "dent", "rust"],
+        note: "Abajo, con pintura",
+      },
+      { zone: "right_mirror", kinds: ["broken", "loose"] },
+      { zone: "left_headlight", kinds: ["dull"] },
+      { zone: "roof", kinds: ["rust"], note: "x".repeat(200) },
     ];
     expect(await mark(d.id, marks)).toEqual([
       { damage_drawing: "car", damages: marks },
@@ -98,16 +110,23 @@ describe("a draft's damages", () => {
     ]);
   });
 
-  it("refuses a zone the drawing lacks, a kind off the list, a zone twice, a bad note, and anything that is not a mark", async () => {
+  it("refuses a zone the drawing lacks, a damage off the list, one twice, none, a zone twice, a bad note, and anything that is not a mark", async () => {
     const d = await draft();
-    const hood = { zone: "hood", kind: "dent" };
+    const hood = { zone: "hood", kinds: ["dent"] };
     for (const bad of [
-      [{ zone: "bed", kind: "dent" }],
-      [{ zone: "wing", kind: "dent" }],
-      [{ zone: "hood", kind: "burnt" }],
+      [{ zone: "bed", kinds: ["dent"] }],
+      [{ zone: "wing", kinds: ["dent"] }],
+      [{ zone: "hood", kinds: ["burnt"] }],
       [{ zone: "hood" }],
-      [{ kind: "dent" }],
-      [{ zone: 7, kind: "dent" }],
+      [{ kinds: ["dent"] }],
+      [{ zone: "hood", kinds: [] }],
+      [{ zone: "hood", kinds: ["dent", "dent"] }],
+      [{ zone: "hood", kinds: ["dent", 7] }],
+      [{ zone: "hood", kinds: ["dent", null] }],
+      [{ zone: "hood", kinds: "dent" }],
+      [{ zone: "hood", kinds: { dent: true } }],
+      [{ zone: "hood", kinds: ["dent"], kind: "dent" }],
+      [{ zone: 7, kinds: ["dent"] }],
       [hood, hood],
       [{ ...hood, note: "" }],
       [{ ...hood, note: " con espacios " }],
@@ -125,9 +144,58 @@ describe("a draft's damages", () => {
     expect(await row(d.id)).toMatchObject({ damages: null, revision: 2 });
     // The same zone is a pickup's.
     const p = await draft("pickup");
-    expect(await mark(p.id, [{ zone: "bed", kind: "dent" }])).toEqual([
-      { damage_drawing: "pickup", damages: [{ zone: "bed", kind: "dent" }] },
+    expect(await mark(p.id, [{ zone: "bed", kinds: ["dent"] }])).toEqual([
+      { damage_drawing: "pickup", damages: [{ zone: "bed", kinds: ["dent"] }] },
     ]);
+  });
+
+  it("take each part's own damages, and refuse any other part's", async () => {
+    const d = await draft();
+    for (const zone of DRAWINGS.car) {
+      const all = [...kindsOf("car", zone)];
+      expect(await mark(d.id, [{ zone, kinds: all }]), zone).toHaveLength(1);
+      await mark(d.id, []);
+      for (const { id } of DAMAGE_KINDS)
+        if (!all.includes(id))
+          expect(
+            await mark(d.id, [{ zone, kinds: [all[0], id] }]),
+            `${zone} ${id}`,
+          ).toBe("23514");
+    }
+  });
+
+  // Marks saved before DANOS3 (`kind`, one each) are kept as they are; the server writes them back as `kinds`.
+  it("keep a damage their part no longer offers while the mark has it, and give it to no other part", async () => {
+    const d = await draft();
+    const old: OldMark[] = [
+      { zone: "roof", kind: "other", note: "Hundido" },
+      { zone: "left_front_door", kind: "broken" },
+    ];
+    await markedBefore(owner, d.id, old);
+    // Another step's save leaves them alone.
+    expect(
+      await mark(d.id, null, "reception", shop, "reported = 'Ruido'"),
+    ).toEqual([{ damage_drawing: "car", damages: old }]);
+    const now = [
+      { zone: "roof", kinds: ["scratch", "other"], note: "Hundido" },
+      { zone: "left_front_door", kinds: ["broken"] },
+    ];
+    expect(await mark(d.id, now)).toEqual([
+      { damage_drawing: "car", damages: now },
+    ]);
+    expect(await mark(d.id, [...now, { zone: "hood", kinds: ["other"] }])).toBe(
+      "23514",
+    );
+    expect(
+      await mark(d.id, [now[0], { zone: "left_front_door", kinds: ["other"] }]),
+    ).toBe("23514");
+    // Taken out, it does not come back.
+    expect(
+      await mark(d.id, [{ zone: "roof", kinds: ["scratch"] }]),
+    ).toHaveLength(1);
+    expect(await mark(d.id, [{ zone: "roof", kinds: ["other"] }])).toBe(
+      "23514",
+    );
   });
 
   it("are marked on the database's drawing: no role names it, and it follows the vehicle's type while the marks fit it", async () => {
@@ -135,7 +203,7 @@ describe("a draft's damages", () => {
     expect(
       await mark(d.id, null, "owner", shop, "damage_drawing = 'pickup'"),
     ).toBe("42501");
-    await mark(d.id, [{ zone: "trunk", kind: "dent" }]);
+    await mark(d.id, [{ zone: "trunk", kinds: ["dent"] }]);
     await owner.query("UPDATE vehicles SET type = 'pickup' WHERE id = $1", [
       d.vehicle,
     ]);
@@ -143,17 +211,17 @@ describe("a draft's damages", () => {
     await mark(d.id, null, "reception", shop, "reported = 'Ruido'");
     expect(await row(d.id)).toMatchObject({
       damage_drawing: "car",
-      damages: [{ zone: "trunk", kind: "dent" }],
+      damages: [{ zone: "trunk", kinds: ["dent"] }],
     });
     // Changed, they are the new drawing's.
-    expect(await mark(d.id, [{ zone: "trunk", kind: "scratch" }])).toBe(
+    expect(await mark(d.id, [{ zone: "trunk", kinds: ["scratch"] }])).toBe(
       "23514",
     );
-    expect(await mark(d.id, [{ zone: "bed", kind: "dent" }])).toEqual([
-      { damage_drawing: "pickup", damages: [{ zone: "bed", kind: "dent" }] },
+    expect(await mark(d.id, [{ zone: "bed", kinds: ["dent"] }])).toEqual([
+      { damage_drawing: "pickup", damages: [{ zone: "bed", kinds: ["dent"] }] },
     ]);
     // Marks that fit the new type's drawing move to it with any save.
-    await mark(d.id, [{ zone: "hood", kind: "dent" }]);
+    await mark(d.id, [{ zone: "hood", kinds: ["dent"] }]);
     await owner.query("UPDATE vehicles SET type = 'suv' WHERE id = $1", [
       d.vehicle,
     ]);
@@ -162,7 +230,7 @@ describe("a draft's damages", () => {
     await owner.query("UPDATE vehicles SET type = 'pickup' WHERE id = $1", [
       d.vehicle,
     ]);
-    await mark(d.id, [{ zone: "bed", kind: "dent" }]);
+    await mark(d.id, [{ zone: "bed", kinds: ["dent"] }]);
     // The owner's own write is held too.
     await owner.query(
       "UPDATE receptions SET damage_drawing = 'car', damages = '[]' WHERE id = $1",
@@ -176,7 +244,7 @@ describe("a draft's damages", () => {
 
   it("stay as received: a received reception's marks and drawing no longer change", async () => {
     const d = await draft();
-    await mark(d.id, [{ zone: "hood", kind: "dent" }]);
+    await mark(d.id, [{ zone: "hood", kinds: ["dent"] }]);
     await receiveAsOwner(owner, "id = $1", [d.id]);
     await owner.query("UPDATE vehicles SET type = 'bus' WHERE id = $1", [
       d.vehicle,
@@ -186,7 +254,7 @@ describe("a draft's damages", () => {
     ]);
     expect(await row(d.id)).toMatchObject({
       damage_drawing: "car",
-      damages: [{ zone: "hood", kind: "dent" }],
+      damages: [{ zone: "hood", kinds: ["dent"] }],
     });
   });
 
@@ -199,7 +267,9 @@ describe("a draft's damages", () => {
     expect(await step("damages = '[]', step = 5")).toHaveLength(1);
     // Once past it, the record is changed, never taken back.
     expect(await mark(d.id, null)).toBe("MB034");
-    expect(await mark(d.id, [{ zone: "hood", kind: "dent" }])).toHaveLength(1);
+    expect(await mark(d.id, [{ zone: "hood", kinds: ["dent"] }])).toHaveLength(
+      1,
+    );
     expect(await step("step = 6")).toHaveLength(1);
     const early = await draft();
     await expect(
@@ -211,8 +281,8 @@ describe("a draft's damages", () => {
     const d = await draft();
     const step = (set: string) => mark(d.id, null, "reception", shop, set);
     await mark(d.id, [
-      { zone: "trunk", kind: "dent" },
-      { zone: "hood", kind: "scratch" },
+      { zone: "trunk", kinds: ["dent"] },
+      { zone: "hood", kinds: ["scratch"] },
     ]);
     expect(await step(`${ANSWERED}, step = 6`)).toHaveLength(1);
     await owner.query("UPDATE vehicles SET type = 'pickup' WHERE id = $1", [
@@ -229,14 +299,14 @@ describe("a draft's damages", () => {
     // The draft's other steps are still saved (the server sends the person to step 5), and the marks wait on their drawing.
     expect(await step("reported = 'Ruido'")).toHaveLength(1);
     expect(await row(d.id)).toMatchObject({ damage_drawing: "car" });
-    await mark(d.id, [{ zone: "tank", kind: "dent" }]);
+    await mark(d.id, [{ zone: "tank", kinds: ["dent"] }]);
     await receiveAsOwner(owner, "id = $1", [d.id]);
     expect(await row(d.id)).toMatchObject({ damage_drawing: "motorcycle" });
   });
 
   it("owner, admin and reception save and read them; a mechanic neither, until the reception is received", async () => {
     const d = await draft();
-    const marks = [{ zone: "roof", kind: "dent" }];
+    const marks = [{ zone: "roof", kinds: ["dent"] }];
     for (const role of ["owner", "admin", "reception"] as const)
       expect(await mark(d.id, marks, role)).toEqual([
         { damage_drawing: "car", damages: marks },
@@ -258,7 +328,7 @@ describe("a draft's damages", () => {
 
   it("are the shop's alone: another shop neither reads nor marks them", async () => {
     const d = await draft();
-    await mark(d.id, [{ zone: "hood", kind: "dent" }]);
+    await mark(d.id, [{ zone: "hood", kinds: ["dent"] }]);
     for (const role of ["owner", "reception"] as const) {
       expect(await mark(d.id, [], role, other)).toEqual([]);
       expect(
@@ -271,13 +341,13 @@ describe("a draft's damages", () => {
       ).toEqual([]);
     }
     expect(await row(d.id)).toMatchObject({
-      damages: [{ zone: "hood", kind: "dent" }],
+      damages: [{ zone: "hood", kinds: ["dent"] }],
     });
   });
 
   it("«Guardar lo mío» over another person's marks goes in the trail", async () => {
     const d = await draft();
-    await mark(d.id, [{ zone: "hood", kind: "dent" }]);
+    await mark(d.id, [{ zone: "hood", kinds: ["dent"] }]);
     await as(
       "app_user",
       { ...ctx(shop, "owner"), settings: { "app.replacing": "on" } },
@@ -293,7 +363,7 @@ describe("a draft's damages", () => {
 });
 
 describe("the database's drawings", () => {
-  it("are the server's: every type's drawing, and each drawing's zones in order", async () => {
+  it("are the server's: every type's drawing, each drawing's zones in order, and each zone's damages", async () => {
     for (const type of VEHICLE_TYPES) {
       const { rows } = await owner.query(
         "SELECT app.damage_drawing($1::vehicle_type) AS drawing",
@@ -307,8 +377,20 @@ describe("the database's drawings", () => {
         [drawing],
       );
       expect(rows[0].zones, drawing).toEqual(zones);
+      const kinds = await owner.query(
+        "SELECT z AS zone, app.damage_kinds($1, z) AS kinds FROM unnest(app.damage_zones($1)) AS z",
+        [drawing],
+      );
+      for (const r of kinds.rows)
+        expect(r.kinds, `${drawing} ${r.zone}`).toEqual(
+          kindsOf(drawing as Drawing, r.zone),
+        );
     }
     const none = await owner.query("SELECT app.damage_zones('boat') AS zones");
     expect(none.rows[0].zones).toBeNull();
+    const lacks = await owner.query(
+      "SELECT app.damage_kinds('car', 'bed') AS kinds",
+    );
+    expect(lacks.rows[0].kinds).toBeNull();
   });
 });

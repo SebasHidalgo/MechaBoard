@@ -788,8 +788,8 @@ describe("erasing the customer", () => {
         `Beto ${token}`,
         `Frenos ${token}`,
         JSON.stringify([
-          { zone: "hood", kind: "dent", note: `Abajo ${token}` },
-          { zone: "left_mirror", kind: "broken" },
+          { zone: "hood", kinds: ["dent"], note: `Abajo ${token}` },
+          { zone: "left_mirror", kinds: ["broken"] },
         ]),
         JSON.stringify([
           { item: "spare_tire", qty: 1 },
@@ -842,8 +842,8 @@ describe("erasing the customer", () => {
       odometer_km: 45300,
     });
     expect(after.damages).toEqual([
-      { zone: "hood", kind: "dent" },
-      { zone: "left_mirror", kind: "broken" },
+      { zone: "hood", kinds: ["dent"] },
+      { zone: "left_mirror", kinds: ["broken"] },
     ]);
     expect(after.belongings).toEqual([
       { item: "spare_tire", qty: 1 },
@@ -903,7 +903,7 @@ describe("an erased customer's evidence (F2-I, R16)", () => {
       [
         `Frenos ${token}`,
         JSON.stringify([
-          { zone: "hood", kind: "dent", note: `Abajo ${token}` },
+          { zone: "hood", kinds: ["dent"], note: `Abajo ${token}` },
         ]),
         JSON.stringify([{ item: "other", text: `Caja ${token}` }]),
         `Nota ${token}`,
@@ -947,7 +947,7 @@ describe("an erased customer's evidence (F2-I, R16)", () => {
       reported: `Frenos ${token}`,
       belongings: [{ item: "other", text: `Caja ${token}` }],
       belongings_note: `Nota ${token}`,
-      damages: [{ zone: "hood", kind: "dent", note: `Abajo ${token}` }],
+      damages: [{ zone: "hood", kinds: ["dent"], note: `Abajo ${token}` }],
       accepted_by: `Ana ${token}`,
     };
     for (const role of ["owner", "admin"] as const) {

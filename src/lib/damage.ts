@@ -1,31 +1,50 @@
 import type { VehicleType } from "./customers";
 
-// Step 5's marks (docs/f2.md, R8 and F2-G): what a zone has, on the drawing of the vehicle's type; the database holds the same lists (bootstrap.sql, section 18).
+// Step 5's marks (docs/f2.md, R8 and F2-G): each part's damages, on the drawing of the vehicle's type; the database holds the same lists (bootstrap.sql, section 18).
 
+/** Every damage, in the order a part's are shown in. */
 export const DAMAGE_KINDS = [
   { id: "scratch", label: "Rayón" },
   { id: "dent", label: "Golpe" },
+  { id: "rust", label: "Óxido" },
+  { id: "chipped", label: "Astillado" },
   { id: "broken", label: "Quebrado" },
+  { id: "dull", label: "Opaco" },
+  { id: "loose", label: "Suelto" },
+  { id: "missing", label: "Falta" },
+  { id: "flat", label: "Desinflada" },
+  { id: "blown", label: "Estallada" },
+  { id: "worn", label: "Gastada" },
+  { id: "rim_scratch", label: "Aro rayado" },
+  { id: "rim_dent", label: "Aro golpeado" },
   { id: "other", label: "Otro" },
 ] as const;
 export type DamageKind = (typeof DAMAGE_KINDS)[number]["id"];
-const isKind = (v: unknown): v is DamageKind =>
-  DAMAGE_KINDS.some((k) => k.id === v);
+/** Those of a list that are kinds, each once, in their order. */
+const kindsIn = (list: readonly unknown[]) =>
+  DAMAGE_KINDS.map((k) => k.id).filter((id) => list.includes(id));
 export const kindLabel = (kind: DamageKind) =>
   DAMAGE_KINDS.find((k) => k.id === kind)?.label ?? kind;
+const together = new Intl.ListFormat("es", { type: "conjunction" });
+/** A part's damages together: «Rayón y golpe». */
+export const kindsLabel = (kinds: readonly DamageKind[]) =>
+  together.format(
+    kinds.map((k, i) => (i ? kindLabel(k).toLowerCase() : kindLabel(k))),
+  );
 
 export const DAMAGE_NOTE_MAX = 200;
 
-/** One mark per zone; its key for step 7's photo is the zone (F2-J). */
-export type Mark = { zone: string; kind: DamageKind; note?: string };
+/** One mark per part, with every damage it has; its key for step 7's photo is the part (F2-J, DANOS3). */
+export type Mark = { zone: string; kinds: DamageKind[]; note?: string };
 /** Null while not recorded; none is «Sin daños visibles». */
-type Damages = Mark[] | null;
+export type Damages = Mark[] | null;
 
 const SIDES = ["left", "right"] as const;
 const sides = (...parts: string[]) =>
   SIDES.flatMap((s) => parts.map((p) => `${s}_${p}`));
 const DOORS = ["front_fender", "front_door", "rear_door"];
 const WHEELS = ["front_wheel", "rear_wheel", "mirror"];
+const GLASS = ["headlight", "taillight", "front_window", "rear_window"];
 
 /** Each drawing's zones, front to back, then the left side, then the right: the form's order. */
 export const DRAWINGS = {
@@ -37,34 +56,37 @@ export const DRAWINGS = {
     "rear_glass",
     "trunk",
     "rear",
-    ...sides(...DOORS, "rear_fender", ...WHEELS),
+    ...sides(...DOORS, "rear_fender", ...WHEELS, ...GLASS),
   ],
   suv: [
     "front",
     "hood",
     "windshield",
     "roof",
+    "rear_glass",
     "tailgate",
     "rear",
-    ...sides(...DOORS, "rear_fender", ...WHEELS),
+    ...sides(...DOORS, "rear_fender", ...WHEELS, ...GLASS),
   ],
   van: [
     "front",
     "windshield",
     "roof",
+    "rear_glass",
     "tailgate",
     "rear",
-    ...sides(...DOORS, "rear_fender", ...WHEELS),
+    ...sides(...DOORS, "rear_fender", ...WHEELS, ...GLASS),
   ],
   pickup: [
     "front",
     "hood",
     "windshield",
     "roof",
+    "rear_glass",
     "bed",
     "tailgate",
     "rear",
-    ...sides(...DOORS, "bed_side", ...WHEELS),
+    ...sides(...DOORS, "bed_side", ...WHEELS, ...GLASS),
   ],
   truck: [
     "front",
@@ -133,6 +155,47 @@ const DRAWING_OF: Record<VehicleType, Drawing> = {
 /** The drawing a vehicle's type is marked on (the database's app.damage_drawing). */
 export const drawingOf = (type: VehicleType) => DRAWING_OF[type];
 
+// The damages by kind of part (DANOS3), and the four of before for the drawings that wait for theirs.
+const ROWS = {
+  body: ["scratch", "dent", "rust"],
+  bumper: ["scratch", "dent", "broken"],
+  glass: ["chipped", "broken"],
+  light: ["broken", "dull"],
+  mirror: ["scratch", "broken", "loose", "missing"],
+  wheel: ["flat", "blown", "worn", "rim_scratch", "rim_dent"],
+  before: ["scratch", "dent", "broken", "other"],
+} as const satisfies Record<string, readonly DamageKind[]>;
+const ROW_OF: Record<string, keyof typeof ROWS> = {
+  front: "bumper",
+  rear: "bumper",
+  windshield: "glass",
+  rear_glass: "glass",
+  front_window: "glass",
+  rear_window: "glass",
+  headlight: "light",
+  taillight: "light",
+  mirror: "mirror",
+  front_wheel: "wheel",
+  rear_wheel: "wheel",
+};
+const BY_PART: readonly Drawing[] = ["car", "suv", "van", "pickup"];
+/** The damages a drawing's part can have (the database's app.damage_kinds). */
+export const kindsOf = (
+  drawing: Drawing,
+  zone: string,
+): readonly DamageKind[] =>
+  ROWS[
+    BY_PART.includes(drawing)
+      ? (ROW_OF[zone.replace(/^(left|right)_/, "")] ?? "body")
+      : "before"
+  ];
+/** The same, and any its mark already had: one of before stays until it is taken out, and is offered nowhere else. */
+export const offered = (drawing: Drawing, zone: string, was: Damages) =>
+  kindsIn([
+    ...kindsOf(drawing, zone),
+    ...(was?.find((m) => m.zone === zone)?.kinds ?? []),
+  ]);
+
 const WHOLE: Record<string, string> = {
   front: "Frente",
   hood: "Capó",
@@ -172,6 +235,10 @@ const BY_SIDE: Record<
   front_wheel: ["Llanta delantera", true],
   rear_wheel: ["Llanta trasera", true],
   mirror: ["Espejo"],
+  headlight: ["Faro"],
+  taillight: ["Stop"],
+  front_window: ["Vidrio delantero"],
+  rear_window: ["Vidrio trasero"],
 };
 
 /** A zone's name as its button and the lists say it: «Puerta delantera izquierda». */
@@ -185,14 +252,17 @@ export function zoneLabel(zone: string) {
   return `${name} ${which}${feminine ? "a" : "o"}${after}`;
 }
 
-export const kindField = (zone: string) => `kind_${zone}`;
+/** A part's damage as its checkbox; without one, the part's damages together (what a refusal names). */
+export const kindField = (zone: string, kind?: DamageKind) =>
+  `kind_${zone}${kind ? `-${kind}` : ""}`;
+const FIELD = /^kind_([a-z_]{1,40})-([a-z_]+)$/;
 export const noteField = (zone: string) => `note_${zone}`;
 /** «Sin daños visibles», the step's checkbox. */
 export const NO_DAMAGE = "noDamage";
 
 /** Whether a form's field is one of this step's. */
 export const isDamageField = (name: string) =>
-  name === NO_DAMAGE || /^(kind|note)_[a-z_]+$/.test(name);
+  name === NO_DAMAGE || FIELD.test(name) || /^note_[a-z_]+$/.test(name);
 
 /** Marks as the step's fields hold them: what a form starts from, and a conflict's own sends again. */
 export const damageFields = (damages: Damages): Record<string, string> =>
@@ -200,31 +270,44 @@ export const damageFields = (damages: Damages): Record<string, string> =>
     damages?.length === 0
       ? [[NO_DAMAGE, "1"]]
       : (damages ?? []).flatMap((m) => [
-          [kindField(m.zone), m.kind],
+          ...m.kinds.map((k) => [kindField(m.zone, k), "1"]),
           [noteField(m.zone), m.note ?? ""],
         ]),
   );
 
 const trimmed = (v: string | undefined) => (v ?? "").trim();
-const mark = (zone: string, kind: DamageKind, note: string): Mark =>
-  note ? { zone, kind, note } : { zone, kind };
+const mark = (zone: string, kinds: DamageKind[], note: string): Mark =>
+  note ? { zone, kinds, note } : { zone, kinds };
+// The checkboxes a form has checked, by part.
+function checked(form: Record<string, string | undefined>) {
+  const parts = new Map<string, string[]>();
+  for (const [name, value] of Object.entries(form)) {
+    const [, zone, kind] = FIELD.exec(name) ?? [];
+    if (zone && trimmed(value))
+      parts.set(zone, [...(parts.get(zone) ?? []), kind]);
+  }
+  return parts;
+}
 
-/** The step's form as the database stores it, or each field's code of what does not pass; the step is required (R8), but `partial` (a move, F2-I3) keeps nothing marked as none. */
+/** The step's form as the database stores it, or each field's code of what does not pass; `was` is what is saved. The step is required (R8), but `partial` (a move, F2-I3) keeps nothing marked as none. */
 export function damagesOf(
   form: Record<string, string | undefined>,
   drawing: Drawing,
+  was: Damages,
   partial = false,
-): { damages: Mark[] | null } | { codes: string[] } {
+): { damages: Damages } | { codes: string[] } {
   const marks: Mark[] = [];
   const codes: string[] = [];
+  const parts = checked(form);
   for (const zone of DRAWINGS[drawing]) {
-    const kind = trimmed(form[kindField(zone)]);
+    const sent = parts.get(zone) ?? [];
+    const kinds = offered(drawing, zone, was).filter((k) => sent.includes(k));
     const note = trimmed(form[noteField(zone)]);
-    if (!kind && !note) continue;
-    if (!kind) codes.push(`${kindField(zone)}.falta`);
-    else if (!isKind(kind)) codes.push(kindField(zone));
+    if (!sent.length && !note) continue;
+    if (!sent.length) codes.push(`${kindField(zone)}.falta`);
+    else if (kinds.length < sent.length) codes.push(kindField(zone));
     else if ([...note].length > DAMAGE_NOTE_MAX) codes.push(noteField(zone));
-    else marks.push(mark(zone, kind, note));
+    else marks.push(mark(zone, kinds, note));
   }
   const none = form[NO_DAMAGE] === "1";
   if (none && (marks.length || codes.length))
@@ -236,7 +319,7 @@ export function damagesOf(
 }
 
 const MESSAGES: Record<string, string> = {
-  kind: "Elija el tipo de daño de la lista.",
+  kind: "Elija los daños que esta parte ofrece.",
   "kind.falta": "Elija qué daño tiene esta parte, o borre la nota.",
   note: `La nota lleva hasta ${DAMAGE_NOTE_MAX} letras.`,
   [`${NO_DAMAGE}.ambos`]:
@@ -262,23 +345,25 @@ export function typedDamages(
   form: Record<string, string | undefined>,
 ): Damages {
   const marks: Mark[] = [];
-  for (const [name, value] of Object.entries(form)) {
-    const zone = /^kind_([a-z_]{1,40})$/.exec(name)?.[1];
-    const kind = trimmed(value);
-    if (!zone || !isKind(kind) || marks.length === MARKS_MAX) continue;
+  for (const [zone, sent] of checked(form)) {
+    const kinds = kindsIn(sent);
+    if (!kinds.length || marks.length === MARKS_MAX) continue;
     const note = [...trimmed(form[noteField(zone)])];
     marks.push(
-      mark(zone, kind, note.slice(0, DAMAGE_NOTE_MAX).join("").trim()),
+      mark(zone, kinds, note.slice(0, DAMAGE_NOTE_MAX).join("").trim()),
     );
   }
   return marks.length ? marks : form[NO_DAMAGE] === "1" ? [] : null;
 }
 
+// A mark as stored: before DANOS3, one `kind` each; those are read for ever, never rewritten.
 function markFrom(v: unknown): Mark | null {
   if (!v || typeof v !== "object") return null;
-  const { zone, kind, note } = v as Record<string, unknown>;
-  if (typeof zone !== "string" || !isKind(kind)) return null;
-  return mark(zone, kind, typeof note === "string" ? note.trim() : "");
+  const { zone, kind, kinds = [kind], note } = v as Record<string, unknown>;
+  if (typeof zone !== "string" || !Array.isArray(kinds)) return null;
+  const known = kindsIn(kinds);
+  if (!known.length || known.length < kinds.length) return null;
+  return mark(zone, known, typeof note === "string" ? note.trim() : "");
 }
 
 /** What the database holds, for a drawing: its zones only, in its order. */
@@ -315,7 +400,7 @@ export const damagesKey = (text: string) => {
   return marks
     ? JSON.stringify(
         marks
-          .map((m) => [m.zone, m.kind, m.note ?? ""])
+          .map((m) => [m.zone, m.kinds.join(), m.note ?? ""])
           .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
       )
     : "";
@@ -330,6 +415,6 @@ export const damagesShown = (damages: Damages) =>
       : damages
           .map(
             (m) =>
-              `${zoneLabel(m.zone)}: ${kindLabel(m.kind).toLowerCase()}${m.note ? ` (${m.note})` : ""}`,
+              `${zoneLabel(m.zone)}: ${kindsLabel(m.kinds).toLowerCase()}${m.note ? ` (${m.note})` : ""}`,
           )
           .join("\n");

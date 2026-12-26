@@ -3,6 +3,7 @@ import { VEHICLE_TYPES } from "@/lib/customers";
 import {
   DAMAGE_KINDS,
   DAMAGE_NOTE_MAX,
+  type DamageKind,
   damageError,
   damageFields,
   damagesFrom,
@@ -10,18 +11,23 @@ import {
   damagesOf,
   damagesShown,
   damagesText,
+  type Drawing,
   DRAWINGS,
   drawingOf,
   isDamageField,
   kindField,
+  kindLabel,
+  kindsLabel,
+  kindsOf,
   NO_DAMAGE,
   noteField,
+  offered,
   storedDamages,
   typedDamages,
   zoneLabel,
 } from "@/lib/damage";
 
-// Step 5's marks (docs/f2.md, R8; F2-G): the kinds, each drawing's zones, and a form read as the database stores it.
+// Step 5's marks (docs/f2.md, R8; F2-G, DANOS3): the kinds each part offers, each drawing's zones, and a form read as the database stores it.
 
 describe("the drawings", () => {
   it("give every vehicle type one", () => {
@@ -62,49 +68,198 @@ describe("the drawings", () => {
     expect(zoneLabel("right_mirror")).toBe("Espejo derecho");
   });
 
-  it("offer docs/f2.md's kinds", () => {
-    expect(DAMAGE_KINDS.map((k) => [k.id, k.label])).toEqual([
-      ["scratch", "Rayón"],
-      ["dent", "Golpe"],
-      ["broken", "Quebrado"],
-      ["other", "Otro"],
-    ]);
+  it("have the lights and the side windows as parts of their own, on the four in style C", () => {
+    for (const drawing of ["car", "suv", "van", "pickup"] as const)
+      for (const side of ["left", "right"])
+        for (const part of [
+          "headlight",
+          "taillight",
+          "front_window",
+          "rear_window",
+        ])
+          expect(DRAWINGS[drawing], drawing).toContain(`${side}_${part}`);
+    expect(zoneLabel("left_headlight")).toBe("Faro izquierdo");
+    expect(zoneLabel("right_taillight")).toBe("Stop derecho");
+    expect(zoneLabel("left_front_window")).toBe("Vidrio delantero izquierdo");
+    expect(DRAWINGS.truck).not.toContain("left_headlight");
+  });
+
+  // What a reception marked before DANOS3 stays on its drawing: parts are only added (docs/f2.md, F2-G).
+  it("keep every part they had before", () => {
+    const side = [
+      "front_fender",
+      "front_door",
+      "rear_door",
+      "front_wheel",
+      "rear_wheel",
+      "mirror",
+    ];
+    const before: [Drawing, string[], string][] = [
+      [
+        "car",
+        ["front", "hood", "windshield", "roof", "rear_glass", "trunk", "rear"],
+        "rear_fender",
+      ],
+      [
+        "suv",
+        ["front", "hood", "windshield", "roof", "tailgate", "rear"],
+        "rear_fender",
+      ],
+      [
+        "van",
+        ["front", "windshield", "roof", "tailgate", "rear"],
+        "rear_fender",
+      ],
+      [
+        "pickup",
+        ["front", "hood", "windshield", "roof", "bed", "tailgate", "rear"],
+        "bed_side",
+      ],
+    ];
+    for (const [drawing, whole, last] of before)
+      expect(DRAWINGS[drawing], drawing).toEqual(
+        expect.arrayContaining([
+          ...whole,
+          ...["left", "right"].flatMap((s) =>
+            [...side, last].map((p) => `${s}_${p}`),
+          ),
+        ]),
+      );
   });
 });
 
+describe("the kinds of damage", () => {
+  const said = (drawing: Drawing, zone: string) =>
+    kindsOf(drawing, zone).map(kindLabel);
+  const BODY = ["Rayón", "Golpe", "Óxido"];
+  const BUMPER = ["Rayón", "Golpe", "Quebrado"];
+  const GLASS = ["Astillado", "Quebrado"];
+  const LIGHT = ["Quebrado", "Opaco"];
+  const MIRROR = ["Rayón", "Quebrado", "Suelto", "Falta"];
+  const WHEEL = [
+    "Desinflada",
+    "Estallada",
+    "Gastada",
+    "Aro rayado",
+    "Aro golpeado",
+  ];
+  // docs/f2.md, F2-G: every part of the four in style C, on one row.
+  const TABLE: Record<string, string[]> = {
+    front: BUMPER,
+    rear: BUMPER,
+    hood: BODY,
+    roof: BODY,
+    trunk: BODY,
+    tailgate: BODY,
+    bed: BODY,
+    front_fender: BODY,
+    front_door: BODY,
+    rear_door: BODY,
+    rear_fender: BODY,
+    bed_side: BODY,
+    windshield: GLASS,
+    rear_glass: GLASS,
+    front_window: GLASS,
+    rear_window: GLASS,
+    headlight: LIGHT,
+    taillight: LIGHT,
+    mirror: MIRROR,
+    front_wheel: WHEEL,
+    rear_wheel: WHEEL,
+  };
+
+  it("are the part's own, on the four in style C", () => {
+    for (const drawing of ["car", "suv", "van", "pickup"] as const)
+      for (const zone of DRAWINGS[drawing]) {
+        const part = zone.replace(/^(left|right)_/, "");
+        expect(said(drawing, zone), `${drawing} ${zone}`).toEqual(TABLE[part]);
+      }
+  });
+
+  it("are the four of before on the drawings that wait for theirs", () => {
+    for (const drawing of [
+      "truck",
+      "tractor",
+      "bus",
+      "motorcycle",
+      "quad",
+      "other",
+    ] as const)
+      for (const zone of DRAWINGS[drawing])
+        expect(said(drawing, zone), `${drawing} ${zone}`).toEqual([
+          "Rayón",
+          "Golpe",
+          "Quebrado",
+          "Otro",
+        ]);
+  });
+
+  it("keep one a mark already had, though its part no longer offers it, and offer it nowhere else", () => {
+    const was = [
+      { zone: "roof", kinds: ["other"] as DamageKind[], note: "hundido" },
+    ];
+    expect(offered("car", "roof", was).map(kindLabel)).toEqual([
+      ...BODY,
+      "Otro",
+    ]);
+    expect(offered("car", "hood", was).map(kindLabel)).toEqual(BODY);
+    expect(offered("car", "roof", null).map(kindLabel)).toEqual(BODY);
+  });
+
+  it("are said together, as a person says them", () => {
+    expect(kindsLabel(["dent"])).toBe("Golpe");
+    expect(kindsLabel(["scratch", "dent"])).toBe("Rayón y golpe");
+    expect(kindsLabel(["scratch", "dent", "rust"])).toBe(
+      "Rayón, golpe y óxido",
+    );
+    expect(new Set(DAMAGE_KINDS.map((k) => k.label)).size).toBe(
+      DAMAGE_KINDS.length,
+    );
+  });
+});
+
+const on = (zone: string, ...kinds: DamageKind[]) =>
+  Object.fromEntries(kinds.map((k) => [kindField(zone, k), "1"]));
+
 describe("a step's form", () => {
-  const form = (fields: Record<string, string>) => damagesOf(fields, "car");
+  const form = (fields: Record<string, string>) =>
+    damagesOf(fields, "car", null);
 
   it("is required (R8): nothing marked, and no «Sin daños visibles», is refused at that choice", () => {
     const missing = { codes: ["noDamage.falta"] };
     expect(form({})).toEqual(missing);
     expect(
-      form({ [kindField("hood")]: "", [noteField("hood")]: "  " }),
+      form({
+        [kindField("hood", "dent")]: "",
+        [noteField("hood")]: "  ",
+      }),
     ).toEqual(missing);
     expect(damageError("noDamage.falta")).toEqual([
       NO_DAMAGE,
       "Marque al menos un daño, o marque «Sin daños visibles».",
     ]);
+    // A move keeps the step's missing answer as none (F2-I3).
+    expect(damagesOf({}, "car", null, true)).toEqual({ damages: null });
   });
 
   it("is «Sin daños visibles» as an empty list", () => {
     expect(form({ [NO_DAMAGE]: "1" })).toEqual({ damages: [] });
   });
 
-  it("reads each mark in the drawing's order, its note trimmed", () => {
+  it("reads each part once, in the drawing's order, with every damage it has and its note trimmed", () => {
     expect(
       form({
-        [kindField("left_front_door")]: "dent",
+        ...on("left_front_door", "dent", "scratch"),
         [noteField("left_front_door")]: "  abajo, cerca de la manija \r\n",
-        [kindField("hood")]: "scratch",
+        ...on("hood", "rust"),
         [noteField("hood")]: "",
       }),
     ).toEqual({
       damages: [
-        { zone: "hood", kind: "scratch" },
+        { zone: "hood", kinds: ["rust"] },
         {
           zone: "left_front_door",
-          kind: "dent",
+          kinds: ["scratch", "dent"],
           note: "abajo, cerca de la manija",
         },
       ],
@@ -112,32 +267,69 @@ describe("a step's form", () => {
   });
 
   it("ignores a zone the drawing lacks", () => {
-    expect(form({ [kindField("bed")]: "dent" })).toEqual({
-      codes: ["noDamage.falta"],
-    });
-    expect(damagesOf({ [kindField("bed")]: "dent" }, "pickup")).toEqual({
-      damages: [{ zone: "bed", kind: "dent" }],
+    expect(form(on("bed", "dent"))).toEqual({ codes: ["noDamage.falta"] });
+    expect(damagesOf(on("bed", "dent"), "pickup", null)).toEqual({
+      damages: [{ zone: "bed", kinds: ["dent"] }],
     });
   });
 
-  it("refuses, at its field, a kind that is none, a note too long or without its kind, and marks with «Sin daños visibles»", () => {
-    expect(form({ [kindField("hood")]: "burnt" })).toEqual({
+  it("refuses, at its part, a damage the part does not have", () => {
+    for (const [zone, kind] of [
+      ["roof", "flat"],
+      ["roof", "other"],
+      ["windshield", "dent"],
+      ["left_headlight", "rust"],
+      ["left_mirror", "dent"],
+      ["left_front_wheel", "scratch"],
+      ["front", "rust"],
+      ["hood", "burnt"],
+    ])
+      expect(
+        form({ [`kind_${zone}-${kind}`]: "1" }),
+        `${zone} ${kind}`,
+      ).toEqual({ codes: [`kind_${zone}`] });
+    // One that passes does not carry one that does not.
+    expect(form(on("roof", "dent", "flat"))).toEqual({ codes: ["kind_roof"] });
+  });
+
+  it("keeps what a mark of before had, only on its part", () => {
+    const was = storedDamages(
+      [
+        { zone: "roof", kind: "other", note: "hundido" },
+        { zone: "left_front_door", kind: "broken" },
+      ],
+      "car",
+    );
+    const same = damageFields(was);
+    expect(damagesOf(same, "car", was)).toEqual({ damages: was });
+    expect(
+      damagesOf({ ...same, ...on("roof", "scratch") }, "car", was),
+    ).toMatchObject({
+      damages: [{ zone: "roof", kinds: ["scratch", "other"] }, {}],
+    });
+    expect(damagesOf(on("hood", "other"), "car", was)).toEqual({
       codes: ["kind_hood"],
     });
+    expect(damagesOf(same, "car", null)).toEqual({
+      codes: ["kind_roof", "kind_left_front_door"],
+    });
+  });
+
+  it("refuses, at its field, a note too long or without its damage, and marks with «Sin daños visibles»", () => {
     expect(
       form({
-        [kindField("hood")]: "dent",
+        ...on("hood", "dent"),
         [noteField("hood")]: "x".repeat(DAMAGE_NOTE_MAX + 1),
         [noteField("roof")]: "hundido",
       }),
     ).toEqual({ codes: ["note_hood", "kind_roof.falta"] });
     expect(
       form({
-        [kindField("hood")]: "dent",
+        ...on("hood", "dent"),
         [noteField("hood")]: "ñ".repeat(DAMAGE_NOTE_MAX),
       }),
     ).toMatchObject({ damages: [{ zone: "hood" }] });
-    expect(form({ [NO_DAMAGE]: "1", [kindField("hood")]: "dent" })).toEqual({
+    expect(form({ [NO_DAMAGE]: "1", ...on("hood", "dent") })).toEqual({
       codes: ["noDamage.ambos"],
     });
   });
@@ -159,19 +351,23 @@ describe("a step's form", () => {
     expect(typedDamages({ [NO_DAMAGE]: "1" })).toEqual([]);
     expect(
       typedDamages({
-        [kindField("bed")]: "dent",
+        ...on("bed", "dent", "scratch"),
         [noteField("bed")]: " y ".padEnd(DAMAGE_NOTE_MAX + 9, "x"),
-        [kindField("hood")]: "burnt",
+        "kind_hood-burnt": "1",
         [noteField("roof")]: "sin tipo",
         [NO_DAMAGE]: "1",
-        "kind_<b>": "dent",
+        "kind_<b>-dent": "1",
       }),
     ).toEqual([
-      { zone: "bed", kind: "dent", note: "y ".padEnd(DAMAGE_NOTE_MAX, "x") },
+      {
+        zone: "bed",
+        kinds: ["scratch", "dent"],
+        note: "y ".padEnd(DAMAGE_NOTE_MAX, "x"),
+      },
     ]);
     const letters = [..."abcdefgh"];
     const many = Object.fromEntries(
-      letters.flatMap((x) => letters.map((y) => [`kind_${x}${y}`, "dent"])),
+      letters.flatMap((x) => letters.map((y) => [`kind_${x}${y}-dent`, "1"])),
     );
     expect(typedDamages(many)).toHaveLength(40);
   });
@@ -179,8 +375,12 @@ describe("a step's form", () => {
 
 describe("the marks as text", () => {
   const marks = [
-    { zone: "hood", kind: "scratch" as const },
-    { zone: "left_front_door", kind: "dent" as const, note: "abajo" },
+    { zone: "hood", kinds: ["scratch", "rust"] as DamageKind[] },
+    {
+      zone: "left_front_door",
+      kinds: ["dent"] as DamageKind[],
+      note: "abajo",
+    },
   ];
 
   it("go to a step's value and back", () => {
@@ -195,9 +395,10 @@ describe("the marks as text", () => {
     expect(damageFields(null)).toEqual({});
     expect(damageFields([])).toEqual({ [NO_DAMAGE]: "1" });
     expect(damageFields(marks)).toEqual({
-      kind_hood: "scratch",
+      "kind_hood-scratch": "1",
+      "kind_hood-rust": "1",
       note_hood: "",
-      kind_left_front_door: "dent",
+      "kind_left_front_door-dent": "1",
       note_left_front_door: "abajo",
     });
     for (const d of [null, [], marks])
@@ -207,44 +408,87 @@ describe("the marks as text", () => {
     expect(isDamageField("reported")).toBe(false);
   });
 
-  it("compare whatever the order of their marks", () => {
-    const back = damagesText([...marks].reverse());
+  it("compare whatever the order of their marks and kinds, and the shape they were stored in", () => {
+    const back = damagesText([
+      marks[1],
+      { zone: "hood", kinds: ["rust", "scratch"] },
+    ]);
     expect(damagesKey(back)).toBe(damagesKey(damagesText(marks)));
     expect(damagesKey("")).toBe("");
     expect(damagesKey("[]")).not.toBe(damagesKey(""));
     expect(damagesKey(damagesText([marks[0]]))).not.toBe(damagesKey(back));
+    expect(damagesKey('[{"zone":"hood","kind":"dent"}]')).toBe(
+      damagesKey('[{"zone":"hood","kinds":["dent"]}]'),
+    );
   });
 
   it("read anything else as not recorded", () => {
-    for (const bad of ["{", '"x"', '[{"zone":1}]', '[{"zone":"hood"}]'])
+    for (const bad of [
+      "{",
+      '"x"',
+      '[{"zone":1}]',
+      '[{"zone":"hood"}]',
+      '[{"zone":"hood","kinds":[]}]',
+      '[{"zone":"hood","kinds":["burnt"]}]',
+      '[{"zone":"hood","kinds":"dent"}]',
+    ])
       expect(damagesFrom(bad), bad).toBeNull();
   });
 
-  it("say each mark on its line, as a person reads it", () => {
+  it("say each part on its line, as a person reads it", () => {
     expect(damagesShown(null)).toBe("");
     expect(damagesShown([])).toBe("Sin daños visibles");
     expect(damagesShown(marks)).toBe(
-      "Capó: rayón\nPuerta delantera izquierda: golpe (abajo)",
+      "Capó: rayón y óxido\nPuerta delantera izquierda: golpe (abajo)",
     );
+  });
+
+  // The conflict's copy without scripts holds 12 000 (reception_conflicts_typed): whole, or not at all.
+  it("fit a conflict's copy with every part marked with all it can have, and a full note", () => {
+    for (const [drawing, zones] of Object.entries(DRAWINGS))
+      expect(
+        damagesText(
+          zones.map((zone) => ({
+            zone,
+            kinds: [...kindsOf(drawing as Drawing, zone)],
+            note: "x".repeat(DAMAGE_NOTE_MAX),
+          })),
+        ).length,
+        drawing,
+      ).toBeLessThan(10_000);
   });
 });
 
 describe("what the database stored", () => {
   it("comes back in the drawing's order, without what the drawing lacks", () => {
     const stored = [
-      { zone: "left_front_door", kind: "dent", note: "abajo" },
-      { zone: "bed", kind: "broken" },
-      { zone: "hood", kind: "scratch" },
+      { zone: "left_front_door", kinds: ["dent", "scratch"], note: "abajo" },
+      { zone: "bed", kinds: ["dent"] },
+      { zone: "hood", kinds: ["scratch"] },
     ];
     expect(storedDamages(stored, "car")).toEqual([
-      { zone: "hood", kind: "scratch" },
-      { zone: "left_front_door", kind: "dent", note: "abajo" },
+      { zone: "hood", kinds: ["scratch"] },
+      { zone: "left_front_door", kinds: ["scratch", "dent"], note: "abajo" },
     ]);
     expect(storedDamages([], "car")).toEqual([]);
     expect(storedDamages(null, "car")).toBeNull();
     // Marks none of which is on the drawing are not «Sin daños visibles»: nothing is recorded for it.
     expect(
-      storedDamages([{ zone: "trunk", kind: "dent" }], "pickup"),
+      storedDamages([{ zone: "trunk", kinds: ["dent"] }], "pickup"),
     ).toBeNull();
+  });
+
+  it("reads a mark of before DANOS3, one kind each, in its own words", () => {
+    const marks = storedDamages(
+      [
+        { zone: "front", kind: "broken" },
+        { zone: "roof", kind: "other", note: "hundido" },
+        { zone: "left_front_wheel", kind: "dent" },
+      ],
+      "car",
+    );
+    expect(damagesShown(marks)).toBe(
+      "Frente: quebrado\nTecho: otro (hundido)\nLlanta delantera izquierda: golpe",
+    );
   });
 });

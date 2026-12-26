@@ -12,6 +12,7 @@ import { flashOf } from "@/lib/flash";
 import type { Role } from "@/shared/permissions";
 import { eraseCustomer } from "./support/erase";
 import { teamShop } from "./support/team";
+import { markedBefore } from "../support/marked-before";
 import { mobile, plateOf } from "../support/unique";
 
 // Correcting and voiding a received reception (F2-H2, R12): the actions and the module, called directly; each rule the pages show, the server holds.
@@ -358,6 +359,42 @@ describe("correcting (F2-H2, R12)", () => {
     expect(
       landing(await correct(now, 2, { ...beto, broughtByPhone: "8888-4321" })),
     ).toBe(`/app/recepciones/${r.id}?aviso=recepcion-corregida`);
+  });
+
+  // DANOS3: marks of before are read as `kinds`, on their parts, whatever those offer now.
+  it("the marks of a reception of before stay through a correction that adds another, and saved as they are they are no correction", async () => {
+    const r = await received();
+    const old = [
+      { zone: "front", kind: "other", note: "Placa doblada" },
+      { zone: "left_front_door", kind: "broken" },
+    ] as const;
+    await markedBefore(owner, r.id, [...old]);
+    as("reception");
+    const same = {
+      "kind_front-other": "1",
+      note_front: "Placa doblada",
+      "kind_left_front_door-broken": "1",
+    };
+    expect(await correct(r, 5, same)).toMatchObject({
+      ok: false,
+      error: "No hay nada que corregir: es lo mismo que ya está anotado.",
+    });
+    expect((await row(r.id)).damages).toEqual(old);
+    expect(
+      await correct(r, 5, { ...same, "kind_roof-other": "1" }),
+    ).toMatchObject({ ok: false, fieldErrors: { kind_roof: expect.any(String) } });
+    expect(
+      landing(await correct(r, 5, { ...same, "kind_left_front_door-rust": "1" })),
+    ).toBe(`/app/recepciones/${r.id}?aviso=recepcion-corregida`);
+    expect((await row(r.id)).damages).toEqual([
+      { zone: "front", kinds: ["other"], note: "Placa doblada" },
+      { zone: "left_front_door", kinds: ["rust", "broken"] },
+    ]);
+    const now = await receptionById(shop.ctx.owner, r.id);
+    expect(now?.damages).toEqual([
+      { zone: "front", kinds: ["other"], note: "Placa doblada" },
+      { zone: "left_front_door", kinds: ["rust", "broken"] },
+    ]);
   });
 
   it("its customer erased: nothing is corrected, and the page says why (R16)", async () => {

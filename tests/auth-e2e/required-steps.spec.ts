@@ -285,7 +285,7 @@ test("a step its answer no longer settles (the vehicle's type changed under step
   // Step 5 saved with a car's trunk, step 6 with «No deja nada», step 7 without photos; then the car is a motorcycle, which has no trunk.
   await written(
     t.reception,
-    `UPDATE receptions SET damages = '[{"zone":"trunk","kind":"dent"}]', belongings = '[]', photos_none_reason = 'Sin cámara en esta prueba.', step = 7 WHERE id = $1 RETURNING id`,
+    `UPDATE receptions SET damages = '[{"zone":"trunk","kinds":["dent"]}]', belongings = '[]', photos_none_reason = 'Sin cámara en esta prueba.', step = 7 WHERE id = $1 RETURNING id`,
     [d.id],
   );
   await db.query("UPDATE vehicles SET type = 'motorcycle' WHERE id = $1", [

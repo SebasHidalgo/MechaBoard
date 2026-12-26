@@ -54,8 +54,8 @@ describe("a step's values", () => {
   });
 
   it("take step 5's marks as one value, the same in any order, none apart from not recorded", () => {
-    const hood = '{"zone":"hood","kind":"dent","note":"abajo"}';
-    const roof = '{"zone":"roof","kind":"scratch"}';
+    const hood = '{"zone":"hood","kinds":["dent"],"note":"abajo"}';
+    const roof = '{"zone":"roof","kinds":["scratch"]}';
     expect(
       sameStep(
         5,

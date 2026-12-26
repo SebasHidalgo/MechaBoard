@@ -1032,7 +1032,7 @@ test("without scripts: the search, each step, a refusal at its field, step 8's w
     reported: "Ruido atrás.",
     odometer_km: 48000,
     fuel: 4,
-    damages: [{ zone: "hood", kind: "dent" }],
+    damages: [{ zone: "hood", kinds: ["dent"] }],
   });
 
   // Step 8 without scripts: the two ways to accept are the browser's own radios, no date (F2-J3); the chips for the name are off.

@@ -106,7 +106,7 @@ async function received(
   );
   await written(
     t.reception,
-    `UPDATE receptions SET brought_by_name = 'Beto Ñ', brought_by_phone = $2, damages = '[{"zone":"hood","kind":"dent"}]', belongings = '[{"item":"jack"}]', step = 6 WHERE id = $1 RETURNING id`,
+    `UPDATE receptions SET brought_by_name = 'Beto Ñ', brought_by_phone = $2, damages = '[{"zone":"hood","kinds":["dent"]}]', belongings = '[{"item":"jack"}]', step = 6 WHERE id = $1 RETURNING id`,
     [d.id, SECRETS.broughtPhone],
   );
   if (photos) {

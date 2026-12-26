@@ -326,8 +326,9 @@ function app.customer_email_twins(text,uuid): app_user EXECUTE
 function app.customer_export(uuid): app_user EXECUTE
 function app.customer_has_email(uuid,uuid): app_user EXECUTE
 function app.damage_drawing(vehicle_type): app_user EXECUTE
+function app.damage_kinds(text,text): app_user EXECUTE
 function app.damage_zones(text): app_user EXECUTE
-function app.damages_ok(text,jsonb): app_user EXECUTE
+function app.damages_ok(text,jsonb,jsonb): app_user EXECUTE
 function app.delete_abandoned_accounts(): app_job EXECUTE
 function app.delete_empty_accounts(uuid): app_job EXECUTE
 function app.erase_due_customer(uuid,uuid): app_job EXECUTE
@@ -358,6 +359,7 @@ function app.link_session_end(text,text): app_guest EXECUTE
 function app.link_tries_since(text,timestamp with time zone): app_guest EXECUTE
 function app.live_allowed(text,text): authenticated EXECUTE
 function app.manages(role,role): app_user EXECUTE
+function app.marked_kinds(jsonb,text): app_user EXECUTE
 function app.member_contacts(): app_user EXECUTE
 function app.next_reception_number(uuid): app_user EXECUTE
 function app.next_revision(integer,integer): app_self EXECUTE
