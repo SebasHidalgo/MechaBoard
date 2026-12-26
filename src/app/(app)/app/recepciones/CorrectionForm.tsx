@@ -22,7 +22,7 @@ import {
 import { staleSafe } from "@/lib/stale-action";
 import { useFieldErrors } from "@/lib/use-field-errors";
 import { useHydrated } from "@/lib/use-hydrated";
-import { LINKED, shownFields, StepFields } from "../recibir/StepFields";
+import { linked, shownFields, StepFields } from "../recibir/StepFields";
 import { correctReceptionAction } from "./actions";
 
 /** One part of a received reception, corrected (F2-H2, R12): the step's own fields; saved, the reception's page lists it. */
@@ -53,7 +53,7 @@ export function CorrectionForm({
   );
   const { errors, onChange, onPaste, setProblem } = useFieldErrors(
     state,
-    LINKED,
+    linked,
     STEP_PROBLEM,
   );
   // Acting on the part settles its own rule: the toast goes with the mark (docs/forms.md, "A step's own rule").

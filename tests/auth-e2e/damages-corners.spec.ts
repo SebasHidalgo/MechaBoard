@@ -359,6 +359,84 @@ test("after a tap closes a part, no ring nor name stays on it, and what was pres
   await expect(editor(page, "roof").locator(":focus")).toHaveCount(1);
 });
 
+for (const [name, viewport] of [
+  ["a tablet", { width: 768, height: 1024 }],
+  ["a computer", COMPUTER],
+] as const)
+  test(`on ${name}, a row of «Marcados» pressed while another part is open opens its own part, and keeps what the other had`, async ({
+    browser,
+  }) => {
+    const t = await team("fila");
+    const d = await draft(t);
+    const page = await as(browser, t.reception, viewport);
+    await page.goto(stepUrl(d.id));
+    await expect(running(page)).toBeVisible();
+    const row = marked(page).getByRole("button", {
+      name: "Cambiar Capó: golpe",
+    });
+    await tap(page, "hood");
+    await tiles(page).filter({ hasText: "Golpe" }).click();
+    await page.getByRole("button", { name: "Listo" }).click();
+    await tap(page, "roof");
+    await expect(editor(page, "roof")).toBeVisible();
+    await tiles(page).filter({ hasText: "Rayón" }).click();
+    await row.click();
+    // Radix answers a press outside after its click: a moment for it.
+    await page.waitForTimeout(300);
+    await expect(editor(page, "hood")).toBeVisible();
+    await expect(editor(page, "roof")).toHaveCount(0);
+    const both = [/Capó\s*Golpe/, /Techo\s*Rayón/];
+    await expect(rows(page)).toHaveText(both);
+    // The open part's own row closes it, keeping what was chosen: only the part on the drawing gives it back.
+    await tiles(page).filter({ hasText: "Óxido" }).click();
+    await marked(page)
+      .getByRole("button", { name: /^Cambiar Capó:/ })
+      .click();
+    await page.waitForTimeout(300);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(rows(page)).toHaveText([
+      /Capó\s*Golpe y óxido/,
+      /Techo\s*Rayón/,
+    ]);
+  });
+
+test("a part's pop-up is whole on the screen: opened from its row with the drawing out of sight, and on a phone turned on its side", async ({
+  browser,
+}) => {
+  const t = await team("entera");
+  const d = await draft(t);
+  const page = await as(browser, t.reception, { width: 1440, height: 700 });
+  await page.goto(stepUrl(d.id));
+  await expect(running(page)).toBeVisible();
+  const whole = (zone: string) =>
+    expect
+      .poll(async () => {
+        const box = (await editor(page, zone).boundingBox())!;
+        const height = page.viewportSize()!.height;
+        return box.y >= 0 && box.y + box.height <= height;
+      })
+      .toBe(true);
+  await tap(page, "hood");
+  await tiles(page).filter({ hasText: "Golpe" }).click();
+  await page.getByRole("button", { name: "Listo" }).click();
+  await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+  await expect(drawn(page, "hood")).not.toBeInViewport();
+  await marked(page)
+    .getByRole("button", { name: "Cambiar Capó: golpe" })
+    .click();
+  await whole("hood");
+  await expect(drawn(page, "hood")).toBeInViewport();
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await tap(page, "left_rear_wheel");
+  await page.setViewportSize({ width: 844, height: 390 });
+  await whole("left_rear_wheel");
+  await expect(drawn(page, "left_rear_wheel")).toBeInViewport();
+  // What does not fit scrolls inside it, down to «Listo».
+  await page.getByRole("button", { name: "Listo" }).click();
+  await expect(editor(page, "left_rear_wheel")).toHaveCount(0);
+});
+
 // Each kind of part, and what it may have (docs/f2.md, DANOS3).
 const OFFERED = {
   hood: ["Rayón", "Golpe", "Óxido"],
@@ -593,6 +671,42 @@ test("a part refused opens its list at the problem, and the toast names the part
   const hood = page.getByRole("group", { name: "Capó", exact: true });
   await expect(hood).toBeVisible();
   await expect(hood).toHaveAccessibleDescription(text);
+  // Answered, on the drawing or in the list, it goes; the list stays under the finger until it is closed or the step is sent.
+  await tap(page, "hood");
+  await tiles(page).filter({ hasText: "Golpe" }).click();
+  await page.getByRole("button", { name: "Cancelar" }).click();
+  await expect(hood).toHaveAccessibleDescription("");
+  await expect(hood).toBeVisible();
+  await next(page);
+  await expect(hood).toHaveAccessibleDescription(text);
+  const note = hood.getByRole("textbox");
+  await note.evaluate((f: HTMLInputElement) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/plain", "x".repeat(201));
+    f.dispatchEvent(
+      new ClipboardEvent("paste", {
+        clipboardData,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  });
+  const long = page.getByText(/^Lo que pegó no cabe/);
+  await expect(long).toBeVisible();
+  await note.press("End");
+  await note.pressSequentially(".");
+  await expect(long).toHaveCount(0);
+  await expect(hood).toHaveAccessibleDescription("");
+  await expect(note).toBeFocused();
+  await note.press("Backspace");
+  await hood.locator("label").filter({ hasText: "Rayón" }).click();
+  await expect(hood).toBeVisible();
+  // Closed by the person, it stays closed; refused again, it opens again.
+  await hood.locator("label").filter({ hasText: "Rayón" }).click();
+  await page.getByText("Marcar en una lista").click();
+  await expect(hood).toBeHidden();
+  await next(page);
+  await expect(hood).toBeVisible();
   await hood.locator("label").filter({ hasText: "Rayón" }).click();
   await next(page);
   await expect(page).toHaveURL(STEP_6);

@@ -284,6 +284,15 @@ export const NO_DAMAGE = "noDamage";
 export const isDamageField = (name: string) =>
   name === NO_DAMAGE || FIELD.test(name) || /^note_[a-z_]+$/.test(name);
 
+/** Whether a refusal's field is a part's: its damages together, or its note. */
+export const isPartProblem = (name: string) =>
+  /^(kind|note)_[a-z_]+$/.test(name);
+/** The part's problem that a change in one of its fields settles, a damage's or its note's. */
+export function partSettled(name: string): string | undefined {
+  const zone = FIELD.exec(name)?.[1] ?? /^note_([a-z_]+)$/.exec(name)?.[1];
+  return zone && kindField(zone);
+}
+
 /** Marks as the step's fields hold them: what a form starts from, and a conflict's own sends again. */
 export const damageFields = (damages: Damages): Record<string, string> =>
   Object.fromEntries(

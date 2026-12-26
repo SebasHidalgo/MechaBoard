@@ -85,10 +85,13 @@ export function putDamages(form: HTMLFormElement | null, text: string) {
   const names = new Set(inputs.map((f) => f.name));
   const fits = (m: Mark) =>
     m.kinds.every((k) => names.has(kindField(m.zone, k)));
-  const marks = damagesFrom(text);
-  const fields = damageFields(marks && marks.filter(fits));
+  const marks = damagesFrom(text) ?? [];
+  const left = marks.filter((m) => !fits(m));
+  // All of them left out is a step to answer, never «Sin daños visibles».
+  const all = left.length > 0 && left.length === marks.length;
+  const fields = damageFields(all ? null : marks.filter(fits));
   for (const f of inputs) write(f, fields[f.name] ?? "");
-  return damagesShown((marks ?? []).filter((m) => !fits(m)));
+  return damagesShown(left);
 }
 
 // From here the editor opens by the part; under it, it is a sheet.
@@ -120,12 +123,16 @@ function shapeOf(root: Element | null, zone: string, tapped?: Element) {
     : tapped;
 }
 
-/** Over a phone's sheet, the part being marked and its name stay in sight. */
-function showOver(shape: Element | undefined, sheet: Element | null) {
-  if (!shape || !sheet) return;
+/** The part being marked stays in sight: over a phone's sheet, with its name; by its pop-up, which follows it. */
+function show(shape: Element | undefined, sheet: Element | null) {
+  if (!shape) return;
   const part = shape.getBoundingClientRect();
-  const room = innerHeight - sheet.clientHeight;
-  const [above, below] = [part.top - 120, part.bottom + 16 - room];
+  const room = innerHeight - (sheet?.clientHeight ?? 0);
+  // Under the top bar, and over a phone the room of the part's name.
+  const [above, below] = [
+    part.top - (sheet ? 120 : 80),
+    part.bottom + 16 - room,
+  ];
   const by = below > 0 ? Math.min(below, above) : Math.min(0, above);
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (by) scrollBy({ top: by, behavior: calm ? "auto" : "smooth" });
@@ -188,19 +195,27 @@ export function DamageFields({
   const last = useRef<string | null>(null);
   const sheet = useRef<HTMLDivElement>(null);
   const { pending } = useFormStatus();
-  // The list opened before the scripts stays open with them, until it is closed; a drawing that did not come opens it.
+  // The list opened before the scripts stays open with them, until the person closes it.
   const list = useRef<HTMLDetailsElement>(null);
   const [listed, setListed] = useState(false);
-  const [failed, setFailed] = useState<Drawing | null>(null);
-  const undrawn = failed === drawing;
   useLayoutEffect(() => {
     if (list.current?.open) setListed(true);
   }, []);
-  // A part's own problem is said in the list, so it shows.
+  // A drawing that did not come opens it, and another type's folds it away.
+  const [undrawn, setUndrawn] = useState<Drawing | null>(null);
+  if (undrawn && undrawn !== drawing) {
+    setUndrawn(null);
+    setListed(false);
+  }
+  // A part's own problem is said in the list: each refusal opens it.
   const refused = parts.some(
     (p) => errors[kindField(p.zone)] || errors[noteField(p.zone)],
   );
-  if (refused && !listed) setListed(true);
+  const [told, setTold] = useState(false);
+  if (told !== (refused && !pending)) {
+    setTold(!told);
+    if (!told) setListed(true);
+  }
   // Both chosen in the list before the scripts: the marks stay, and «Sin daños visibles» goes.
   useEffect(() => {
     if (marks.length)
@@ -272,7 +287,7 @@ export function DamageFields({
       sheet={!wide}
       problem={errors[NOTE]}
       onShown={() =>
-        !wide && showOver(shapeOf(root.current, open.zone), sheet.current)
+        show(shapeOf(root.current, open.zone), wide ? null : sheet.current)
       }
       // Its note goes with its last damage: one alone would hold the step.
       onMark={(kinds, note) =>
@@ -334,7 +349,7 @@ export function DamageFields({
               }}
               onFailed={() => {
                 setListed(true);
-                setFailed(drawing);
+                setUndrawn(drawing);
               }}
             />
           </div>
@@ -342,19 +357,18 @@ export function DamageFields({
             {/* The marks' fields: a list of the parts before the scripts, folded under the drawing so their arrival moves nothing (F2-J5). */}
             <details
               ref={list}
-              hidden={live && !listed}
+              hidden={live && !listed && !undrawn}
               open={
-                undrawn ||
-                refused ||
-                (missing &&
-                  parts.some(({ zone, kinds }) =>
-                    kinds.some((k) => fields[kindField(zone, k)]),
-                  )) ||
-                undefined
+                live
+                  ? listed
+                  : refused ||
+                    (missing &&
+                      parts.some(({ zone, kinds }) =>
+                        kinds.some((k) => fields[kindField(zone, k)]),
+                      )) ||
+                    undefined
               }
-              onToggle={(e) =>
-                !e.currentTarget.open && !undrawn && setListed(false)
-              }
+              onToggle={(e) => live && setListed(e.currentTarget.open)}
             >
               <summary className="absolute -top-2.5 left-1/2 flex min-h-tap w-max -translate-x-1/2 cursor-pointer items-center rounded-pill px-3 font-bold underline underline-offset-4 focus-visible:outline-3 focus-visible:outline-focus">
                 Marcar en una lista
@@ -455,8 +469,12 @@ export function DamageFields({
                 <li key={m.zone} className="flex items-stretch">
                   <button
                     type="button"
+                    data-opens-part
                     disabled={!live}
-                    onClick={() => choose(m.zone)}
+                    // The open part's own row is a press outside it: it keeps what was chosen.
+                    onClick={() =>
+                      m.zone === zone ? close(true) : choose(m.zone)
+                    }
                     aria-label={`Cambiar ${zoneLabel(m.zone)}: ${kindsLabel(m.kinds).toLowerCase()}`}
                     className="flex min-h-tap-lg min-w-0 flex-1 cursor-pointer items-center gap-3 px-3 py-2 text-left hover:bg-surface-paper focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-focus active:bg-surface-sunken"
                   >
@@ -516,10 +534,12 @@ export function DamageFields({
                 e.preventDefault();
                 close(false);
               }}
-              // A part answers its own tap: another one opens, the open one closes.
+              // A part, on the drawing or in its row, answers its own tap: another one opens, the open one closes.
               onInteractOutside={(e) =>
                 e.target instanceof Element &&
-                e.target.closest("[data-zone], [data-part]") &&
+                e.target.closest(
+                  "[data-zone], [data-part], [data-opens-part]",
+                ) &&
                 e.preventDefault()
               }
               className={cn(
@@ -607,7 +627,7 @@ function Editor({
   sheet: boolean;
   // A paste that does not fit the note, said by the step's form.
   problem: string | undefined;
-  // Once it is on the page.
+  // Once it is on the page, and again when the page's width changes.
   onShown: () => void;
   onMark: (kinds: DamageKind[], note?: string) => void;
   onClose: (kept: boolean) => void;
@@ -626,6 +646,18 @@ function Editor({
     onShown();
   });
   useEffect(() => shown(), []);
+  const turned = useEffectEvent(onShown);
+  useEffect(() => {
+    let width = innerWidth;
+    const hear = () => {
+      if (width === innerWidth) return;
+      width = innerWidth;
+      // Once the drawing is laid out for it.
+      requestAnimationFrame(() => turned());
+    };
+    addEventListener("resize", hear);
+    return () => removeEventListener("resize", hear);
+  }, []);
   return (
     <div data-zone-editor className="grid gap-4">
       <div className="grid gap-1">

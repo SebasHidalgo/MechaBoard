@@ -51,7 +51,7 @@ import { ActionBar } from "./ActionBar";
 import { saveStepAction } from "./actions";
 import { belongingsIn, putBelongings } from "./BelongingFields";
 import { damagesIn, putDamages } from "./DamageFields";
-import { LINKED, type PhotoStep, shownFields, StepFields } from "./StepFields";
+import { linked, type PhotoStep, shownFields, StepFields } from "./StepFields";
 import { holdTyped, sentTyped, takeTyped } from "./carried";
 import { write } from "./write";
 
@@ -122,7 +122,7 @@ function put(form: HTMLFormElement | null, values: Partial<StepValues>) {
   }
   if (left)
     toast.warning(
-      `No se pasó lo que su parte ya no ofrece: ${left.replaceAll("\n", "; ")}. Márquelo de nuevo.`,
+      `No se pudo pasar a esta recepción: ${left.replaceAll("\n", "; ")}. Márquelo de nuevo.`,
     );
 }
 
@@ -172,7 +172,7 @@ export function StepForm({
   );
   const { errors, onChange, onPaste, setProblem } = useFieldErrors(
     state,
-    LINKED,
+    linked,
     STEP_PROBLEM,
   );
   // Acting on the step settles its own rule, or a move it kept: the toast goes with the mark (docs/forms.md, "A step's own rule").
@@ -235,6 +235,8 @@ export function StepForm({
   const [comparing, setComparing] = useState<StepValues | null>(null);
   // «Guardar lo mío»: the revision it saves over, sent with replace and stay.
   const [replacing, setReplacing] = useState<number | null>(null);
+  // Refused for itself over that save: from then on each part offers what that save leaves it.
+  const [judged, setJudged] = useState(false);
   const [drawn, setDrawn] = useState(0);
   // The drawing the step opened with: another since is the vehicle's type changed under the person.
   const [opened] = useState(drawing);
@@ -255,7 +257,6 @@ export function StepForm({
       (!sameStep(step, initial, base.initial) &&
         !sameStep(step, meant(sent ?? {}), initial)));
   const live = useHydrated();
-  // The list's fields with a place say their own problems; the zones' only before the scripts (the drawing has no place for them), «Sin daños visibles» always.
   const refused = conflict
     ? null
     : refusalToast(state, shownFields(state, live));
@@ -278,6 +279,7 @@ export function StepForm({
     setBase(next);
     setWaiting(null);
     setComparing(null);
+    setJudged(false);
     setDrawn((n) => n + 1);
     setDropped(state);
   };
@@ -335,6 +337,9 @@ export function StepForm({
     if (state?.ok === false && state.rowChanged) {
       setComparing(meant(state.values ?? {}));
       if (waiting?.quiet) setWaiting({ ...waiting, quiet: false });
+    } else if (state?.ok === false && state.fieldErrors) {
+      setComparing(null);
+      if (replacing !== null) setJudged(true);
     }
   }
   const mineSent = useRef(false);
@@ -501,7 +506,7 @@ export function StepForm({
           values={v}
           brought={brought}
           sent={sent}
-          saved={base.initial}
+          saved={judged && waiting ? waiting.initial : base.initial}
           errors={errors}
           setProblem={setProblem}
           drawing={drawing}

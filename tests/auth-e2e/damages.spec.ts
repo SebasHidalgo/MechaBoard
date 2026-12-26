@@ -638,6 +638,10 @@ test("without scripts the step is a list of parts, each with its own damages as 
   await expect(part("Cajón")).toHaveAccessibleDescription(
     "Cajón: elija qué daño tiene, o borre la nota.",
   );
+  // Once: at its part, not at the page's top too.
+  await expect(
+    page.getByText("Cajón: elija qué daño tiene, o borre la nota."),
+  ).toHaveCount(1);
   await expect(note("Cajón")).toHaveValue("Rayado por dentro");
   expect((await saved(d.id)).damages).toBeNull();
 

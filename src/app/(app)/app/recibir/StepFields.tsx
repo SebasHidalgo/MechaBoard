@@ -17,7 +17,8 @@ import {
   damageFields,
   damagesFrom,
   type Drawing,
-  isDamageField,
+  isPartProblem,
+  partSettled,
 } from "@/lib/damage";
 import {
   BROUGHT_BY_MAX,
@@ -52,22 +53,26 @@ const FIELDS = [
 ] as const;
 type Field = (typeof FIELDS)[number];
 
-// A reading and its «none» settle each other's problem; the steps' own rules any change settles (STEP_PROBLEM).
-export const LINKED = {
-  odometer: [ODOMETER_UNREADABLE],
-  [ODOMETER_UNREADABLE]: ["odometer"],
-  fuel: [FUEL_UNREADABLE],
-  [FUEL_UNREADABLE]: ["fuel"],
+const LINKED: Record<string, string> = {
+  odometer: ODOMETER_UNREADABLE,
+  [ODOMETER_UNREADABLE]: "odometer",
+  fuel: FUEL_UNREADABLE,
+  [FUEL_UNREADABLE]: "fuel",
 };
+/** A reading and its «none» settle each other's problem, and a part's damages and note the part's; the steps' own rules any change settles (STEP_PROBLEM). */
+export function linked(field: string) {
+  const other = LINKED[field] ?? partSettled(field);
+  return other ? [other] : [];
+}
 
-/** The problems said at a field: the list's with a place; the zones' only before the scripts: with them their list opens under the drawing, maybe out of sight, and the toast names the part. */
+/** The problems said at a field: the list's with a place; the parts' only before the scripts: with them their list opens under the drawing, maybe out of sight, and the toast names the part. */
 export const shownFields = (
   state: { ok: boolean; fieldErrors?: Partial<Record<string, string>> } | null,
   live: boolean,
 ) => [
   ...FIELDS,
   ...Object.keys((state?.ok === false && state.fieldErrors) || {}).filter(
-    (f) => saysBelongingError(f) || (!live && isDamageField(f)),
+    (f) => saysBelongingError(f) || (!live && isPartProblem(f)),
   ),
 ];
 

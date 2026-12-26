@@ -291,7 +291,7 @@ test("a reception with marks of before discarded: «Empezar otra con esto» brin
     toast(
       lucia,
       "alert",
-      "No se pasó lo que su parte ya no ofrece: Parabrisas: otro (Sin empaque). Márquelo de nuevo.",
+      "No se pudo pasar a esta recepción: Parabrisas: otro (Sin empaque). Márquelo de nuevo.",
       "warning",
     ),
   ).toBeVisible();
@@ -388,4 +388,89 @@ test("a drawing that did not arrive, then another type's that does: the list it 
   await expect(drawn(page, "hood")).toBeVisible();
   await expect(hood).toBeHidden();
   await expect(page.getByText("Marcar en una lista")).toBeHidden();
+});
+
+test("a reception whose only mark is one of before, discarded: «Empezar otra con esto» leaves the step to answer, never «Sin daños visibles»", async ({
+  browser,
+}) => {
+  const t = await team("sola");
+  const d = await draft(t);
+  await markedBefore(db, d.id, [{ zone: "windshield", kind: "other" }]);
+  const lucia = await as(browser, t.reception);
+  await lucia.goto(stepUrl(d.id));
+  await expect(running(lucia)).toBeVisible();
+  await tap(lucia, "windshield");
+  await lucia.getByRole("textbox", { name: /^Nota/ }).fill("Sin empaque");
+  await lucia.getByRole("button", { name: "Listo" }).click();
+  const owner = await as(browser, t.owner);
+  await owner.goto(stepUrl(d.id));
+  await owner.getByRole("button", { name: "Descartar recepción" }).click();
+  await owner
+    .getByRole("dialog")
+    .getByRole("button", { name: "Descartar", exact: true })
+    .click();
+  await lucia
+    .getByRole("button", { name: "Empezar otra con esto", exact: true })
+    .click();
+  await expect(lucia).toHaveURL(/&paso=3/);
+  await throughReading(lucia);
+  await expect(
+    toast(
+      lucia,
+      "alert",
+      "No se pudo pasar a esta recepción: Parabrisas: otro (Sin empaque). Márquelo de nuevo.",
+      "warning",
+    ),
+  ).toBeVisible();
+  await expect(running(lucia)).toBeVisible();
+  await expect(
+    lucia.getByRole("checkbox", { name: "Sin daños visibles" }),
+  ).not.toBeChecked();
+  await next(lucia);
+  await expect(lucia).toHaveURL(/&paso=5$/);
+  await expect(
+    toast(
+      lucia,
+      "alert",
+      "Marque al menos un daño, o marque «Sin daños visibles».",
+    ),
+  ).toBeVisible();
+});
+
+test("«Guardar lo mío» with a damage of before that the other save took out: the comparison closes, its part says so and offers its own", async ({
+  browser,
+}) => {
+  const t = await team("quitado");
+  const d = await draft(t);
+  await markedBefore(db, d.id, [
+    { zone: "windshield", kind: "other", note: "Sin empaque" },
+  ]);
+  const owner = await as(browser, t.owner);
+  const lucia = await as(browser, t.reception);
+  await owner.goto(stepUrl(d.id));
+  await lucia.goto(stepUrl(d.id));
+  await expect(running(lucia)).toBeVisible();
+  await mark(lucia, "hood", "Capó", "Golpe");
+  await owner.getByRole("button", { name: "Quitar: Parabrisas" }).click();
+  await mark(owner, "roof", "Techo", "Rayón");
+  await next(owner);
+  await expect(owner).toHaveURL(STEP_6);
+  await lucia.getByRole("button", { name: "Ver cambios" }).click();
+  const dialog = lucia.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Guardar lo mío" }).click();
+  await expect(
+    toast(lucia, "alert", "Parabrisas: elija los daños que esta parte ofrece."),
+  ).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  const glass = lucia.getByRole("group", { name: "Parabrisas", exact: true });
+  await expect(glass.getByRole("checkbox")).toHaveCount(2);
+  await expect(glass.getByRole("textbox")).toHaveValue("Sin empaque");
+  await glass.locator("label").filter({ hasText: "Quebrado" }).click();
+  await next(lucia);
+  await dialog.getByRole("button", { name: "Guardar lo mío" }).click();
+  await expect(toast(lucia, "status", "Se guardó lo suyo.")).toBeVisible();
+  expect((await saved(d.id)).damages).toEqual([
+    { zone: "hood", kinds: ["dent"] },
+    { zone: "windshield", kinds: ["broken"], note: "Sin empaque" },
+  ]);
 });

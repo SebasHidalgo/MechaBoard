@@ -10,6 +10,7 @@ import {
   vi,
 } from "vitest";
 import type { VehicleType } from "@/lib/customers";
+import { damagesText } from "@/lib/damage";
 import { missingOf, MOVE_PROBLEM, STEP_PROBLEM } from "@/lib/reception";
 import { type FormStep, STEP_FIELDS } from "@/lib/step-values";
 import type { Role } from "@/shared/permissions";
@@ -1236,6 +1237,22 @@ describe("the damages' step (F2-G)", () => {
         ok: false,
         rowChanged: true,
       });
+    // A move from it with nothing typed writes nothing, and says nothing (F2-I3).
+    const now = await revisionOf(id);
+    expect(
+      landing(
+        await saved(id, 5, {
+          revision: shown,
+          "kind_windshield-other": "1",
+          note_windshield: "Sin empaque",
+          base_damages: damagesText([
+            { zone: "windshield", kinds: ["other"], note: "Sin empaque" },
+          ]),
+          ir: "4",
+        }),
+      ),
+    ).toBe(`/app/recibir?recepcion=${id}&paso=4`);
+    expect(await revisionOf(id)).toBe(now);
     // «Guardar lo mío» over it: the part no longer has it, and its problem names the part.
     expect(
       await saved(id, 5, {

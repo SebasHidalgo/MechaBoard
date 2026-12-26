@@ -139,7 +139,7 @@ There is no «Tiene WhatsApp» checkbox. A customer's phone carries its line, `c
 
 ### Errors that go away
 
-A field's error goes as soon as the person changes that field, in every form: `useFieldErrors(state, linked)` hides the answer's error for each field changed since that answer (`linked` names the fields one change also settles: a type and its number). The form's own problems (a paste too long, a live check) join the server's and go the same way. The form listens with `onInput` and `onChange`, so typing, a paste, a choice and autofill all count.
+A field's error goes as soon as the person changes that field, in every form: `useFieldErrors(state, linked)` hides the answer's error for each field changed since that answer (`linked` names the fields one change also settles: a type and its number; as a function, a part's problem for any of its damages or its note, `StepFields.tsx`). The form's own problems (a paste too long, a live check) join the server's and go the same way. The form listens with `onInput` and `onChange`, so typing, a paste, a choice and autofill all count.
 
 ### A step's own rule
 

@@ -727,9 +727,11 @@ export async function saveStep(
     // A page that showed another type's drawing names zones this one lacks: refused, never left out in silence.
     if (step === 5 && form.drawing !== drawing)
       return { ok: false, codes: ["recepcion.dibujo"] };
-    // What each part offers follows the marks saved: a page left behind hears of the other save, not of its damages.
+    // What each part offers follows the marks saved: a page left behind hears of the other save, not of its damages; a move with nothing typed, of neither.
     if (step === 5 && d.revision !== revision)
-      return { ok: false, codes: ["recepcion.cambio"] };
+      return moving && asDrawn(step, form)
+        ? { ok: true, step }
+        : { ok: false, codes: ["recepcion.cambio"] };
     const fields =
       typed ?? fieldsOf(step, form, { drawing, was: d.damages }, moving);
     if (!fields || Array.isArray(fields))
