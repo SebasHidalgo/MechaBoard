@@ -14,6 +14,7 @@ import {
   zoneButton,
   type Person,
 } from "../support/damages";
+import { presence } from "../support/live";
 import { expect, test } from "../support/test";
 import { toast } from "../support/toasts";
 
@@ -54,7 +55,7 @@ test("two phones on the damages' step: a mark made on one appears on the other; 
   await owner.goto(stepUrl(d.id));
   await lucia.goto(stepUrl(d.id));
   await expect(running(owner)).toBeVisible();
-  await expect(owner.locator("[data-presence]")).toHaveText(
+  await expect(presence(owner)).toHaveText(
     `${t.reception.name} también está en esta recepción, en el paso 5, Daños visibles.`,
   );
 

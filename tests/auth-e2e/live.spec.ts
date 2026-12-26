@@ -9,7 +9,8 @@ import { signIn } from "../support/auth";
 import { choose } from "../support/select";
 import { shopDb, type Person, type Team } from "../support/team";
 import { expect, test } from "../support/test";
-import { liveFetches } from "../support/live";
+import { liveFetches, presence } from "../support/live";
+import { holdPlaces } from "../support/places";
 import { toast } from "../support/toasts";
 import { ANSWERED, RECEIVED, TO_CUSTOMER } from "../support/received";
 import { fisica, plateOf, stamp } from "../support/unique";
@@ -87,7 +88,6 @@ const words = (page: Page) =>
 // A step's page once it runs (its shortcuts come with it): React puts a filled field's saved text back as it takes over.
 const running = (page: Page) =>
   expect(page.getByRole("button", { name: "Revisión general" })).toBeEnabled();
-const presence = (page: Page) => page.locator("[data-presence]");
 const stepUrl = (id: string, n: number) =>
   `/app/recibir?recepcion=${id}&paso=${n}`;
 const atStep = (id: string, n: number) =>
@@ -324,15 +324,19 @@ test("two people on one reception, on phones: who else is there, a step updated 
   const owner = await as(browser, t.owner, PHONE);
   const lucia = await as(browser, t.reception, PHONE);
   await owner.goto(stepUrl(id, 3));
+  // Hydrated: the words' own room, and the channel that hears the other person.
+  await expect(owner.getByText("Descartar recepción")).toBeVisible();
+  const moved = await holdPlaces(owner);
   await lucia.goto(stepUrl(id, 3));
 
-  // Presence: each sees the other, and on which step.
+  // Presence: each sees the other, and on which step; its coming moves nothing (DANOS3).
   await expect(presence(owner)).toHaveText(
     `${t.reception.name} también está en esta recepción, en el paso 3, Qué reporta el cliente.`,
   );
   await expect(presence(lucia)).toHaveText(
     `${t.owner.name} también está en esta recepción, en el paso 3, Qué reporta el cliente.`,
   );
+  expect(await moved()).toEqual([]);
 
   // Nothing unsaved on the owner's side: the step updates quietly, and says who.
   await words(lucia).fill("Ruido en el motor.");

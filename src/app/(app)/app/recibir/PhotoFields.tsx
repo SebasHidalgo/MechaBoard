@@ -207,7 +207,11 @@ export function PhotoFields({
   const extrasOnWay = list.filter(
     (i) =>
       i.slot === "extra" &&
-      !(i.done && extrasSaved.some((p) => p.id === i.done?.id)),
+      !(
+        i.done &&
+        (removing.includes(i.done.id) ||
+          extrasSaved.some((p) => p.id === i.done?.id))
+      ),
   );
   const extras =
     extrasSaved.length + extrasOnWay.filter((i) => !i.failed).length;
@@ -401,12 +405,31 @@ export function PhotoFields({
     </div>
   );
 
-  const viewed = saved.map((p) => ({
-    id: p.id,
-    name: photoName(p),
-    thumb: p.thumb,
-    href: `/app/fotos/${p.id}`,
-  }));
+  // As the slots show them: one just sent is there before the page is fetched again, in its slot's place.
+  const sent = list.flatMap((i) =>
+    i.done && (i.slot === "extra" || itemOf(i.slot, i.zone) === i)
+      ? [{ ...i.done, thumb: i.preview ?? i.done.thumbUrl }]
+      : [],
+  );
+  const order = [...GUIDED.map((g) => g.slot), "damage", "extra"];
+  const viewed = [
+    ...saved.filter(
+      (p) =>
+        !sent.some(
+          (s) =>
+            s.id === p.id ||
+            (s.slot !== "extra" && s.slot === p.slot && s.zone === p.zone),
+        ),
+    ),
+    ...sent.filter((s) => !removing.includes(s.id)),
+  ]
+    .sort((a, b) => order.indexOf(a.slot) - order.indexOf(b.slot))
+    .map((p) => ({
+      id: p.id,
+      name: photoName(p),
+      thumb: p.thumb,
+      href: `/app/fotos/${p.id}`,
+    }));
 
   const five = taken === GUIDED_PHOTOS;
   // Without the scripts nothing is shrunk nor freed of its location (docs/f2.md, R9): the photos sent show, the five go on, else only «none» is offered.
@@ -626,25 +649,23 @@ export function PhotoFields({
                       </li>
                     );
                   })}
-                  {extrasOnWay
-                    .filter((i) => !i.done)
-                    .map((i) => {
-                      const name = i.caption ?? "Otra foto";
-                      const s = shownOf(i, undefined);
-                      return (
-                        <li
-                          key={i.key}
-                          className="grid min-w-0 content-start gap-2"
-                        >
-                          {picture(s, name, null)}
-                          {actions(
-                            s,
-                            { slot: "extra", zone: null, caption: i.caption },
-                            name,
-                          )}
-                        </li>
-                      );
-                    })}
+                  {extrasOnWay.map((i) => {
+                    const name = i.caption ?? "Otra foto";
+                    const s = shownOf(i, undefined);
+                    return (
+                      <li
+                        key={i.key}
+                        className="grid min-w-0 content-start gap-2"
+                      >
+                        {picture(s, name, null)}
+                        {actions(
+                          s,
+                          { slot: "extra", zone: null, caption: i.caption },
+                          name,
+                        )}
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
               {extras < EXTRA_PHOTOS_MAX && (

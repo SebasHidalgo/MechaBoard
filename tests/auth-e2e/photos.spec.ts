@@ -15,6 +15,7 @@ import {
   type Team,
 } from "../support/damages";
 import { receiveAsOwner } from "../support/received";
+import { liveDoor, presence } from "../support/live";
 import { literal } from "../support/regex";
 import { expect, test } from "../support/test";
 
@@ -531,6 +532,45 @@ test("«No se pudieron tomar fotos» and the slots hold each other both ways; it
   expect((await rowsOf(d.id)).some((r) => r.slot === "front")).toBe(false);
 });
 
+// DANOS3: until the page was fetched again, a photo just sent opened in a new tab, and an extra one was not there.
+test("a photo just sent opens in the viewer at once, a guided one and an extra one, before the page is fetched again", async ({
+  page,
+}) => {
+  const t = await team("recien");
+  const d = await atPhotos(t);
+  await signIn(page, t.reception.email);
+  await page.goto(stepUrl(d.id, 7));
+  const door = await liveDoor(page);
+  const file = await phonePhoto(page, 40);
+  const viewer = page.getByRole("dialog");
+  await take(page, "Frente", file);
+  await take(page, "Tablero", file);
+  await page
+    .getByRole("textbox", { name: /^Qué muestra/ })
+    .fill("Llanta de repuesto");
+  await choose(page, page.getByRole("button", { name: "Agregar foto" }), file);
+  for (const [name, place] of [
+    ["Llanta de repuesto", "3 de 3"],
+    ["Frente", "1 de 3"],
+  ]) {
+    await page
+      .getByRole("link", { name: `Abrir la foto: ${name}`, exact: true })
+      .click();
+    await expect(viewer).toHaveAccessibleName(name);
+    await expect(viewer.getByText(place, { exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(viewer).toHaveCount(0);
+  }
+  expect(page.context().pages()).toHaveLength(1);
+
+  // Fetched at last: the same three, once each.
+  await door.release();
+  await expect(
+    page.getByRole("link", { name: "Abrir la foto: Llanta de repuesto" }),
+  ).toHaveCount(1);
+  await expect(page.getByText("1 de 4", { exact: true })).toBeVisible();
+});
+
 test("the photo viewer: a photo opens large over the page, its full photo loaded then; its X, a tap beside it or Esc close it, focus back on the thumbnail; arrows, the keyboard and a swipe move between them; still with reduced motion; a plain link without scripts (F2-I2)", async ({
   browser,
   baseURL,
@@ -910,9 +950,9 @@ test("live: one person's photos show on another's step 7; a photo changed after 
   const admin = await as(browser, t.admin);
   await lucia.goto(stepUrl(d.id, 7));
   await admin.goto(stepUrl(d.id, 7));
-  await expect(
-    lucia.getByText(`${t.admin.name} también está en esta recepción`),
-  ).toBeVisible();
+  await expect(presence(lucia)).toContainText(
+    `${t.admin.name} también está en esta recepción`,
+  );
 
   const file = await phonePhoto(admin, 90);
   await takeFive(admin, file);

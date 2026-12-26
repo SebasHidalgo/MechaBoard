@@ -34,6 +34,10 @@ export function liveFetches(page: Page) {
   return () => count;
 }
 
+/** «Ana también está en esta recepción…» (ReceptionLive.tsx), where this width shows it. */
+export const presence = (page: Page) =>
+  page.locator("[data-presence]").filter({ visible: true });
+
 /** Live fetches wait at the door until let go; the person's own actions are listed as they leave. */
 export async function liveDoor(page: Page) {
   const held: Route[] = [];

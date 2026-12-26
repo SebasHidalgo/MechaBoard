@@ -10,6 +10,7 @@ import {
   throughReading,
   type Person,
 } from "../support/damages";
+import { presence } from "../support/live";
 import { expect, test } from "../support/test";
 import { toast } from "../support/toasts";
 
@@ -49,7 +50,7 @@ test("two phones on the belongings' step: a thing added on one appears on the ot
   await lucia.goto(stepUrl(d.id, 6));
   await expect(running(owner)).toBeAttached();
   await expect(running(lucia)).toBeAttached();
-  await expect(owner.locator("[data-presence]")).toHaveText(
+  await expect(presence(owner)).toHaveText(
     `${t.reception.name} también está en esta recepción, en el paso 6, Pertenencias.`,
   );
 

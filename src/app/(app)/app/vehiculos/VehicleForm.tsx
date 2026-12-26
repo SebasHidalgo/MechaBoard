@@ -189,6 +189,12 @@ export function VehicleForm({
     setModel,
   });
   const { kind, known, makes, models, knownModel } = cat;
+  // Each in its list's spelling, whenever the list arrives; only the one being typed stays as typed (DANOS3).
+  const [typing, setTyping] = useState<"make" | "model" | null>(null);
+  const shownMake = typing !== "make" && known ? known.name : make;
+  const listedModel = models.find((m) => fold(m.name) === fold(model));
+  const shownModel =
+    typing !== "model" && listedModel ? listedModel.name : model;
   const live = useHydrated();
   // Before the scripts, the lists come with the page: a button sends the form back for the type's makes or the make's models (F2-H).
   const reload = (what: "marcas" | "modelos", text: string) =>
@@ -321,7 +327,7 @@ export function VehicleForm({
     const shown =
       field === "make"
         ? cat.misfitMake &&
-          `${make} no tiene vehículos tipo «${typeLabel}» en el catálogo. Se guarda así; puede elegir otra marca o cambiar el tipo.`
+          `${shownMake} no tiene vehículos tipo «${typeLabel}» en el catálogo. Se guarda así; puede elegir otra marca o cambiar el tipo.`
         : cat.misfitModel &&
           `El ${model} no es tipo «${typeLabel}» en el catálogo. Se guarda así; puede elegir otro modelo o cambiar el tipo.`;
     return (
@@ -495,8 +501,9 @@ export function VehicleForm({
                     ? null
                     : `Otra marca: «${typed}»`
                 }
-                value={make}
+                value={shownMake}
                 onValue={(value, picked) => {
+                  setTyping(picked ? null : "make");
                   // Another make, picked or typed whole: the model was the other one's.
                   const next = makes.find((m) => fold(m.name) === fold(value));
                   const other = picked
@@ -505,9 +512,7 @@ export function VehicleForm({
                   if (!value.trim() || other) setModel("");
                   setMake(value);
                 }}
-                onBlur={() => {
-                  if (known && known.name !== make) setMake(known.name);
-                }}
+                onBlur={() => setTyping(null)}
                 clearable
                 maxLength={LIMITS.makeOrModel}
                 invalid={!!errors.make}
@@ -572,12 +577,12 @@ export function VehicleForm({
                   ? null
                   : `Otro modelo: «${typed}»`
               }
-              value={model}
-              onValue={(value) => setModel(value)}
-              onBlur={() => {
-                const listed = models.find((m) => fold(m.name) === fold(model));
-                if (listed && listed.name !== model) setModel(listed.name);
+              value={shownModel}
+              onValue={(value, picked) => {
+                setTyping(picked ? null : "model");
+                setModel(value);
               }}
+              onBlur={() => setTyping(null)}
               clearable
               maxLength={LIMITS.makeOrModel}
               invalid={!!errors.model}
