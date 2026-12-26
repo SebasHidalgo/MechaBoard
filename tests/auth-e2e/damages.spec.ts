@@ -636,7 +636,7 @@ test("without scripts the step is a list of parts, each with its own damages as 
   await next(page);
   await expect(page).toHaveURL(/&paso=5&respuesta=[\w-]+$/);
   await expect(part("Cajón")).toHaveAccessibleDescription(
-    "Elija qué daño tiene esta parte, o borre la nota.",
+    "Cajón: elija qué daño tiene, o borre la nota.",
   );
   await expect(note("Cajón")).toHaveValue("Rayado por dentro");
   expect((await saved(d.id)).damages).toBeNull();

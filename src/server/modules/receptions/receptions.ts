@@ -689,6 +689,7 @@ export async function saveStep(
       where: { id },
       select: {
         status: true,
+        revision: true,
         step: true,
         reported: true,
         odometerKm: true,
@@ -726,6 +727,9 @@ export async function saveStep(
     // A page that showed another type's drawing names zones this one lacks: refused, never left out in silence.
     if (step === 5 && form.drawing !== drawing)
       return { ok: false, codes: ["recepcion.dibujo"] };
+    // What each part offers follows the marks saved: a page left behind hears of the other save, not of its damages.
+    if (step === 5 && d.revision !== revision)
+      return { ok: false, codes: ["recepcion.cambio"] };
     const fields =
       typed ?? fieldsOf(step, form, { drawing, was: d.damages }, moving);
     if (!fields || Array.isArray(fields))
@@ -951,6 +955,7 @@ export async function correctReception(
       where: { id },
       select: {
         status: true,
+        revision: true,
         receivedAt: true,
         damageDrawing: true,
         customer: { select: { erasedAt: true } },
@@ -978,6 +983,9 @@ export async function correctReception(
       r.damageDrawing && Object.hasOwn(DRAWINGS, r.damageDrawing)
         ? (r.damageDrawing as Drawing)
         : undefined;
+    // As a draft's step 5: what a part offers follows the marks saved.
+    if (step === 5 && r.revision !== revision)
+      return { ok: false, codes: ["recepcion.cambio"] };
     const fields = fieldsOf(
       step,
       form,

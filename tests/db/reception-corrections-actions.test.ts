@@ -361,6 +361,21 @@ describe("correcting (F2-H2, R12)", () => {
     ).toBe(`/app/recepciones/${r.id}?aviso=recepcion-corregida`);
   });
 
+  it("a correction of a page left behind is told of the other one, even with a damage of before that went", async () => {
+    const r = await received();
+    await markedBefore(owner, r.id, [{ zone: "windshield", kind: "other" }]);
+    as("reception");
+    expect(landing(await correct(r, 5, { "kind_hood-dent": "1" }))).toContain(
+      "aviso=recepcion-corregida",
+    );
+    expect(
+      await correct(r, 5, {
+        "kind_windshield-other": "1",
+        "kind_hood-rust": "1",
+      }),
+    ).toMatchObject({ ok: false, rowChanged: true });
+  });
+
   // DANOS3: marks of before are read as `kinds`, on their parts, whatever those offer now.
   it("the marks of a reception of before stay through a correction that adds another, and saved as they are they are no correction", async () => {
     const r = await received();

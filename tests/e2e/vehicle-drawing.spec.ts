@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import bus from "../../src/components/domain/vehicle-drawing/flat/bus";
 import motorcycle from "../../src/components/domain/vehicle-drawing/flat/motorcycle";
 import other from "../../src/components/domain/vehicle-drawing/flat/other";
@@ -59,6 +59,24 @@ async function thumbs(page: Page, drawing: string) {
   return seen;
 }
 
+/** The parts on screen whose own button's place, their number's, answers as another part. */
+const astray = (figure: Locator) =>
+  figure.evaluate((el) =>
+    [...el.querySelectorAll<HTMLElement>("[data-part]")].flatMap((part) => {
+      part.scrollIntoView({ block: "center" });
+      const { left, top } = part.getBoundingClientRect();
+      const at = document
+        .elementFromPoint(left + 1, top + 1)
+        ?.closest<SVGElement>("[data-zone]")?.dataset.zone;
+      const here = [
+        ...el.querySelectorAll(`[data-zone="${part.dataset.part}"]`),
+      ].some((shape) => shape.getClientRects().length);
+      return !here || at === part.dataset.part
+        ? []
+        : [`${part.dataset.part}: ${at}`];
+    }),
+  );
+
 for (const drawing of ["car", "suv", "van", "pickup"] as const)
   test(`${drawing}: between its two sides, a finger gets 44 px of every part, and each answers at its own place`, async ({
     page,
@@ -70,6 +88,7 @@ for (const drawing of ["car", "suv", "van", "pickup"] as const)
     const swap = figure.getByRole("button", { name: "Ver el otro lado" });
     await expect(swap).toBeEnabled();
     const first = await thumbs(page, drawing);
+    const firstOff = await astray(figure);
     await swap.click();
     // The other side slides in.
     await figure.evaluate((el) =>
@@ -87,22 +106,7 @@ for (const drawing of ["car", "suv", "van", "pickup"] as const)
     expect(Object.keys({ ...first, ...second }).sort()).toEqual(
       [...zones].sort(),
     );
-    const off = await figure.evaluate((el) =>
-      [...el.querySelectorAll<HTMLElement>("[data-part]")].flatMap((part) => {
-        part.scrollIntoView({ block: "center" });
-        const { left, top } = part.getBoundingClientRect();
-        const at = document
-          .elementFromPoint(left + 1, top + 1)
-          ?.closest<SVGElement>("[data-zone]")?.dataset.zone;
-        const here = [
-          ...el.querySelectorAll(`[data-zone="${part.dataset.part}"]`),
-        ].some((shape) => shape.getClientRects().length);
-        return !here || at === part.dataset.part
-          ? []
-          : [`${part.dataset.part}: ${at}`];
-      }),
-    );
-    expect(off).toEqual([]);
+    expect([...firstOff, ...(await astray(figure))]).toEqual([]);
   });
 
 for (const [drawing, { width, height, zones }] of Object.entries({

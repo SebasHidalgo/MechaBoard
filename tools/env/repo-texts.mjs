@@ -10,6 +10,10 @@ export function repoTexts(paths = [], cwd = process.cwd()) {
       "-I",
       "-z",
       "--full-name",
+      // A person's own git settings would add to each line.
+      "--no-line-number",
+      "--no-column",
+      "--no-color",
       "-e",
       "",
       "--",

@@ -1,4 +1,5 @@
 import { kindsLabel, type Mark, zoneLabel } from "@/lib/damage";
+import { tapped } from "@/lib/last-input";
 import type { Pick } from "./picking";
 
 /** A part's own button, unseen where its mark goes: what the keyboard and a screen reader have of the drawing. */
@@ -24,9 +25,13 @@ export function PartButton({
       // Off, not disabled: the keyboard still reaches each part and hears why.
       aria-disabled={pick.held || undefined}
       aria-describedby={pick.held ? pick.describedBy : undefined}
-      // A tap leaves no ring: only the keyboard's focus is drawn.
+      aria-haspopup="dialog"
+      aria-expanded={pick.active === zone}
+      // A tap leaves no ring, nor the focus an editor gives back after one: only the keyboard's is drawn.
       onFocus={(e) =>
-        e.currentTarget.matches(":focus-visible") && onFocused(zone)
+        !tapped() &&
+        e.currentTarget.matches(":focus-visible") &&
+        onFocused(zone)
       }
       onBlur={() => onFocused(null)}
       onClick={() => pick.onZone(zone)}

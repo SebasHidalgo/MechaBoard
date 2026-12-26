@@ -168,7 +168,7 @@ describe("its refusals", () => {
     expect(
       receptionFieldErrors(["kind_hood.falta", "qty_child_seat", "otherText"]),
     ).toEqual({
-      kind_hood: "Elija qué daño tiene esta parte, o borre la nota.",
+      kind_hood: "Capó: elija qué daño tiene, o borre la nota.",
       qty_child_seat: "Escriba cuántas, de 1 a 9.",
       otherText: "Lo que deja lleva hasta 200 letras.",
     });

@@ -1097,8 +1097,9 @@ describe("the damages' step (F2-G)", () => {
     ).toMatchObject({
       ok: false,
       fieldErrors: {
-        kind_roof: "Elija los daños que esta parte ofrece.",
-        kind_left_front_wheel: "Elija los daños que esta parte ofrece.",
+        kind_roof: "Techo: elija los daños que esta parte ofrece.",
+        kind_left_front_wheel:
+          "Llanta delantera izquierda: elija los daños que esta parte ofrece.",
       },
     });
     expect((await draftById(shop.ctx.owner, id))?.damages).toBeNull();
@@ -1211,6 +1212,67 @@ describe("the damages' step (F2-G)", () => {
       held.release();
     }
     expect((await draftById(shop.ctx.owner, id))?.damages).toBeNull();
+  });
+
+  // What a part offers follows what is saved: someone else's save is answered first.
+  it("says that someone else saved, never that a damage is not offered, on a page left behind with a mark of before", async () => {
+    const c = await car();
+    as("reception");
+    const id = await started(c.vehicle);
+    await through(id, 4);
+    await markedBefore(owner, id, [
+      { zone: "windshield", kind: "other", note: "Sin empaque" },
+    ]);
+    const shown = String(await revisionOf(id));
+    await saved(id, 5, { "kind_hood-dent": "1" });
+    const typed = {
+      revision: shown,
+      "kind_windshield-other": "1",
+      note_windshield: "Sin empaque",
+      "kind_hood-rust": "1",
+    };
+    for (const by of [{}, { ir: "3" }] as Record<string, string>[])
+      expect(await saved(id, 5, { ...typed, ...by })).toMatchObject({
+        ok: false,
+        rowChanged: true,
+      });
+    // «Guardar lo mío» over it: the part no longer has it, and its problem names the part.
+    expect(
+      await saved(id, 5, {
+        ...typed,
+        revision: String(await revisionOf(id)),
+        replace: "1",
+      }),
+    ).toMatchObject({
+      ok: false,
+      fieldErrors: {
+        kind_windshield: "Parabrisas: elija los daños que esta parte ofrece.",
+      },
+    });
+  });
+
+  // danos3-followup takes this out, with the shape it reads.
+  it("keeps the marks of a page drawn before DANOS3 and still open, one damage each, sent by «Seguir» or by a move", async () => {
+    const c = await car();
+    as("reception");
+    const id = await started(c.vehicle);
+    await through(id, 4);
+    const was = {
+      kind_hood: "scratch",
+      note_hood: "Junto a la insignia",
+      kind_roof: "",
+      note_roof: "",
+    };
+    const marks = [
+      { zone: "hood", kinds: ["scratch"], note: "Junto a la insignia" },
+    ];
+    await saved(id, 5, was);
+    expect((await draftById(shop.ctx.owner, id))?.damages).toEqual(marks);
+    await saved(id, 5, { ...was, kind_trunk: "dent", ir: "4" });
+    expect((await draftById(shop.ctx.owner, id))?.damages).toEqual([
+      ...marks,
+      { zone: "trunk", kinds: ["dent"] },
+    ]);
   });
 
   it("says at its field a note without its kind, a note too long, a kind that is none, and marks with «Sin daños visibles»", async () => {

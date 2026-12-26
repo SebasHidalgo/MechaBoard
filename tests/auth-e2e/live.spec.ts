@@ -351,6 +351,19 @@ test("two people on one reception, on phones: who else is there, a step updated 
     { timeout: 15_000 },
   );
 
+  // A third person: the first name and how many more, whole on a phone; each one's step is read out.
+  const admin = await as(browser, t.admin, PHONE);
+  await admin.goto(stepUrl(id, 3));
+  await expect(presence(owner)).toContainText("y 1 más", { timeout: 15_000 });
+  await expect(presence(owner)).toContainText(
+    `${t.admin.name} (en el paso 3, Qué reporta el cliente)`,
+  );
+  await expect(presence(owner).getByText("y 1 más")).toBeInViewport({
+    ratio: 1,
+  });
+  await admin.close();
+  await expect(presence(owner)).not.toContainText("más", { timeout: 15_000 });
+
   // The owner is typing: another save replaces nothing, and a notice offers the changes.
   await words(owner).press("End");
   await words(owner).pressSequentially(" Y frena mal.");

@@ -14,7 +14,9 @@ import {
   zoneButton,
   type Person,
 } from "../support/damages";
+import { fileOf } from "../support/drawing-files";
 import { presence } from "../support/live";
+import { markedBefore } from "../support/marked-before";
 import { expect, test } from "../support/test";
 import { toast } from "../support/toasts";
 
@@ -254,6 +256,54 @@ test("a reception discarded while someone marks: the marks stay to read, and «E
   });
 });
 
+test("a reception with marks of before discarded: «Empezar otra con esto» brings the ones its parts still offer, and says which it left", async ({
+  browser,
+}) => {
+  const t = await team("viejas");
+  const d = await draft(t);
+  await markedBefore(db, d.id, [
+    { zone: "hood", kind: "dent" },
+    { zone: "windshield", kind: "other", note: "Sin empaque" },
+  ]);
+  const lucia = await as(browser, t.reception);
+  await lucia.goto(stepUrl(d.id));
+  await expect(marked(lucia).getByRole("listitem")).toHaveCount(2);
+  // Something not saved: only that is offered to start again with.
+  await mark(lucia, "roof", "Techo", "Rayón");
+  const owner = await as(browser, t.owner);
+  await owner.goto(stepUrl(d.id));
+  await owner.getByRole("button", { name: "Descartar recepción" }).click();
+  await owner
+    .getByRole("dialog")
+    .getByRole("button", { name: "Descartar", exact: true })
+    .click();
+  await lucia
+    .getByRole("button", { name: "Empezar otra con esto", exact: true })
+    .click();
+  await expect(lucia).toHaveURL(/&paso=3/);
+  const second = new URL(lucia.url()).searchParams.get("recepcion")!;
+  await throughReading(lucia);
+  await expect(marked(lucia).getByRole("listitem")).toHaveText([
+    /Capó\s*Golpe/,
+    /Techo\s*Rayón/,
+  ]);
+  await expect(
+    toast(
+      lucia,
+      "alert",
+      "No se pasó lo que su parte ya no ofrece: Parabrisas: otro (Sin empaque). Márquelo de nuevo.",
+      "warning",
+    ),
+  ).toBeVisible();
+  // Nothing of it stays behind to hold the step.
+  await next(lucia);
+  await expect(lucia).toHaveURL(STEP_6);
+  expect((await saved(second)).damages).toEqual([
+    { zone: "hood", kinds: ["dent"] },
+    { zone: "roof", kinds: ["scratch"] },
+  ]);
+});
+
 test("the vehicle's type changed on another screen while someone marks: the drawing follows at once, and says what went", async ({
   browser,
 }) => {
@@ -288,4 +338,54 @@ test("the vehicle's type changed on another screen while someone marks: the draw
     damage_drawing: "pickup",
     damages: [{ zone: "hood", kinds: ["scratch"] }],
   });
+});
+
+test("the vehicle's type changed with a part open: a part the new drawing lacks closes, and the others open", async ({
+  browser,
+}) => {
+  const t = await team("abierta");
+  for (const viewport of [PHONE, { width: 1440, height: 900 }]) {
+    const d = await draft(t);
+    const page = await as(browser, t.reception, viewport);
+    await page.goto(stepUrl(d.id));
+    await expect(running(page)).toBeVisible();
+    await tap(page, "trunk");
+    await expect(page.getByRole("dialog", { name: "Maletero" })).toBeVisible();
+    await written(
+      t.owner,
+      "UPDATE vehicles SET type = 'pickup' WHERE id = $1 RETURNING id",
+      [d.vehicle],
+    );
+    await expect(page.locator('[data-part="bed"]')).toHaveCount(1);
+    await expect(page.locator("[data-zone-editor]")).toHaveCount(0);
+    await tap(page, "bed");
+    await expect(
+      page
+        .getByRole("dialog", { name: "Cajón" })
+        .getByRole("group", { name: "Daños" })
+        .getByRole("button"),
+    ).toHaveText(["Rayón", "Golpe", "Óxido"]);
+    await page.context().close();
+  }
+});
+
+test("a drawing that did not arrive, then another type's that does: the list it opened folds away", async ({
+  browser,
+}) => {
+  const t = await team("otrotipo");
+  const d = await draft(t, "suv");
+  const page = await as(browser, t.reception);
+  const own = await fileOf(page, "suv", stepUrl(d.id));
+  await page.route(own, (r) => r.abort());
+  await page.reload();
+  const hood = page.getByRole("group", { name: "Capó", exact: true });
+  await expect(hood).toBeVisible();
+  await written(
+    t.owner,
+    "UPDATE vehicles SET type = 'automobile' WHERE id = $1 RETURNING id",
+    [d.vehicle],
+  );
+  await expect(drawn(page, "hood")).toBeVisible();
+  await expect(hood).toBeHidden();
+  await expect(page.getByText("Marcar en una lista")).toBeHidden();
 });

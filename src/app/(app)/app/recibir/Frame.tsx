@@ -186,7 +186,7 @@ export function Frame({
   );
   return (
     // The page's end clears the fixed «Atrás» and «Seguir»: under md the shell's own room does.
-    <div className="group/pasos items-start md:pb-12 lg:grid lg:grid-cols-[19.5rem_minmax(0,1fr)] lg:gap-10 lg:pb-0">
+    <div className="group/pasos items-start md:pb-12 lg:grid lg:grid-cols-[12rem_minmax(0,1fr)] lg:gap-6 lg:pb-0 xl:grid-cols-[19.5rem_minmax(0,1fr)] xl:gap-10">
       {/* Enter in a field is «Seguir»: the form's first button, ahead of the list's. */}
       {form && <DefaultSubmit form={form} />}
       {/* A step hears its vehicle too: its type (step 5's drawing), its plate, its owner, edited from another screen. */}
@@ -198,7 +198,7 @@ export function Frame({
         />
       )}
       <aside className="grid gap-4 lg:sticky lg:top-6">
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center justify-between gap-3 lg:max-xl:flex-col lg:max-xl:items-start lg:max-xl:gap-0">
           <h1 className="sr-only font-display text-app-title font-extrabold lg:not-sr-only">
             Recibir un vehículo
           </h1>

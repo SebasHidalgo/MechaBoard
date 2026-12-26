@@ -242,6 +242,26 @@ describe("a draft's damages", () => {
     });
   });
 
+  // What production's code writes from this schema's deploy until its merge: danos3-followup turns it around (docs/deploy.md, 5.1).
+  it("are taken in the shape of before too, one damage of the four each, and nothing else of it", async () => {
+    const d = await draft();
+    const old = [
+      { zone: "windshield", kind: "other", note: "Sin empaque" },
+      { zone: "left_front_wheel", kind: "dent" },
+    ];
+    expect(await mark(d.id, old)).toEqual([
+      { damage_drawing: "car", damages: old },
+    ]);
+    for (const bad of [
+      { zone: "hood", kind: "rust" },
+      { zone: "hood", kind: null },
+      { zone: "hood", kind: ["dent"] },
+      { zone: "hood", kind: "dent", kinds: ["dent"] },
+      { zone: "bed", kind: "dent" },
+    ])
+      expect(await mark(d.id, [bad]), JSON.stringify(bad)).toBe("23514");
+  });
+
   it("stay as received: a received reception's marks and drawing no longer change", async () => {
     const d = await draft();
     await mark(d.id, [{ zone: "hood", kinds: ["dent"] }]);

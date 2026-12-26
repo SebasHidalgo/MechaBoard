@@ -58,7 +58,7 @@ const whereOf = (step: number) => {
 const listed = (items: string[]) =>
   `${items.slice(0, -1).join("; ")} y ${items.at(-1)}`;
 
-/** «Ana también está en esta recepción», and where; announced as it changes. On the step count's row, whose height never changes, so it moves nothing; a phone shows the name and the step, and reads out the rest (DANOS3). */
+/** «Ana también está en esta recepción», and where; announced as it changes. On the step count's row, whose height never changes, so it moves nothing; it shows the name and the step, or the first name and how many more, and reads out the rest (DANOS3). */
 export function PresenceLine({ className }: { className?: string }) {
   const c = useContext(Others);
   const seen = c?.others ?? [];
@@ -91,11 +91,23 @@ export function PresenceLine({ className }: { className?: string }) {
               </span>
             </span>
           ) : (
-            <span className="truncate">
-              {named.length === 1
-                ? `${named[0].name} también está en esta recepción.`
-                : `${listed(named.map((n) => `${n.name} (${n.where})`))} también están en esta recepción.`}
-            </span>
+            <>
+              <span aria-hidden="true" className="flex min-w-0">
+                <span className="truncate">{named[0].name}</span>
+                <span className="shrink-0 whitespace-pre">
+                  {named.length > 1 && ` y ${named.length - 1} más`}
+                  <span className="max-lg:hidden">
+                    {named.length > 1 ? " también están" : " también está"} en
+                    esta recepción.
+                  </span>
+                </span>
+              </span>
+              <span className="sr-only">
+                {named.length === 1
+                  ? `${named[0].name} también está en esta recepción.`
+                  : `${listed(named.map((n) => `${n.name} (${n.where})`))} también están en esta recepción.`}
+              </span>
+            </>
           )}
         </p>
       )}

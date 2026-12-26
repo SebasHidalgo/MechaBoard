@@ -52,12 +52,17 @@ function Chosen({
   const four = useMedia(FOUR);
   const near = (zone: string) =>
     PAIRS[side ?? 0].some((corner) => isNear(views[corner], zone));
-  // A part opened or reached by the keyboard turns the drawing to the side where it is near.
+  // Whether the side was asked for: only then is it announced.
+  const [told, setTold] = useState(false);
+  // A part opened or reached by the keyboard turns the drawing to the side where it is near; one open as the four become two, too.
   const [turnedFor, setTurnedFor] = useState<string | null>(null);
-  const at = focused ?? active;
+  const at = four ? null : (focused ?? active);
   if (at !== turnedFor) {
     setTurnedFor(at);
-    if (at && !four && !near(at)) setSide(side ? 0 : 1);
+    if (at && !near(at)) {
+      setSide(side ? 0 : 1);
+      setTold(false);
+    }
   }
   const visible: readonly Corner[] = four ? CORNERS : PAIRS[side ?? 0];
   const homeOf = (zone: string) =>
@@ -66,6 +71,7 @@ function Chosen({
   const swap = () => {
     setHovered(null);
     setSide(side ? 0 : 1);
+    setTold(true);
   };
   const names = [...new Set([active, focused ?? hovered])];
   const acting: Omit<Acting, "named"> = {
@@ -83,7 +89,7 @@ function Chosen({
     onHover: setHovered,
   };
   return (
-    <div className="relative grid grid-cols-[minmax(0,1fr)] gap-y-1 overflow-x-clip [grid-template-areas:'first-name'_'first'_'swap'_'second-name'_'second'] md:grid-cols-2 md:gap-x-3 md:[grid-template-areas:'swap_swap'_'first-name_second-name'_'first_second'] lg:[grid-template-areas:'front-left-name_front-right-name'_'front-left_front-right'_'back-left-name_back-right-name'_'back-left_back-right']">
+    <div className="relative grid grid-cols-[minmax(0,1fr)] gap-y-1 overflow-x-clip [grid-template-areas:'first-name'_'first'_'swap'_'second-name'_'second'] md:grid-cols-2 md:[grid-template-areas:'swap_swap'_'first-name_second-name'_'first_second'] lg:[grid-template-areas:'front-left-name_front-right-name'_'front-left_front-right'_'back-left-name_back-right-name'_'back-left_back-right']">
       {PAIRS.map((pair, n) =>
         pair.map((corner) => {
           const away = n !== (side ?? 0) && "max-lg:hidden";
@@ -92,7 +98,7 @@ function Chosen({
             <Fragment key={corner}>
               <Title
                 corner={corner}
-                className={cn("px-4 sm:px-0 lg:px-4", name, away)}
+                className={cn("px-4 sm:px-0 lg:px-7", name, away)}
               />
               <div
                 data-corner={corner}
@@ -130,9 +136,9 @@ function Chosen({
         </Button>
       </div>
       <p role="status" className="sr-only">
-        {side !== null &&
+        {told &&
           !four &&
-          PAIRS[side].map((corner) => `${TITLES[corner]}.`).join(" ")}
+          PAIRS[side ?? 0].map((corner) => `${TITLES[corner]}.`).join(" ")}
       </p>
       {live &&
         zones.map((zone) => {

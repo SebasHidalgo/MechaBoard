@@ -309,6 +309,19 @@ describe("a step's form", () => {
     });
   });
 
+  // danos3-followup takes this out, with the shape it reads.
+  it("reads a page drawn before DANOS3 and still open: one damage a part, under the part's own name", () => {
+    expect(
+      form({ kind_hood: "scratch", note_hood: "Leve", kind_roof: "" }),
+    ).toEqual({
+      damages: [{ zone: "hood", kinds: ["scratch"], note: "Leve" }],
+    });
+    // What the part no longer offers is said there, never left out in silence.
+    expect(form({ kind_windshield: "other" })).toEqual({
+      codes: ["kind_windshield"],
+    });
+  });
+
   it("ignores a zone the drawing lacks", () => {
     expect(form(on("bed", "dent"))).toEqual({ codes: ["noDamage.falta"] });
     expect(damagesOf(on("bed", "dent"), "pickup", null)).toEqual({
@@ -380,7 +393,7 @@ describe("a step's form", () => {
   it("says each code at its field, and none for another step's", () => {
     expect(damageError("kind_left_front_door.falta")).toEqual([
       "kind_left_front_door",
-      expect.stringContaining("borre la nota"),
+      "Puerta delantera izquierda: elija qué daño tiene, o borre la nota.",
     ]);
     expect(damageError("note_hood")?.[0]).toBe("note_hood");
     expect(damageError("kind_hood")?.[0]).toBe("kind_hood");

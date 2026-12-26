@@ -60,7 +60,7 @@ export const LINKED = {
   [FUEL_UNREADABLE]: ["fuel"],
 };
 
-/** The problems said at a field: the list's with a place; the zones' only before the scripts (the drawing has no place for them). */
+/** The problems said at a field: the list's with a place; the zones' only before the scripts: with them their list opens under the drawing, maybe out of sight, and the toast names the part. */
 export const shownFields = (
   state: { ok: boolean; fieldErrors?: Partial<Record<string, string>> } | null,
   live: boolean,

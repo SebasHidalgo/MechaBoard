@@ -1,10 +1,5 @@
-import { readFileSync } from "node:fs";
 import type { Browser, Page, Response } from "@playwright/test";
 import pg from "pg";
-import car from "../../src/components/domain/vehicle-drawing/views/car";
-import pickup from "../../src/components/domain/vehicle-drawing/views/pickup";
-import suv from "../../src/components/domain/vehicle-drawing/views/suv";
-import van from "../../src/components/domain/vehicle-drawing/views/van";
 import { zoneLabel } from "../../src/lib/damage";
 import { signIn } from "../support/auth";
 import {
@@ -20,10 +15,12 @@ import {
   tap,
   zoneButton,
 } from "../support/damages";
+import { DRAWN_BY, fileOf, inside } from "../support/drawing-files";
 import { linked, unlock } from "../support/link-code";
 import { markedBefore } from "../support/marked-before";
 import { receiveAsOwner } from "../support/received";
 import { expect, test } from "../support/test";
+import { toast } from "../support/toasts";
 
 // Step 5's vehicles from their four corners (DANOS3; docs/f2.md, R8): their views by width, closing without a mark, each part's damages, the marks of before, and one drawing loaded.
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
@@ -34,7 +31,11 @@ const { team, draft, saved } = shop;
 const PHONE = { width: 390, height: 844 };
 const COMPUTER = { width: 1440, height: 900 };
 async function as(browser: Browser, who: Person, viewport = PHONE) {
-  const context = await browser.newContext({ viewport });
+  // From 1024 px a computer with its mouse; under it, the project's own phone.
+  const context = await browser.newContext({
+    viewport,
+    ...(viewport.width >= 1024 && { isMobile: false, hasTouch: false }),
+  });
   const page = await context.newPage();
   await signIn(page, who.email);
   return page;
@@ -84,7 +85,11 @@ for (const [name, viewport] of [
         // Opened and closed, with nothing chosen.
         await tap(page, "hood");
         await expect(editor(page, "hood")).toBeVisible();
+        const own = page.locator('[data-part="hood"]');
+        await expect(own).toHaveAttribute("aria-haspopup", "dialog");
+        await expect(own).toHaveAttribute("aria-expanded", "true");
         await close("hood");
+        await expect(own).toHaveAttribute("aria-expanded", "false");
         await expect(editor(page, "hood")).toHaveCount(0);
         // Two damages and a note chosen, then closed: none of it stays.
         await tap(page, "hood");
@@ -195,6 +200,10 @@ test("two views and «Ver el otro lado» under 1024 px, the four at once from th
   await zoneButton(page, "left_headlight").focus();
   await expect.poll(corners).toEqual(first);
   await expect(drawn(page, "left_headlight")).toBeVisible();
+  // Only the button's turn is announced: the keyboard hears the part.
+  await expect(
+    page.getByText("El frente y el lado izquierdo. Atrás y el lado derecho."),
+  ).toHaveCount(0);
   await page.keyboard.press("Enter");
   await tiles(page).filter({ hasText: "Opaco" }).click();
   await page.getByRole("button", { name: "Listo" }).click();
@@ -206,6 +215,148 @@ test("two views and «Ver el otro lado» under 1024 px, the four at once from th
     .click();
   await expect.poll(corners).toEqual(first);
   await expect(editor(page, "left_headlight")).toBeVisible();
+});
+
+test("every view is as wide as a 360 px phone or more, in the step and in its correction: each part keeps a thumb's room", async ({
+  browser,
+}) => {
+  const t = await team("ancho");
+  const d = await draft(t);
+  const page = await as(browser, t.owner, { width: 360, height: 780 });
+  const narrow = async () => {
+    const found: string[] = [];
+    for (const [width, bar] of [
+      [360, 0],
+      [768, 0],
+      [1024, 0],
+      // A computer's own scrollbar.
+      [1024, 15],
+      [1280, 15],
+      [1440, 15],
+    ]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.evaluate((px) => {
+        document.documentElement.style.paddingRight = `${px}px`;
+      }, bar);
+      const views = page.locator("[data-corner]:visible");
+      await expect(views).toHaveCount(width < 1024 ? 2 : 4);
+      for (const view of await views.all()) {
+        const box = (await view.boundingBox())!;
+        if (box.width < 359.5) found.push(`${width}-${bar}: ${box.width}`);
+      }
+    }
+    return found;
+  };
+  await page.goto(stepUrl(d.id));
+  await expect(running(page)).toBeVisible();
+  expect.soft(await narrow(), "the step").toEqual([]);
+  await receiveAsOwner(db, "id = $1", [d.id], { set: "damages = '[]'" });
+  await page.goto(`/app/recepciones/${d.id}/corregir?paso=5`);
+  await expect(
+    page.getByText("Desmarque «Sin daños visibles» para marcar daños."),
+  ).toBeVisible();
+  expect(await narrow(), "the correction").toEqual([]);
+});
+
+test("a tablet turned with a part open keeps the part in sight, its pop-up by it", async ({
+  browser,
+}) => {
+  const t = await team("girar");
+  const d = await draft(t);
+  const page = await as(browser, t.reception, { width: 1024, height: 768 });
+  await page.goto(stepUrl(d.id));
+  await expect(running(page)).toBeVisible();
+  // Near only on the side the two views do not start with.
+  await tap(page, "right_headlight");
+  await tiles(page).filter({ hasText: "Opaco" }).click();
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await expect(drawn(page, "right_headlight")).toBeVisible();
+  await expect
+    .poll(async () => {
+      const part = (await drawn(page, "right_headlight").boundingBox())!;
+      const box = (await editor(page, "right_headlight").boundingBox())!;
+      const gap = Math.max(
+        box.x - (part.x + part.width),
+        part.x - (box.x + box.width),
+        box.y - (part.y + part.height),
+        part.y - (box.y + box.height),
+      );
+      return gap > 0 && gap < 30;
+    })
+    .toBe(true);
+  await page.getByRole("button", { name: "Listo" }).click();
+  await expect(rows(page)).toHaveText([/Faro derecho\s*Opaco/]);
+});
+
+test("a note without its damage stays: the part shows it, «Cancelar» leaves it, and a damage takes it", async ({
+  browser,
+}) => {
+  const t = await team("suelta");
+  const d = await draft(t);
+  const page = await as(browser, t.reception);
+  await page.goto(stepUrl(d.id));
+  await expect(running(page)).toBeVisible();
+  // Typed in the list before the scripts, with no damage chosen.
+  const field = page.locator('[name="note_hood"]');
+  await field.evaluate((f: HTMLInputElement) => {
+    f.value = "Junto a la insignia";
+  });
+  const note = page.getByRole("textbox", { name: /^Nota/ });
+  await tap(page, "hood");
+  await expect(note).toHaveValue("Junto a la insignia");
+  await page.getByRole("button", { name: "Cancelar" }).click();
+  await expect(field).toHaveValue("Junto a la insignia");
+  // Chosen, then taken back.
+  await tap(page, "hood");
+  await tiles(page).filter({ hasText: "Golpe" }).click();
+  await page.keyboard.press("Escape");
+  await expect(field).toHaveValue("Junto a la insignia");
+  await tap(page, "hood");
+  await tiles(page).filter({ hasText: "Rayón" }).click();
+  await page.getByRole("button", { name: "Listo" }).click();
+  await expect(rows(page)).toHaveText([/Capó\s*Rayón · Junto a la insignia/]);
+});
+
+test("after a tap closes a part, no ring nor name stays on it, and what was pressed keeps the focus; the keyboard goes back to the part, with its name", async ({
+  browser,
+}) => {
+  const t = await team("foco");
+  const d = await draft(t);
+  const page = await as(browser, t.reception, COMPUTER);
+  await page.goto(stepUrl(d.id));
+  await expect(running(page)).toBeVisible();
+  const name = page.locator("[data-name]");
+  const note = page.getByRole("textbox", { name: /^Nota/ });
+  await tap(page, "hood");
+  await tiles(page).filter({ hasText: "Golpe" }).click();
+  await note.fill("Al frente");
+  await page.getByRole("button", { name: "Listo" }).click();
+  await expect(page.locator('[data-part="hood"]')).toBeFocused();
+  await page.mouse.move(2, 2);
+  await expect(name).toHaveCount(0);
+  // «Ver el otro lado» with a part open, on a tablet: the pop-up goes, and the button keeps the focus and the side it turned to.
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await tap(page, "hood");
+  await note.fill("Al frente, abajo");
+  await otherSide(page).click();
+  await expect(editor(page, "hood")).toHaveCount(0);
+  await expect(page.locator('[data-corner="front_right"]')).toBeVisible();
+  await expect(otherSide(page)).toBeFocused();
+  await page.setViewportSize(COMPUTER);
+  // By keyboard: Escape gives the part its ring and its name.
+  await tap(page, "hood");
+  await page.keyboard.press("Escape");
+  await expect(page.locator('[data-part="hood"]')).toBeFocused();
+  await expect(name.first()).toHaveText("Capó");
+  // Made narrow with another part open: its sheet has the focus, not the part before.
+  await tap(page, "roof");
+  await tiles(page).filter({ hasText: "Rayón" }).click();
+  await note.fill("Junto a la antena");
+  await page.setViewportSize({ width: 600, height: 900 });
+  await expect(note).toHaveValue("Junto a la antena");
+  await expect(editor(page, "roof").locator(":focus")).toHaveCount(1);
+  await page.waitForTimeout(100);
+  await expect(editor(page, "roof").locator(":focus")).toHaveCount(1);
 });
 
 // Each kind of part, and what it may have (docs/f2.md, DANOS3).
@@ -368,34 +519,10 @@ test("the customer's link shows the marks of before on the new drawing", async (
   await expect(otherSide(page)).toHaveCount(0);
 });
 
-// Something only one drawing's file holds.
-const FLAT = ["truck", "tractor", "bus", "motorcycle", "quad", "other"];
-const MARKERS: Record<string, string> = {
-  ...Object.fromEntries(
-    Object.entries({ car, suv, van, pickup }).map(([name, views]) => [
-      name,
-      views.front_left.zones.roof.d.slice(0, 80),
-    ]),
-  ),
-  ...Object.fromEntries(
-    FLAT.map((name) => {
-      const source = readFileSync(
-        `src/components/domain/vehicle-drawing/flat/${name}.ts`,
-        "utf8",
-      );
-      const paths = source.match(/"[-@\d][^"\n]{24,}"/g)!;
-      const longest = paths.sort((a, b) => b.length - a.length)[0];
-      return [name, longest.slice(1, -1)];
-    }),
-  ),
-};
-const inside = (text: string) =>
-  Object.keys(MARKERS).filter((name) => text.includes(MARKERS[name]));
-
 test("only the chosen type's drawing is loaded in the step, and none on the reception's page nor on the link: they come drawn", async ({
   browser,
 }) => {
-  expect(new Set(Object.values(MARKERS)).size).toBe(10);
+  expect(new Set(Object.values(DRAWN_BY)).size).toBe(10);
   const t = await team("una");
   const page = await as(browser, t.reception);
   const loaded: Promise<string[]>[] = [];
@@ -445,18 +572,35 @@ test("only the chosen type's drawing is loaded in the step, and none on the rece
   expect((await Promise.all(loaded)).flat()).toEqual([]);
 });
 
-/** Tells a drawing's own file from the page's others, learnt on a first visit. */
-async function fileOf(page: Page, drawing: string, url: string) {
-  const files: string[] = [];
-  page.on("response", async (r) => {
-    if (r.request().resourceType() !== "script" || !r.ok()) return;
-    if (inside(await r.text().catch(() => "")).includes(drawing))
-      files.push(r.url());
+test("a part refused opens its list at the problem, and the toast names the part", async ({
+  browser,
+}) => {
+  const t = await team("rechazo");
+  const d = await draft(t);
+  const page = await as(browser, t.reception);
+  await page.goto(stepUrl(d.id));
+  await expect(running(page)).toBeVisible();
+  // A note left without its damage, as a draft kept by the page of before DANOS3 comes back.
+  await page.locator('[name="note_hood"]').evaluate((f: HTMLInputElement) => {
+    f.value = "Junto a la insignia";
   });
-  await page.goto(url);
-  await expect.poll(() => files.length).toBeGreaterThan(0);
-  return ({ href }: URL) => files.includes(href);
-}
+  await tap(page, "roof");
+  await tiles(page).filter({ hasText: "Golpe" }).click();
+  await page.getByRole("button", { name: "Listo" }).click();
+  await next(page);
+  const text = "Capó: elija qué daño tiene, o borre la nota.";
+  await expect(toast(page, "alert", text)).toBeVisible();
+  const hood = page.getByRole("group", { name: "Capó", exact: true });
+  await expect(hood).toBeVisible();
+  await expect(hood).toHaveAccessibleDescription(text);
+  await hood.locator("label").filter({ hasText: "Rayón" }).click();
+  await next(page);
+  await expect(page).toHaveURL(STEP_6);
+  expect((await saved(d.id)).damages).toEqual([
+    { zone: "hood", kinds: ["scratch"], note: "Junto a la insignia" },
+    { zone: "roof", kinds: ["dent"] },
+  ]);
+});
 
 test("a drawing still on its way holds no one: «Sin daños visibles» and the list save the step", async ({
   browser,

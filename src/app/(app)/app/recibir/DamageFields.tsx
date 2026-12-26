@@ -29,6 +29,7 @@ import {
   damageFields,
   type Damages,
   damagesFrom,
+  damagesShown,
   damagesText,
   type Drawing,
   DRAWINGS,
@@ -45,6 +46,7 @@ import {
   zoneHint,
   zoneLabel,
 } from "@/lib/damage";
+import { tapped } from "@/lib/last-input";
 import { STEP_PROBLEM } from "@/lib/reception";
 import { useHydrated } from "@/lib/use-hydrated";
 import { useMedia } from "@/lib/use-media";
@@ -75,11 +77,18 @@ function typedIn(root: ParentNode | null) {
 export const damagesIn = (form: HTMLFormElement | null) =>
   damagesText(typedDamages(typedIn(form)));
 
-/** Marks written into a step's fields: what was marked in a draft that went (F2-F3). */
+/** Marks written into a step's fields: what was marked in a draft that went (F2-F3); the ones with a damage of before, which this one's parts no longer offer, stay out whole and come back in words. */
 export function putDamages(form: HTMLFormElement | null, text: string) {
-  const fields = damageFields(damagesFrom(text));
-  for (const f of form?.querySelectorAll<HTMLInputElement>(NAMED) ?? [])
-    if (isDamageField(f.name)) write(f, fields[f.name] ?? "");
+  const inputs = [
+    ...(form?.querySelectorAll<HTMLInputElement>(NAMED) ?? []),
+  ].filter((f) => isDamageField(f.name));
+  const names = new Set(inputs.map((f) => f.name));
+  const fits = (m: Mark) =>
+    m.kinds.every((k) => names.has(kindField(m.zone, k)));
+  const marks = damagesFrom(text);
+  const fields = damageFields(marks && marks.filter(fits));
+  for (const f of inputs) write(f, fields[f.name] ?? "");
+  return damagesShown((marks ?? []).filter((m) => !fits(m)));
 }
 
 // From here the editor opens by the part; under it, it is a sheet.
@@ -90,10 +99,10 @@ const POPUP = 384;
 const panel =
   "surface-app z-popover border-2 border-border-strong bg-surface-paper text-ink shadow-lifted outline-none";
 
-// An open part: what it had, and where it stands for the pop-up.
+// An open part: what its fields held, a note without its damage too, and where it stands for the pop-up.
 type Open = {
   zone: string;
-  was: Mark | undefined;
+  was: { kinds: readonly DamageKind[]; note: string };
   anchor: { getBoundingClientRect: () => DOMRect };
   side: "right" | "bottom";
 };
@@ -173,19 +182,25 @@ export function DamageFields({
   const none = value?.length === 0;
   const [open, setOpen] = useState<Open | null>(null);
   const zone = open?.zone ?? null;
-  // «Sin daños visibles» checked closes an editor left open on a part with nothing marked yet.
-  if (none && open) setOpen(null);
-  // The part whose editor closed: the focus goes back to it.
+  // «Sin daños visibles» checked closes an editor left open on a part with nothing marked yet; another type's drawing, one on a part it lacks.
+  if (open && (none || !parts.some((p) => p.zone === open.zone))) setOpen(null);
+  // The part whose editor closed, none while one is open: the focus goes back to it.
   const last = useRef<string | null>(null);
   const sheet = useRef<HTMLDivElement>(null);
   const { pending } = useFormStatus();
   // The list opened before the scripts stays open with them, until it is closed; a drawing that did not come opens it.
   const list = useRef<HTMLDetailsElement>(null);
   const [listed, setListed] = useState(false);
-  const [undrawn, setUndrawn] = useState(false);
+  const [failed, setFailed] = useState<Drawing | null>(null);
+  const undrawn = failed === drawing;
   useLayoutEffect(() => {
     if (list.current?.open) setListed(true);
   }, []);
+  // A part's own problem is said in the list, so it shows.
+  const refused = parts.some(
+    (p) => errors[kindField(p.zone)] || errors[noteField(p.zone)],
+  );
+  if (refused && !listed) setListed(true);
   // Both chosen in the list before the scripts: the marks stay, and «Sin daños visibles» goes.
   useEffect(() => {
     if (marks.length)
@@ -201,7 +216,7 @@ export function DamageFields({
     if (kinds.length) write(field(NO_DAMAGE), "");
     for (const kind of parts.find((p) => p.zone === z)?.kinds ?? [])
       write(field(kindField(z, kind)), kinds.includes(kind) ? "1" : "");
-    write(field(noteField(z)), kinds.length ? note : "");
+    write(field(noteField(z)), note);
   };
   const toPart = (z: string | null) =>
     root.current
@@ -210,7 +225,7 @@ export function DamageFields({
   /** The editor goes, keeping what was chosen or, unless `kept`, giving the part back what it had. */
   const close = (kept: boolean) => {
     if (!open) return;
-    if (!kept) setMark(open.zone, open.was?.kinds ?? [], open.was?.note);
+    if (!kept) setMark(open.zone, open.was.kinds, open.was.note);
     last.current = open.zone;
     setOpen(null);
   };
@@ -225,11 +240,14 @@ export function DamageFields({
         new DOMRect(),
     };
     const { left, right } = anchor.getBoundingClientRect();
+    const typed = typedIn(root.current);
+    last.current = null;
     setOpen({
       zone: z,
-      was: (typedDamages(typedIn(root.current)) ?? []).find(
-        (m) => m.zone === z,
-      ),
+      was: {
+        kinds: typedDamages(typed)?.find((m) => m.zone === z)?.kinds ?? [],
+        note: typed[noteField(z)] ?? "",
+      },
       anchor,
       side: right + POPUP <= innerWidth || left >= POPUP ? "right" : "bottom",
     });
@@ -237,21 +255,29 @@ export function DamageFields({
   };
   const back = (e: Event) => {
     e.preventDefault();
-    toPart(last.current);
+    const on = document.activeElement;
+    // What a finger or a mouse pressed instead keeps it.
+    if (last.current && (!tapped() || !on || on === document.body))
+      toPart(last.current);
   };
+  const now = marks.find((m) => m.zone === zone);
   const editor = open && (
     <Editor
       key={open.zone}
       zone={open.zone}
       hint={zoneHint(drawing, open.zone)}
       kinds={parts.find((p) => p.zone === open.zone)?.kinds ?? []}
-      mark={marks.find((m) => m.zone === open.zone)}
+      chosen={now?.kinds ?? []}
+      noted={now ? (now.note ?? "") : open.was.note}
       sheet={!wide}
       problem={errors[NOTE]}
       onShown={() =>
         !wide && showOver(shapeOf(root.current, open.zone), sheet.current)
       }
-      onMark={(kinds, note) => setMark(open.zone, kinds, note)}
+      // Its note goes with its last damage: one alone would hold the step.
+      onMark={(kinds, note) =>
+        setMark(open.zone, kinds, kinds.length ? note : "")
+      }
       onClose={close}
     />
   );
@@ -287,12 +313,12 @@ export function DamageFields({
               </span>
             )}
           </p>
-          {/* On a phone the drawing takes the screen's whole width: room for a thumb on its small parts. */}
+          {/* On a phone the drawing takes the screen's whole width, and from its corners its card's on a computer: room for a thumb on its small parts. */}
           <div
             data-drawing
             className={cn(
               "-mx-4 sm:mx-0",
-              !beside && "lg:-mx-4",
+              !beside && "lg:-mx-7",
               none && "cursor-not-allowed opacity-50",
             )}
           >
@@ -308,7 +334,7 @@ export function DamageFields({
               }}
               onFailed={() => {
                 setListed(true);
-                setUndrawn(true);
+                setFailed(drawing);
               }}
             />
           </div>
@@ -319,12 +345,11 @@ export function DamageFields({
               hidden={live && !listed}
               open={
                 undrawn ||
-                parts.some(
-                  ({ zone, kinds }) =>
-                    errors[kindField(zone)] ||
-                    errors[noteField(zone)] ||
-                    (missing && kinds.some((k) => fields[kindField(zone, k)])),
-                ) ||
+                refused ||
+                (missing &&
+                  parts.some(({ zone, kinds }) =>
+                    kinds.some((k) => fields[kindField(zone, k)]),
+                  )) ||
                 undefined
               }
               onToggle={(e) =>
@@ -484,6 +509,8 @@ export function DamageFields({
               side={open?.side}
               sideOffset={12}
               collisionPadding={16}
+              // Followed as the drawing slides to its other side, or the tablet turns.
+              updatePositionStrategy="always"
               onCloseAutoFocus={back}
               onEscapeKeyDown={(e) => {
                 e.preventDefault();
@@ -562,7 +589,8 @@ function Editor({
   zone,
   hint,
   kinds,
-  mark,
+  chosen,
+  noted,
   sheet,
   problem,
   onShown,
@@ -573,7 +601,9 @@ function Editor({
   // What the part takes in, where its name alone leaves a doubt.
   hint: string | undefined;
   kinds: readonly DamageKind[];
-  mark: Mark | undefined;
+  chosen: readonly DamageKind[];
+  // Its note as the editor is drawn: again from a pop-up to a sheet, what was typed since.
+  noted: string;
   sheet: boolean;
   // A paste that does not fit the note, said by the step's form.
   problem: string | undefined;
@@ -586,7 +616,7 @@ function Editor({
   const uid = useId();
   const tiles = useRef<HTMLDivElement>(null);
   const note = useRef<HTMLInputElement>(null);
-  const chosen = mark?.kinds ?? [];
+  const marked = chosen.length > 0;
   // The keyboard goes straight to the damages: the other parts' buttons stand between.
   const shown = useEffectEvent(() => {
     (
@@ -634,14 +664,14 @@ function Editor({
           id={uid}
           name={NOTE}
           form={NO_FORM}
-          disabled={!mark}
+          disabled={!marked}
           autoComplete="off"
           maxLength={DAMAGE_NOTE_MAX}
-          defaultValue={mark?.note ?? ""}
+          defaultValue={noted}
           placeholder={
-            mark ? "Ej.: abajo, cerca de la orilla" : "Elija primero el daño"
+            marked ? "Ej.: abajo, cerca de la orilla" : "Elija primero el daño"
           }
-          onChange={(e) => onMark(chosen, e.currentTarget.value)}
+          onChange={(e) => onMark([...chosen], e.currentTarget.value)}
           // Enter here is «Listo», never the step's «Seguir».
           onKeyDown={(e) => {
             if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
@@ -654,7 +684,7 @@ function Editor({
         {problem && <FieldError id={`${uid}-error`}>{problem}</FieldError>}
       </div>
       <div className="flex flex-wrap justify-end gap-2 border-t-2 border-border-subtle pt-4">
-        {mark && (
+        {marked && (
           <Button
             type="button"
             variant="outline"

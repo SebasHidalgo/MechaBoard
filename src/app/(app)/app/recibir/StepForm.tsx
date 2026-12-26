@@ -97,7 +97,7 @@ function put(form: HTMLFormElement | null, values: Partial<StepValues>) {
     (values.broughtByName || values.broughtByPhone)
   )
     sw.click();
-  if (values.damages) putDamages(form, values.damages);
+  const left = values.damages && putDamages(form, values.damages);
   if (values.belongings) putBelongings(form, values.belongings);
   for (const [name, value] of Object.entries(values)) {
     const f = form?.elements.namedItem(name);
@@ -120,6 +120,10 @@ function put(form: HTMLFormElement | null, values: Partial<StepValues>) {
       f.dispatchEvent(new Event("input", { bubbles: true }));
     }
   }
+  if (left)
+    toast.warning(
+      `No se pasó lo que su parte ya no ofrece: ${left.replaceAll("\n", "; ")}. Márquelo de nuevo.`,
+    );
 }
 
 // Steps 2 to 6 of a reception (F2-F, F2-G, F2-G2, R8; shared since F2-F2, docs/realtime.md): «Seguir» saves the draft on the server.

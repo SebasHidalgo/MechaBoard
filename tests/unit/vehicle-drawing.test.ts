@@ -53,6 +53,10 @@ describe.each(Object.keys(CORNERS) as (keyof typeof VEHICLES)[])(
       expect(
         Object.entries(thumbs(made)).filter(([, side]) => side < THUMB),
       ).toEqual([]);
+      expect(
+        Object.values(made).flatMap((view) => view.missed),
+        "a number off its part",
+      ).toEqual([]);
     });
 
     it("draws its parts, no more and no fewer, and each is near in some view", () => {

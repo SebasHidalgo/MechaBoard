@@ -1,5 +1,5 @@
-import { rmSync, writeFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { describe, expect, it, vi } from "vitest";
 import { repoTexts } from "../../tools/env/repo-texts.mjs";
 import { longComments } from "../support/comments";
 
@@ -40,6 +40,29 @@ describe("the comment guardian", () => {
     ["a.css", "/* one\n   two */\na {}\n", ["1-2"]],
   ])("in %s, %j has %j", (name, text, long) => {
     expect(longComments(name, text)).toEqual(long);
+  });
+});
+
+describe("the repo's texts", () => {
+  it("are each file's own, whatever the person's git shows in a search", () => {
+    for (const [k, v] of Object.entries({
+      GIT_CONFIG_COUNT: "3",
+      GIT_CONFIG_KEY_0: "grep.lineNumber",
+      GIT_CONFIG_VALUE_0: "true",
+      GIT_CONFIG_KEY_1: "grep.column",
+      GIT_CONFIG_VALUE_1: "true",
+      GIT_CONFIG_KEY_2: "color.ui",
+      GIT_CONFIG_VALUE_2: "always",
+    }))
+      vi.stubEnv(k, v);
+    const read = repoTexts(["tools/env/repo-texts.mjs"]);
+    vi.unstubAllEnvs();
+    expect([...read]).toEqual([
+      [
+        "tools/env/repo-texts.mjs",
+        readFileSync("tools/env/repo-texts.mjs", "utf8"),
+      ],
+    ]);
   });
 });
 

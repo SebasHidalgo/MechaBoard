@@ -298,13 +298,17 @@ export const damageFields = (damages: Damages): Record<string, string> =>
 const trimmed = (v: string | undefined) => (v ?? "").trim();
 const mark = (zone: string, kinds: DamageKind[], note: string): Mark =>
   note ? { zone, kinds, note } : { zone, kinds };
+// A part's one damage as a page of before DANOS3, still open, sends it: danos3-followup takes this out (docs/deploy.md, 5.1).
+const FIELD_BEFORE = /^kind_([a-z_]{1,40})$/;
 // The checkboxes a form has checked, by part.
 function checked(form: Record<string, string | undefined>) {
   const parts = new Map<string, string[]>();
   for (const [name, value] of Object.entries(form)) {
-    const [, zone, kind] = FIELD.exec(name) ?? [];
-    if (zone && trimmed(value))
-      parts.set(zone, [...(parts.get(zone) ?? []), kind]);
+    const sent = trimmed(value);
+    if (!sent) continue;
+    const [, zone, kind = sent] =
+      FIELD.exec(name) ?? FIELD_BEFORE.exec(name) ?? [];
+    if (zone) parts.set(zone, [...(parts.get(zone) ?? []), kind]);
   }
   return parts;
 }
@@ -339,22 +343,25 @@ export function damagesOf(
 }
 
 const MESSAGES: Record<string, string> = {
-  kind: "Elija los daños que esta parte ofrece.",
-  "kind.falta": "Elija qué daño tiene esta parte, o borre la nota.",
-  note: `La nota lleva hasta ${DAMAGE_NOTE_MAX} letras.`,
+  kind: "elija los daños que esta parte ofrece.",
+  "kind.falta": "elija qué daño tiene, o borre la nota.",
+  note: `la nota lleva hasta ${DAMAGE_NOTE_MAX} letras.`,
   [`${NO_DAMAGE}.ambos`]:
     "Hay daños marcados. Quítelos, o desmarque «Sin daños visibles».",
   [`${NO_DAMAGE}.falta`]:
     "Marque al menos un daño, o marque «Sin daños visibles».",
 };
 
-/** A code's field and its words, or null when the code is not this step's. */
+/** A code's field and its words, a part's with its name, or null when the code is not this step's. */
 export function damageError(
   code: string,
 ): [field: string, text: string] | null {
   const [field, reason] = code.split(".");
-  const key = [field.split("_")[0], reason].filter(Boolean).join(".");
-  return Object.hasOwn(MESSAGES, key) ? [field, MESSAGES[key]] : null;
+  const [of, ...part] = field.split("_");
+  const key = [of, reason].filter(Boolean).join(".");
+  if (!Object.hasOwn(MESSAGES, key)) return null;
+  const named = part.length ? `${zoneLabel(part.join("_"))}: ` : "";
+  return [field, `${named}${MESSAGES[key]}`];
 }
 
 // A form holds at most this many marks, whatever it names (the database's own limit).
@@ -376,7 +383,7 @@ export function typedDamages(
   return marks.length ? marks : form[NO_DAMAGE] === "1" ? [] : null;
 }
 
-// A mark as stored: before DANOS3, one `kind` each; those are read for ever, never rewritten.
+// A mark as stored: before DANOS3, one `kind` each; those are read for ever.
 function markFrom(v: unknown): Mark | null {
   if (!v || typeof v !== "object") return null;
   const { zone, kind, kinds = [kind], note } = v as Record<string, unknown>;
