@@ -375,6 +375,8 @@ export function StepForm({
   }, [drawn, kept]);
   const theirs = () => {
     leaveTo.current = null;
+    // Nothing of this person's is left to try again.
+    toast.dismiss("recepcion");
     if (waiting) draw(waiting);
   };
   const typed = () => {

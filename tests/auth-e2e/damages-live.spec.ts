@@ -804,7 +804,7 @@ test("a refusal answered with «Usar lo de …», or read in its dialog, is not 
   await expect(said).toHaveCount(0);
 });
 
-test("«Seguir» refused by a save the page had not heard, over one it had, with nothing left typed: said, once; and a corrected save takes the words with it", async ({
+test("«Seguir» refused by a save the page had not heard, over one it had, with nothing left typed: said by its toast, until the dialog opens", async ({
   browser,
 }) => {
   const t = await team("dos");
@@ -836,19 +836,58 @@ test("«Seguir» refused by a save the page had not heard, over one it had, with
   await next(lucia);
   await expect(marked(lucia).getByRole("listitem")).toHaveCount(3);
   await expect(said).toBeVisible();
-  // Something typed over it, and one more save: hers, chosen, leaves nothing to say.
+  // Something typed over it, and one more save: the dialog says it from then on.
   live.mend();
   await mark(lucia, "roof", "Techo", "Golpe");
   await saves("rear", "Parte de atrás");
   await expect(notice).toBeVisible({ timeout: 20_000 });
   await lucia.getByRole("button", { name: "Ver cambios" }).click();
-  await lucia
-    .getByRole("dialog")
-    .getByRole("button", { name: "Guardar lo mío" })
-    .click();
+  const dialog = lucia.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await expect(said).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Guardar lo mío" }).click();
   await expect(toast(lucia, "status", "Se guardó lo suyo.")).toBeVisible();
   await expect(said).toHaveCount(0);
 });
+
+for (const way of ["Guardar lo mío", "Usar lo de …"] as const)
+  test(`a save that had no connection, then «${way}»: its toast goes, nothing is left to try again`, async ({
+    browser,
+  }) => {
+    const t = await team("lejos");
+    const d = await draft(t);
+    const owner = await as(browser, t.owner);
+    const lucia = await as(browser, t.reception);
+    await lucia.goto(stepUrl(d.id));
+    await expect(running(lucia)).toBeVisible();
+    await mark(lucia, "roof", "Techo", "Golpe");
+    await owner.goto(stepUrl(d.id));
+    await expect(running(owner)).toBeVisible();
+    await mark(owner, "hood", "Capó", "Golpe");
+    await next(owner);
+    await expect(owner).toHaveURL(STEP_6);
+    const see = lucia.getByRole("button", { name: "Ver cambios" });
+    await expect(see).toBeVisible();
+    await lucia.context().setOffline(true);
+    await next(lucia);
+    const lost = toast(lucia, "alert", /^No hay conexión/);
+    await expect(lost).toBeVisible();
+    await lucia.context().setOffline(false);
+    await see.click();
+    const mine = way === "Guardar lo mío";
+    await lucia
+      .getByRole("dialog")
+      .getByRole("button", {
+        name: mine ? way : `Usar lo de ${t.owner.name}`,
+      })
+      .click();
+    await expect(marked(lucia).getByRole("listitem")).toHaveText([
+      mine ? /Techo/ : /Capó/,
+    ]);
+    if (mine)
+      await expect(toast(lucia, "status", "Se guardó lo suyo.")).toBeVisible();
+    await expect(lost).toHaveCount(0);
+  });
 
 test("«Seguir» refused because another step was saved: its toast, once closed, stays closed when this step is saved later", async ({
   browser,
