@@ -401,10 +401,11 @@ test("a drawing that did not arrive, then another type's that does: the list it 
 }) => {
   const t = await team("otrotipo");
   const d = await draft(t, "suv");
+  const first = await as(browser, t.reception);
+  const own = await fileOf(first, "suv", stepUrl(d.id));
   const page = await as(browser, t.reception);
-  const own = await fileOf(page, "suv", stepUrl(d.id));
   await page.route(own, (r) => r.abort());
-  await page.reload();
+  await page.goto(stepUrl(d.id));
   const hood = page.getByRole("group", { name: "Capó", exact: true });
   await expect(hood).toBeVisible();
   await written(

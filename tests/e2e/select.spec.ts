@@ -1,15 +1,10 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { openGuide } from "../support/guide";
 import { choose, expectReachable } from "../support/select";
 
 // The one select and the year picker, on the living guide (docs/forms.md, "One select").
 
-const open = async (page: Page) => {
-  await page.goto("/design#listas");
-  // Hydrated: the guide's skin replaces the native select.
-  await expect(
-    page.getByRole("combobox", { name: /^Combustible/ }),
-  ).toHaveJSProperty("tagName", "BUTTON");
-};
+const open = (page: Page) => openGuide(page, "listas");
 const native = (page: Page, name: string) =>
   page.locator(`#d-listas select[name=${name}]`);
 

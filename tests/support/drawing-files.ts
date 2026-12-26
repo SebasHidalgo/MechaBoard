@@ -31,7 +31,7 @@ export const DRAWN_BY: Record<string, string> = {
 export const inside = (text: string) =>
   Object.keys(DRAWN_BY).filter((name) => text.includes(DRAWN_BY[name]));
 
-/** Tells a drawing's own file from the page's others, learnt on a first visit. */
+/** Tells a drawing's own file from the page's others, on a first visit whose context it closes: WebKit's memory answers before any route. */
 export async function fileOf(page: Page, drawing: string, url: string) {
   const files: string[] = [];
   page.on("response", async (r) => {
@@ -41,5 +41,6 @@ export async function fileOf(page: Page, drawing: string, url: string) {
   });
   await page.goto(url);
   await expect.poll(() => files.length).toBeGreaterThan(0);
+  await page.context().close();
   return ({ href }: URL) => files.includes(href);
 }

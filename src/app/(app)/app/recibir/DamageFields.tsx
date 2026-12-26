@@ -542,42 +542,43 @@ export function DamageFields({
           )}
         </section>
       </div>
-      {wide ? (
-        <Popover.Root open={!!open} onOpenChange={(o) => !o && close(true)}>
-          {open && <Popover.Anchor virtualRef={{ current: open.anchor }} />}
-          <Popover.Portal>
-            <Popover.Content
-              data-step-fields
-              aria-label={zone ? zoneLabel(zone) : undefined}
-              side={open?.side}
-              sideOffset={12}
-              collisionPadding={16}
-              // Followed as the drawing slides to its other side, or the tablet turns.
-              updatePositionStrategy="always"
-              onCloseAutoFocus={back}
-              onEscapeKeyDown={(e) => {
-                e.preventDefault();
-                close(false);
-              }}
-              // A part, on the drawing or in its row, answers its own tap: another one opens, the open one closes.
-              onInteractOutside={(e) =>
-                e.target instanceof Element &&
-                e.target.closest(
-                  "[data-zone], [data-part], [data-opens-part]",
-                ) &&
-                e.preventDefault()
-              }
-              className={cn(
-                panel,
-                "max-h-(--radix-popover-content-available-height) w-[min(22rem,calc(100vw-2rem))] animate-pop-in overflow-y-auto rounded-panel p-4",
-              )}
-            >
-              {editor}
-            </Popover.Content>
-          </Popover.Portal>
-        </Popover.Root>
-      ) : (
-        open && (
+      {/* Gone with its part: left to Radix, a pop-up closed as it opens stays a moment, empty, over the drawing. */}
+      {open &&
+        (wide ? (
+          <Popover.Root open onOpenChange={(o) => !o && close(true)}>
+            <Popover.Anchor virtualRef={{ current: open.anchor }} />
+            <Popover.Portal>
+              <Popover.Content
+                data-step-fields
+                aria-label={zoneLabel(open.zone)}
+                side={open.side}
+                sideOffset={12}
+                collisionPadding={16}
+                // Followed as the drawing slides to its other side, or the tablet turns.
+                updatePositionStrategy="always"
+                onCloseAutoFocus={back}
+                onEscapeKeyDown={(e) => {
+                  e.preventDefault();
+                  close(false);
+                }}
+                // A part, on the drawing or in its row, answers its own tap: another one opens, the open one closes.
+                onInteractOutside={(e) =>
+                  e.target instanceof Element &&
+                  e.target.closest(
+                    "[data-zone], [data-part], [data-opens-part]",
+                  ) &&
+                  e.preventDefault()
+                }
+                className={cn(
+                  panel,
+                  "max-h-(--radix-popover-content-available-height) w-[min(22rem,calc(100vw-2rem))] animate-pop-in overflow-y-auto rounded-panel p-4",
+                )}
+              >
+                {editor}
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+        ) : (
           <Dialog.Root open onOpenChange={(o) => !o && close(true)}>
             <Dialog.Portal>
               {/* Clear: the part being marked is looked at while its damages are chosen. */}
@@ -604,15 +605,14 @@ export function DamageFields({
                 }}
                 className={cn(
                   panel,
-                  "fixed inset-x-0 bottom-0 max-h-[calc(100svh-2rem)] w-full overflow-y-auto rounded-t-panel px-5 pt-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] data-[state=closed]:animate-sheet-out data-[state=open]:animate-sheet-in",
+                  "fixed inset-x-0 bottom-0 max-h-[calc(100svh-2rem)] w-full animate-sheet-in overflow-y-auto rounded-t-panel px-5 pt-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))]",
                 )}
               >
                 {editor}
               </Dialog.Content>
             </Dialog.Portal>
           </Dialog.Root>
-        )
-      )}
+        ))}
       {/* One checkbox, with scripts and without: each side excludes the other, both ways (R8, F2-H3). */}
       <div className="sm:max-w-82">
         <NoneChoice

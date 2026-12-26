@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import pg from "pg";
 import { createAccount, named, signIn } from "../support/auth";
 import { shopWithOwner } from "../support/shops";
@@ -264,22 +264,28 @@ test("a make and a model typed and left before their lists arrive take the lists
       await new Promise<void>((go) => waiting.push(go));
     await route.continue();
   });
-  const arrive = async () => {
-    await expect.poll(() => waiting.length).toBeGreaterThan(0);
-    for (const go of waiting.splice(0)) go();
-  };
+  // The page's own live fetch may wait before a list, and goes in too; what comes after the spelling stays out.
+  const arrive = (field: Locator, spelling: string) =>
+    expect
+      .poll(
+        async () => {
+          const now = await field.inputValue();
+          if (now !== spelling) for (const go of waiting.splice(0)) go();
+          return now;
+        },
+        { timeout: 15_000 },
+      )
+      .toBe(spelling);
   await pickType(page, "SUV o todoterreno");
   await make(page).fill("toyota");
   await page.getByRole("textbox", { name: "Placa", exact: true }).focus();
   await expect(make(page)).toHaveValue("toyota");
-  await arrive();
-  await expect(make(page)).toHaveValue("Toyota");
+  await arrive(make(page), "Toyota");
 
   await model(page).fill("rush");
   await page.getByRole("textbox", { name: "Placa", exact: true }).focus();
   await expect(model(page)).toHaveValue("rush");
-  await arrive();
-  await expect(model(page)).toHaveValue("Rush");
+  await arrive(model(page), "Rush");
   // Still in the field: nothing changes under the person's fingers.
   await model(page).fill("corolla cross");
   await expect(model(page)).toHaveValue("corolla cross");

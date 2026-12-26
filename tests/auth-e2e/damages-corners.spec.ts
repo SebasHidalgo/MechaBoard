@@ -418,9 +418,10 @@ test("a part's pop-up is whole on the screen: opened from its row with the drawi
   const whole = (zone: string) =>
     expect
       .poll(async () => {
-        const box = (await editor(page, zone).boundingBox())!;
+        // None for an instant as the phone turns: its sheet gives way to the pop-up.
+        const box = await editor(page, zone).boundingBox();
         const height = page.viewportSize()!.height;
-        return box.y >= 0 && box.y + box.height <= height;
+        return !!box && box.y >= 0 && box.y + box.height <= height;
       })
       .toBe(true);
   await tap(page, "hood");
@@ -458,6 +459,26 @@ test("a part's pop-up is whole on the screen: opened from its row with the drawi
   // What does not fit scrolls inside it, down to «Listo».
   await page.getByRole("button", { name: "Listo" }).click();
   await expect(editor(page, "hood")).toHaveCount(0);
+});
+
+test("a part closed as it opens leaves nothing over the drawing: the next tap opens its own", async ({
+  browser,
+}) => {
+  const t = await team("pronto");
+  const d = await draft(t);
+  const page = await as(browser, t.reception, COMPUTER);
+  await page.goto(stepUrl(d.id));
+  await expect(running(page)).toBeVisible();
+  // Closed before the browser says its entrance began, as on a busy computer: here it never says it.
+  await page.evaluate(() => {
+    document.documentElement.style.setProperty("--duration-base", "20s");
+    addEventListener("animationstart", (e) => e.stopPropagation(), true);
+  });
+  await tap(page, "trunk");
+  await expect(editor(page, "trunk")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await tap(page, "rear");
+  await expect(editor(page, "rear")).toBeVisible();
 });
 
 // Each kind of part, and what it may have (docs/f2.md, DANOS3).
@@ -770,8 +791,9 @@ test("a drawing still on its way holds no one: «Sin daños visibles» and the l
 }) => {
   const t = await team("camino");
   const d = await draft(t, "suv");
+  const first = await as(browser, t.reception);
+  const own = await fileOf(first, "suv", stepUrl(d.id));
   const page = await as(browser, t.reception);
-  const own = await fileOf(page, "suv", stepUrl(d.id));
   let held = 0;
   // Never answered: the file is on its way for the whole test.
   await page.route(own, () => void held++);
@@ -795,10 +817,11 @@ test("a drawing that does not arrive leaves the step working: it says so, and th
 }) => {
   const t = await team("sinpieza");
   const d = await draft(t, "suv");
+  const first = await as(browser, t.reception);
+  const own = await fileOf(first, "suv", stepUrl(d.id));
   const page = await as(browser, t.reception);
-  const own = await fileOf(page, "suv", stepUrl(d.id));
   await page.route(own, (r) => r.abort());
-  await page.reload();
+  await page.goto(stepUrl(d.id));
   await expect(
     page.getByText(
       "No se pudo cargar el dibujo. Marque los daños en la lista.",
