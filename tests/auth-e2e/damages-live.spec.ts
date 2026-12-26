@@ -841,6 +841,7 @@ test("«Seguir» refused by a save the page had not heard, over one it had, with
   await mark(lucia, "roof", "Techo", "Golpe");
   await saves("rear", "Parte de atrás");
   await expect(notice).toBeVisible({ timeout: 20_000 });
+  await expect(said).toBeVisible();
   await lucia.getByRole("button", { name: "Ver cambios" }).click();
   const dialog = lucia.getByRole("dialog");
   await expect(dialog).toBeVisible();
