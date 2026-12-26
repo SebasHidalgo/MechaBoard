@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { devRoutesEnabled, isDevRoute } from "../../src/lib/dev-routes";
+import {
+  devRoutesEnabled,
+  isDevRoute,
+  openOnPreview,
+} from "../../src/lib/dev-routes";
 
 describe("dev routes", () => {
   it("are off without the flag", () => {
@@ -26,5 +30,15 @@ describe("dev routes", () => {
     expect(isDevRoute("/design")).toBe(true);
     expect(isDevRoute("/designs")).toBe(false);
     expect(isDevRoute("/")).toBe(false);
+  });
+
+  it("open one page on a preview without the flag, and nothing in production", () => {
+    const open = (path: string, VERCEL_ENV?: string) =>
+      openOnPreview(path, { VERCEL_ENV });
+    expect(open("/design/danos", "preview")).toBe(true);
+    for (const path of ["/design", "/design/danos/x", "/dev/error"])
+      expect(open(path, "preview"), path).toBe(false);
+    expect(open("/design/danos", "production")).toBe(false);
+    expect(open("/design/danos")).toBe(false);
   });
 });

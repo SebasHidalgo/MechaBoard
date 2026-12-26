@@ -10,3 +10,9 @@ export function devRoutesEnabled(
 export function isDevRoute(pathname: string) {
   return DEV_ROUTES.some((r) => pathname === r || pathname.startsWith(`${r}/`));
 }
+
+// The exploration's one page opens on a Vercel preview, where the flag is never set; never in production.
+export const openOnPreview = (
+  pathname: string,
+  env: Record<string, string | undefined> = process.env,
+) => env.VERCEL_ENV === "preview" && pathname === "/design/danos";

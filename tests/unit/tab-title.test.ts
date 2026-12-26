@@ -67,6 +67,7 @@ const TITLES: Record<string, string> = {
   "(app)/admin/seguridad/page.tsx": "Seguridad",
   "(app)/admin/verificar/page.tsx": "Código de seguridad",
   "design/page.tsx": "Sistema de diseño",
+  "design/danos/page.tsx": "Dibujo de daños",
   "r/[token]/page.tsx": "Comprobante",
   "r/[token]/aviso/page.tsx": "Aviso de privacidad",
   "not-found.tsx": "Página no encontrada",
