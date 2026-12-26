@@ -20,9 +20,14 @@ import {
   meant,
 } from "@/lib/step-values";
 import { staleSafe } from "@/lib/stale-action";
-import { useFieldErrors } from "@/lib/use-field-errors";
+import { fieldOf, useFieldErrors } from "@/lib/use-field-errors";
 import { useHydrated } from "@/lib/use-hydrated";
-import { linked, shownFields, StepFields } from "../recibir/StepFields";
+import {
+  linked,
+  settles,
+  shownFields,
+  StepFields,
+} from "../recibir/StepFields";
 import { correctReceptionAction } from "./actions";
 
 /** One part of a received reception, corrected (F2-H2, R12): the step's own fields; saved, the reception's page lists it. */
@@ -56,11 +61,6 @@ export function CorrectionForm({
     linked,
     STEP_PROBLEM,
   );
-  // Acting on the part settles its own rule: the toast goes with the mark (docs/forms.md, "A step's own rule").
-  const settle = (e: React.FormEvent<HTMLFormElement>) => {
-    if (errors[STEP_PROBLEM]) toast.dismiss("correccion");
-    onChange(e);
-  };
   const live = useHydrated();
   const form = useRef<HTMLFormElement>(null);
   const { drawn, sent, said, hidden, comparison, notice } = useSavedElsewhere({
@@ -80,6 +80,11 @@ export function CorrectionForm({
     ? sent[BROUGHT] === "1"
     : !!(drawn.broughtByName || drawn.broughtByPhone);
   const refused = said ? null : refusalToast(state, shownFields(state, live));
+  // Answered, what the toast says goes with it (docs/forms.md, "A step's own rule").
+  const settle = (e: React.FormEvent<HTMLFormElement>) => {
+    if (settles(fieldOf(e), errors, refused?.text)) toast.dismiss("correccion");
+    onChange(e);
+  };
   return (
     <form
       ref={form}

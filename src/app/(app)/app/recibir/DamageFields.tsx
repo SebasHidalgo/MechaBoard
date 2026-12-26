@@ -76,6 +76,17 @@ function typedIn(root: ParentNode | null) {
 /** The marks a step's form holds now, as the step's value. */
 export const damagesIn = (form: HTMLFormElement | null) =>
   damagesText(typedDamages(typedIn(form)));
+/** Whether a part has a note and no damage yet: unsaved, and no mark. */
+export function notedAlone(form: HTMLFormElement | null) {
+  const typed = typedIn(form);
+  const marked = typedDamages(typed)?.map((m) => noteField(m.zone)) ?? [];
+  return Object.keys(typed).some(
+    (name) =>
+      name.startsWith(noteField("")) &&
+      typed[name].trim() &&
+      !marked.includes(name),
+  );
+}
 
 /** Marks written into a step's fields: what was marked in a draft that went (F2-F3); the ones with a damage of before, which this one's parts no longer offer, stay out whole and come back in words. */
 export function putDamages(form: HTMLFormElement | null, text: string) {
@@ -85,13 +96,15 @@ export function putDamages(form: HTMLFormElement | null, text: string) {
   const names = new Set(inputs.map((f) => f.name));
   const fits = (m: Mark) =>
     m.kinds.every((k) => names.has(kindField(m.zone, k)));
-  const marks = damagesFrom(text) ?? [];
-  const left = marks.filter((m) => !fits(m));
+  const marks = damagesFrom(text);
+  const kept = marks?.filter(fits) ?? [];
+  const left = marks?.filter((m) => !fits(m)) ?? [];
   // All of them left out is a step to answer, never «Sin daños visibles».
-  const all = left.length > 0 && left.length === marks.length;
-  const fields = damageFields(all ? null : marks.filter(fits));
+  const fields = damageFields(
+    left.length && !kept.length ? null : marks && kept,
+  );
   for (const f of inputs) write(f, fields[f.name] ?? "");
-  return damagesShown(left);
+  return left.length ? damagesShown(left) : "";
 }
 
 // From here the editor opens by the part; under it, it is a sheet.
@@ -123,11 +136,23 @@ function shapeOf(root: Element | null, zone: string, tapped?: Element) {
     : tapped;
 }
 
-/** The part being marked stays in sight: over a phone's sheet, with its name; by its pop-up, which follows it. */
+// The step's buttons and a phone's tabs, where they are fixed at the screen's foot.
+const FOOT = "[data-action-bar], [data-tab-bar]";
+const footTop = () =>
+  Math.min(
+    innerHeight,
+    ...[...document.querySelectorAll(FOOT)]
+      .filter((el) => getComputedStyle(el).position === "fixed")
+      .map((el) => el.getBoundingClientRect())
+      .filter((box) => box.height > 0)
+      .map((box) => box.top),
+  );
+
+/** The part being marked stays in sight: over a phone's sheet, with its name; by its pop-up, which follows it, over what is fixed at the foot. */
 function show(shape: Element | undefined, sheet: Element | null) {
   if (!shape) return;
   const part = shape.getBoundingClientRect();
-  const room = innerHeight - (sheet?.clientHeight ?? 0);
+  const room = sheet ? innerHeight - sheet.clientHeight : footTop();
   // Under the top bar, and over a phone the room of the part's name.
   const [above, below] = [
     part.top - (sheet ? 120 : 80),

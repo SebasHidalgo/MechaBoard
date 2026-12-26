@@ -248,6 +248,8 @@ test("a reception discarded while someone marks: the marks stay to read, and «E
   await expect(marked(lucia).getByRole("listitem")).toHaveText([
     /Capó\s*Golpe/,
   ]);
+  // All of it came: nothing is said of what did not.
+  await expect(toast(lucia, "alert", /No se pudo pasar/)).toHaveCount(0);
   expect((await saved(second)).damages).toBeNull();
   await next(lucia);
   await expect(lucia).toHaveURL(STEP_6);
@@ -458,19 +460,121 @@ test("«Guardar lo mío» with a damage of before that the other save took out: 
   await lucia.getByRole("button", { name: "Ver cambios" }).click();
   const dialog = lucia.getByRole("dialog");
   await dialog.getByRole("button", { name: "Guardar lo mío" }).click();
-  await expect(
-    toast(lucia, "alert", "Parabrisas: elija los daños que esta parte ofrece."),
-  ).toBeVisible();
+  const refusal = toast(
+    lucia,
+    "alert",
+    "Parabrisas: elija los daños que esta parte ofrece.",
+  );
+  await expect(refusal).toBeVisible();
   await expect(dialog).toHaveCount(0);
   const glass = lucia.getByRole("group", { name: "Parabrisas", exact: true });
   await expect(glass.getByRole("checkbox")).toHaveCount(2);
   await expect(glass.getByRole("textbox")).toHaveValue("Sin empaque");
   await glass.locator("label").filter({ hasText: "Quebrado" }).click();
+  await expect(refusal).toHaveCount(0);
   await next(lucia);
   await dialog.getByRole("button", { name: "Guardar lo mío" }).click();
   await expect(toast(lucia, "status", "Se guardó lo suyo.")).toBeVisible();
+  // Saved, there is nothing left to choose between.
+  await expect(dialog).toHaveCount(0);
+  await expect(marked(lucia).getByRole("listitem")).toHaveText([
+    /Capó\s*Golpe/,
+    /Parabrisas\s*Quebrado · Sin empaque/,
+  ]);
   expect((await saved(d.id)).damages).toEqual([
     { zone: "hood", kinds: ["dent"] },
     { zone: "windshield", kinds: ["broken"], note: "Sin empaque" },
   ]);
+});
+
+test("a save refused for a damage of before, then another save by the other person: the marks here stay as they were", async ({
+  browser,
+}) => {
+  const t = await team("segunda");
+  const d = await draft(t);
+  await markedBefore(db, d.id, [
+    { zone: "hood", kind: "other", note: "Raro" },
+    { zone: "windshield", kind: "other" },
+  ]);
+  const owner = await as(browser, t.owner);
+  const lucia = await as(browser, t.reception);
+  await owner.goto(stepUrl(d.id));
+  await lucia.goto(stepUrl(d.id));
+  await expect(running(lucia)).toBeVisible();
+  await mark(lucia, "roof", "Techo", "Golpe");
+  await owner.getByRole("button", { name: "Quitar: Parabrisas" }).click();
+  await next(owner);
+  await expect(owner).toHaveURL(STEP_6);
+  await lucia.getByRole("button", { name: "Ver cambios" }).click();
+  const dialog = lucia.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Guardar lo mío" }).click();
+  await expect(
+    toast(lucia, "alert", "Parabrisas: elija los daños que esta parte ofrece."),
+  ).toBeVisible();
+  const token = lucia.locator('input[name="formToken"]');
+  const before = await token.inputValue();
+  await owner.goto(stepUrl(d.id));
+  await expect(running(owner)).toBeVisible();
+  await owner.getByRole("button", { name: "Quitar: Capó" }).click();
+  await mark(owner, "trunk", "Maletero", "Golpe");
+  await next(owner);
+  await expect(owner).toHaveURL(STEP_6);
+  await expect(token).not.toHaveValue(before);
+  await expect(marked(lucia).getByRole("listitem")).toHaveText([
+    /Capó\s*Otro · Raro/,
+    /Techo\s*Golpe/,
+  ]);
+});
+
+test("a problem goes with what it was about: drawn again from another person's save, by itself or by «Usar lo de …»", async ({
+  browser,
+}) => {
+  const t = await team("viejo");
+  const d = await draft(t);
+  const owner = await as(browser, t.owner);
+  const lucia = await as(browser, t.reception);
+  await owner.goto(stepUrl(d.id));
+  await lucia.goto(stepUrl(d.id));
+  await expect(running(lucia)).toBeVisible();
+  // «Seguir» with nothing marked, then the other's mark arrives.
+  await next(lucia);
+  const nothing = toast(
+    lucia,
+    "alert",
+    "Marque al menos un daño, o marque «Sin daños visibles».",
+  );
+  await expect(nothing).toBeVisible();
+  await mark(owner, "hood", "Capó", "Golpe");
+  await next(owner);
+  await expect(owner).toHaveURL(STEP_6);
+  await expect(marked(lucia).getByRole("listitem")).toHaveText([
+    /Capó\s*Golpe/,
+  ]);
+  await expect(nothing).toHaveCount(0);
+  // A note without its damage, refused; then the other's marks taken.
+  const roof = lucia.getByRole("group", { name: "Techo", exact: true });
+  await lucia.locator('[name="note_roof"]').evaluate((f: HTMLInputElement) => {
+    f.value = "Junto a la antena";
+  });
+  await next(lucia);
+  const text = "Techo: elija qué daño tiene, o borre la nota.";
+  await expect(toast(lucia, "alert", text)).toBeVisible();
+  await expect(roof).toHaveAccessibleDescription(text);
+  await owner.goto(stepUrl(d.id));
+  await expect(running(owner)).toBeVisible();
+  await mark(owner, "trunk", "Maletero", "Golpe");
+  await next(owner);
+  await expect(owner).toHaveURL(STEP_6);
+  // The note is this person's, and waits with its choice.
+  await lucia.getByRole("button", { name: "Ver cambios" }).click();
+  await lucia
+    .getByRole("dialog")
+    .getByRole("button", { name: `Usar lo de ${t.owner.name}` })
+    .click();
+  await expect(marked(lucia).getByRole("listitem")).toHaveText([
+    /Capó\s*Golpe/,
+    /Maletero\s*Golpe/,
+  ]);
+  await expect(lucia.getByText(text)).toHaveCount(0);
+  await expect(roof).toBeHidden();
 });

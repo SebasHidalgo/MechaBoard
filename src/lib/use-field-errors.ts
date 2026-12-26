@@ -33,6 +33,12 @@ export function pasteGuard(onProblem: (field: string, text: string) => void) {
   };
 }
 
+/** The name of the field a form's event comes from, empty where it has none. */
+export function fieldOf(e: FormEvent<HTMLFormElement>) {
+  const { name } = e.target as { name?: unknown };
+  return typeof name === "string" ? name : "";
+}
+
 export function useFieldErrors(
   state: State,
   linked: Linked | ((field: string) => readonly string[]) = {},
@@ -66,8 +72,8 @@ export function useFieldErrors(
   };
   // For the form's onInput and onChange: the field that changed.
   const onChange = (e: FormEvent<HTMLFormElement>) => {
-    const name = (e.target as { name?: unknown }).name;
-    if (typeof name === "string" && name) clear(name);
+    const name = fieldOf(e);
+    if (name) clear(name);
     else if (whole) clear(whole);
   };
   const setProblem = (field: string, text: string | null) =>

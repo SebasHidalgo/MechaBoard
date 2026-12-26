@@ -41,6 +41,7 @@ import {
   typedBelongings,
 } from "@/lib/belongings";
 import {
+  damagesFrom,
   damagesOf,
   damagesText,
   type Drawing,
@@ -728,10 +729,16 @@ export async function saveStep(
     if (step === 5 && form.drawing !== drawing)
       return { ok: false, codes: ["recepcion.dibujo"] };
     // What each part offers follows the marks saved: a page left behind hears of the other save, not of its damages; a move with nothing typed, of neither.
-    if (step === 5 && d.revision !== revision)
-      return moving && asDrawn(step, form)
-        ? { ok: true, step }
-        : { ok: false, codes: ["recepcion.cambio"] };
+    if (step === 5 && d.revision !== revision) {
+      if (!moving || !asDrawn(step, form))
+        return { ok: false, codes: ["recepcion.cambio"] };
+      // Its marks are the page's own; a note without its damage is typed, and said: never dropped in silence.
+      const was = damagesFrom(form.base_damages ?? "");
+      const kept = damagesOf(form, drawing, was, true);
+      return "codes" in kept
+        ? { ok: false, codes: kept.codes }
+        : { ok: true, step };
+    }
     const fields =
       typed ?? fieldsOf(step, form, { drawing, was: d.damages }, moving);
     if (!fields || Array.isArray(fields))

@@ -26,7 +26,6 @@ import { baseIn } from "@/lib/form-changes";
 import {
   LEAVE,
   MOVE,
-  MOVE_PROBLEM,
   STEP_FORM,
   STEP_PROBLEM,
   stepHref,
@@ -45,13 +44,19 @@ import {
   BROUGHT,
   meant,
 } from "@/lib/step-values";
-import { useFieldErrors } from "@/lib/use-field-errors";
+import { fieldOf, useFieldErrors } from "@/lib/use-field-errors";
 import { useHydrated } from "@/lib/use-hydrated";
 import { ActionBar } from "./ActionBar";
 import { saveStepAction } from "./actions";
 import { belongingsIn, putBelongings } from "./BelongingFields";
-import { damagesIn, putDamages } from "./DamageFields";
-import { linked, type PhotoStep, shownFields, StepFields } from "./StepFields";
+import { damagesIn, notedAlone, putDamages } from "./DamageFields";
+import {
+  linked,
+  type PhotoStep,
+  settles,
+  shownFields,
+  StepFields,
+} from "./StepFields";
 import { holdTyped, sentTyped, takeTyped } from "./carried";
 import { write } from "./write";
 
@@ -170,17 +175,14 @@ export function StepForm({
     staleSafe(saveStepAction),
     kept.answer,
   );
+  // An answer whose typed values were let go (drawn again from another save): neither the fields nor its problems follow it.
+  const [dropped, setDropped] = useState<unknown>(null);
+  const standing = state === dropped ? null : state;
   const { errors, onChange, onPaste, setProblem } = useFieldErrors(
-    state,
+    standing,
     linked,
     STEP_PROBLEM,
   );
-  // Acting on the step settles its own rule, or a move it kept: the toast goes with the mark (docs/forms.md, "A step's own rule").
-  const settle = (e: React.FormEvent<HTMLFormElement>) => {
-    if (errors[STEP_PROBLEM] || errors[MOVE_PROBLEM])
-      toast.dismiss("recepcion");
-    onChange(e);
-  };
   const form = useRef<HTMLFormElement>(null);
   const router = useRouter();
   // The button that sent the step last (a step of the list, «Atrás», «Seguir»): «Guardar lo mío» sends it again.
@@ -235,15 +237,12 @@ export function StepForm({
   const [comparing, setComparing] = useState<StepValues | null>(null);
   // «Guardar lo mío»: the revision it saves over, sent with replace and stay.
   const [replacing, setReplacing] = useState<number | null>(null);
-  // Refused for itself over that save: from then on each part offers what that save leaves it.
-  const [judged, setJudged] = useState(false);
+  // Refused for itself over that save: each part offers what it leaves, while these fields stay.
+  const [judged, setJudged] = useState<{ over: unknown; damages: string }>();
   const [drawn, setDrawn] = useState(0);
   // The drawing the step opened with: another since is the vehicle's type changed under the person.
   const [opened] = useState(drawing);
-  // An answer whose typed values were let go («Usar lo de …»): the fields no longer follow it.
-  const [dropped, setDropped] = useState<unknown>(null);
-  const sent =
-    state?.ok === false && state !== dropped ? state.values : undefined;
+  const sent = standing?.ok === false ? standing.values : undefined;
   const v = asSent(base.initial, sent, STEP_FIELDS[step]);
   // On with someone saved, with a problem at its fields, or as it was sent.
   const brought = sent
@@ -259,7 +258,12 @@ export function StepForm({
   const live = useHydrated();
   const refused = conflict
     ? null
-    : refusalToast(state, shownFields(state, live));
+    : refusalToast(standing, shownFields(standing, live));
+  // Answered, what the toast says goes with it (docs/forms.md, "A step's own rule").
+  const settle = (e: React.FormEvent<HTMLFormElement>) => {
+    if (settles(fieldOf(e), errors, refused?.text)) toast.dismiss("recepcion");
+    onChange(e);
+  };
   // What is typed, for the page drawn again once the draft is gone (ReceptionGone).
   const hold = () =>
     holdTyped(receptionId, {
@@ -279,7 +283,6 @@ export function StepForm({
     setBase(next);
     setWaiting(null);
     setComparing(null);
-    setJudged(false);
     setDrawn((n) => n + 1);
     setDropped(state);
   };
@@ -287,6 +290,10 @@ export function StepForm({
   const within = (el: Element | null) =>
     !!el &&
     (!!fields.current?.contains(el) || !!el.closest("[data-step-fields]"));
+  // As saved: nothing chosen or typed, a part's note without its damage neither.
+  const untouched = () =>
+    sameStep(step, valuesIn(form.current), base.initial) &&
+    !notedAlone(form.current);
   // Someone is on the step's fields: the cursor in them, or a part's editor open.
   const editing = (el: Element | null) =>
     within(el) || !!document.querySelector("[data-zone-editor]");
@@ -307,7 +314,6 @@ export function StepForm({
   // Another save of this draft reached the page (a live update, or a refused one).
   const arrived = useEffectEvent(() => {
     if (revision === base.revision || revision === waiting?.revision) return;
-    const mine = valuesIn(form.current);
     const other = otherOf(updatedBy, me);
     if (settled({ revision, initial })) return;
     if (sameStep(step, initial, base.initial)) {
@@ -317,7 +323,7 @@ export function StepForm({
       setComparing(null);
       return;
     }
-    const quiet = sameStep(step, mine, base.initial);
+    const quiet = untouched();
     // The cursor in one of its fields is someone editing: drawn again, the field would go from under it.
     if (quiet && !editing(document.activeElement)) {
       draw({ revision, initial });
@@ -334,12 +340,14 @@ export function StepForm({
   if (state !== answer) {
     setAnswer(state);
     setReplacing(null);
+    if (state?.ok) setJudged(undefined);
     if (state?.ok === false && state.rowChanged) {
       setComparing(meant(state.values ?? {}));
       if (waiting?.quiet) setWaiting({ ...waiting, quiet: false });
     } else if (state?.ok === false && state.fieldErrors) {
       setComparing(null);
-      if (replacing !== null) setJudged(true);
+      if (replacing !== null && replacing === waiting?.revision)
+        setJudged({ over: base, damages: waiting.initial.damages });
     }
   }
   const mineSent = useRef(false);
@@ -360,13 +368,12 @@ export function StepForm({
     if (waiting) draw(waiting);
   };
   const typed = () => {
-    if (waiting?.quiet && !sameStep(step, valuesIn(form.current), base.initial))
+    if (waiting?.quiet && !untouched())
       setWaiting({ ...waiting, quiet: false });
   };
   const left = (e: React.FocusEvent) => {
     if (!waiting?.quiet || editing(e.relatedTarget)) return;
-    if (!sameStep(step, valuesIn(form.current), base.initial))
-      return setWaiting({ ...waiting, quiet: false });
+    if (!untouched()) return setWaiting({ ...waiting, quiet: false });
     draw(waiting);
     setUpdated(updatedBy?.id === me ? null : waiting.other);
   };
@@ -391,11 +398,7 @@ export function StepForm({
     if (by !== leaveButton.current) leaveTo.current = null;
     const to =
       by?.getAttribute("name") === MOVE ? by.getAttribute("value") : null;
-    if (
-      to &&
-      replacing === null &&
-      sameStep(step, valuesIn(form.current), base.initial)
-    ) {
+    if (to && replacing === null && untouched()) {
       e.preventDefault();
       router.push(stepHref(receptionId, Number(to)));
       return;
@@ -506,7 +509,8 @@ export function StepForm({
           values={v}
           brought={brought}
           sent={sent}
-          saved={judged && waiting ? waiting.initial : base.initial}
+          saved={base.initial}
+          judged={judged?.over === base ? judged.damages : undefined}
           errors={errors}
           setProblem={setProblem}
           drawing={drawing}

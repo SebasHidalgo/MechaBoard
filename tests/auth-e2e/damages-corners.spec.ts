@@ -311,6 +311,13 @@ test("a note without its damage stays: the part shows it, «Cancelar» leaves it
   await tiles(page).filter({ hasText: "Golpe" }).click();
   await page.keyboard.press("Escape");
   await expect(field).toHaveValue("Junto a la insignia");
+  // «Atrás» with it: kept on the step, never dropped in silence.
+  await page.getByRole("button", { name: "Atrás", exact: true }).click();
+  await expect(
+    page.getByRole("group", { name: "Capó", exact: true }),
+  ).toHaveAccessibleDescription("Capó: elija qué daño tiene, o borre la nota.");
+  await expect(page).toHaveURL(/&paso=5$/);
+  await expect(field).toHaveValue("Junto a la insignia");
   await tap(page, "hood");
   await tiles(page).filter({ hasText: "Rayón" }).click();
   await page.getByRole("button", { name: "Listo" }).click();
@@ -432,9 +439,25 @@ test("a part's pop-up is whole on the screen: opened from its row with the drawi
   await page.setViewportSize({ width: 844, height: 390 });
   await whole("left_rear_wheel");
   await expect(drawn(page, "left_rear_wheel")).toBeInViewport();
+  // Each part over the step's buttons, which are fixed at the foot there.
+  for (const zone of ["left_mirror", "left_headlight", "hood"]) {
+    await page.keyboard.press("Escape");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await tap(page, zone);
+    await expect(editor(page, zone)).toBeVisible();
+    await page.setViewportSize({ width: 844, height: 390 });
+    await expect
+      .poll(async () => {
+        const part = (await drawn(page, zone).boundingBox())!;
+        const bar = (await page.locator("[data-action-bar]").boundingBox())!;
+        return part.y >= 0 && part.y + part.height <= bar.y;
+      }, zone)
+      .toBe(true);
+    await whole(zone);
+  }
   // What does not fit scrolls inside it, down to «Listo».
   await page.getByRole("button", { name: "Listo" }).click();
-  await expect(editor(page, "left_rear_wheel")).toHaveCount(0);
+  await expect(editor(page, "hood")).toHaveCount(0);
 });
 
 // Each kind of part, and what it may have (docs/f2.md, DANOS3).
@@ -570,6 +593,20 @@ test("the marks of before stay as they are: on the reception's page and in a cor
   await expect(tiles(page)).toHaveText(["Rayón", "Golpe", "Óxido"]);
   await tiles(page).filter({ hasText: "Óxido" }).click();
   await page.getByRole("button", { name: "Listo" }).click();
+  // A part refused: its toast goes once the part is answered.
+  const lid = page.getByRole("group", { name: "Maletero", exact: true });
+  await page.locator('[name="note_trunk"]').evaluate((f: HTMLInputElement) => {
+    f.value = "Junto al logo";
+  });
+  await page.getByRole("button", { name: "Guardar corrección" }).click();
+  const refusal = toast(
+    page,
+    "alert",
+    "Maletero: elija qué daño tiene, o borre la nota.",
+  );
+  await expect(refusal).toBeVisible();
+  await lid.getByRole("textbox").fill("");
+  await expect(refusal).toHaveCount(0);
   await page.getByRole("button", { name: "Guardar corrección" }).click();
   await expect(page).toHaveURL(new RegExp(`/app/recepciones/${d.id}(\\?|$)`));
   expect((await saved(d.id)).damages).toEqual([
@@ -659,9 +696,12 @@ test("a part refused opens its list at the problem, and the toast names the part
   await page.goto(stepUrl(d.id));
   await expect(running(page)).toBeVisible();
   // A note left without its damage, as a draft kept by the page of before DANOS3 comes back.
-  await page.locator('[name="note_hood"]').evaluate((f: HTMLInputElement) => {
-    f.value = "Junto a la insignia";
-  });
+  for (const zone of ["hood", "trunk"])
+    await page
+      .locator(`[name="note_${zone}"]`)
+      .evaluate((f: HTMLInputElement) => {
+        f.value = "Junto a la insignia";
+      });
   await tap(page, "roof");
   await tiles(page).filter({ hasText: "Golpe" }).click();
   await page.getByRole("button", { name: "Listo" }).click();
@@ -671,11 +711,20 @@ test("a part refused opens its list at the problem, and the toast names the part
   const hood = page.getByRole("group", { name: "Capó", exact: true });
   await expect(hood).toBeVisible();
   await expect(hood).toHaveAccessibleDescription(text);
+  // The toast stays while the part it names waits, and goes with it.
+  const lid = page.getByRole("group", { name: "Maletero", exact: true });
+  await expect(lid).toHaveAccessibleDescription(
+    /Maletero: elija qué daño tiene, o borre la nota\.$/,
+  );
+  await lid.getByRole("textbox").fill("");
+  await expect(lid).not.toHaveAccessibleDescription(/elija/);
+  await expect(toast(page, "alert", text)).toBeVisible();
   // Answered, on the drawing or in the list, it goes; the list stays under the finger until it is closed or the step is sent.
   await tap(page, "hood");
   await tiles(page).filter({ hasText: "Golpe" }).click();
   await page.getByRole("button", { name: "Cancelar" }).click();
   await expect(hood).toHaveAccessibleDescription("");
+  await expect(toast(page, "alert", text)).toHaveCount(0);
   await expect(hood).toBeVisible();
   await next(page);
   await expect(hood).toHaveAccessibleDescription(text);

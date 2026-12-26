@@ -23,6 +23,7 @@ import {
 import {
   BROUGHT_BY_MAX,
   FUEL_UNREADABLE,
+  MOVE_PROBLEM,
   ODOMETER_UNREADABLE,
   REPORT_SHORTCUTS,
   REPORTED_MAX,
@@ -32,6 +33,7 @@ import {
 import type { ShownPhoto } from "@/lib/photos";
 import { type FormStep, type StepValues, BROUGHT } from "@/lib/step-values";
 import { useHydrated } from "@/lib/use-hydrated";
+import type { FieldErrors } from "@/shared/result";
 import { BelongingFields } from "./BelongingFields";
 import { DamageFields } from "./DamageFields";
 import { PhotoFields } from "./PhotoFields";
@@ -65,6 +67,15 @@ export function linked(field: string) {
   return other ? [other] : [];
 }
 
+/** Whether a change in a field settles what the refusal's toast says: the step's own rule, a move it kept, or the part it names. */
+export const settles = (
+  field: string,
+  errors: FieldErrors,
+  said: string | undefined,
+) =>
+  !!(errors[STEP_PROBLEM] || errors[MOVE_PROBLEM]) ||
+  [field, ...linked(field)].some((f) => !!errors[f] && errors[f] === said);
+
 /** The problems said at a field: the list's with a place; the parts' only before the scripts: with them their list opens under the drawing, maybe out of sight, and the toast names the part. */
 export const shownFields = (
   state: { ok: boolean; fieldErrors?: Partial<Record<string, string>> } | null,
@@ -92,6 +103,7 @@ export function StepFields({
   brought,
   sent,
   saved,
+  judged,
   errors,
   setProblem,
   drawing,
@@ -107,6 +119,8 @@ export function StepFields({
   brought: boolean;
   sent: Record<string, string> | undefined;
   saved: StepValues;
+  // The marks of the save that refused these, where one came after `saved`: the damages each part offers follow it.
+  judged?: string;
   errors: Partial<Record<string, string>>;
   setProblem: (name: string, problem: string | null) => void;
   // Step 5's drawing; the one the step opened with, and the saved marks it has no zone for (a draft's type changed).
@@ -298,7 +312,7 @@ export function StepFields({
           )}
           <DamageFields
             drawing={drawing}
-            saved={damagesFrom(saved.damages)}
+            saved={damagesFrom(judged ?? saved.damages)}
             fields={sent ?? damageFields(damagesFrom(saved.damages))}
             errors={errors}
           />

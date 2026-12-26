@@ -1253,6 +1253,24 @@ describe("the damages' step (F2-G)", () => {
       ),
     ).toBe(`/app/recibir?recepcion=${id}&paso=4`);
     expect(await revisionOf(id)).toBe(now);
+    // A note without its damage is typed: said, never left behind.
+    expect(
+      await saved(id, 5, {
+        revision: shown,
+        "kind_windshield-other": "1",
+        note_windshield: "Sin empaque",
+        note_hood: "Junto a la insignia",
+        base_damages: damagesText([
+          { zone: "windshield", kinds: ["other"], note: "Sin empaque" },
+        ]),
+        ir: "4",
+      }),
+    ).toMatchObject({
+      ok: false,
+      fieldErrors: {
+        kind_hood: "Capó: elija qué daño tiene, o borre la nota.",
+      },
+    });
     // «Guardar lo mío» over it: the part no longer has it, and its problem names the part.
     expect(
       await saved(id, 5, {
