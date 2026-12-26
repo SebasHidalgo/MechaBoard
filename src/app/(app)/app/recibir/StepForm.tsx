@@ -175,9 +175,13 @@ export function StepForm({
     staleSafe(saveStepAction),
     kept.answer,
   );
-  // An answer whose typed values were let go (drawn again from another save): neither the fields nor its problems follow it.
-  const [dropped, setDropped] = useState<unknown>(null);
-  const standing = state === dropped ? null : state;
+  // An answer whose typed values were let go (drawn again from another save): neither the fields nor its problems follow it. `chosen`: by «Usar lo de …», which answers it whole.
+  const [dropped, setDropped] = useState<{
+    answer: unknown;
+    chosen: boolean;
+  }>();
+  const letGo = !!state && state === dropped?.answer;
+  const standing = letGo ? null : state;
   const { errors, onChange, onPaste, setProblem } = useFieldErrors(
     standing,
     linked,
@@ -256,9 +260,11 @@ export function StepForm({
       (!sameStep(step, initial, base.initial) &&
         !sameStep(step, meant(sent ?? {}), initial)));
   const live = useHydrated();
-  const refused = conflict
-    ? null
-    : refusalToast(standing, shownFields(standing, live));
+  // Let go, it still says what is no field's: that someone else saved.
+  const said =
+    letGo && (dropped?.chosen || (state?.ok === false && state.fieldErrors));
+  const refused =
+    conflict || said ? null : refusalToast(state, shownFields(state, live));
   // Answered, what the toast says goes with it (docs/forms.md, "A step's own rule").
   const settle = (e: React.FormEvent<HTMLFormElement>) => {
     if (settles(fieldOf(e), errors, refused?.text)) toast.dismiss("recepcion");
@@ -279,12 +285,15 @@ export function StepForm({
     if (carried) put(form.current, carried);
   }, [receptionId, step]);
 
-  const draw = (next: { revision: number; initial: StepValues }) => {
+  const draw = (
+    next: { revision: number; initial: StepValues },
+    chosen = false,
+  ) => {
     setBase(next);
     setWaiting(null);
     setComparing(null);
     setDrawn((n) => n + 1);
-    setDropped(state);
+    setDropped({ answer: state, chosen });
   };
   // In the step's fields, or in a panel of theirs (a part's editor, drawn outside the form).
   const within = (el: Element | null) =>
@@ -303,7 +312,8 @@ export function StepForm({
     setBase(newer);
     setWaiting(null);
     setComparing(null);
-    kept.saved();
+    // A part's note without its damage is in neither, and still unsaved.
+    if (!notedAlone(form.current)) kept.saved();
     return true;
   };
   // A draft typed over an older save is back in its fields.
@@ -365,7 +375,7 @@ export function StepForm({
   }, [drawn, kept]);
   const theirs = () => {
     leaveTo.current = null;
-    if (waiting) draw(waiting);
+    if (waiting) draw(waiting, true);
   };
   const typed = () => {
     if (waiting?.quiet && !untouched())

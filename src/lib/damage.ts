@@ -343,8 +343,8 @@ export function damagesOf(
     else marks.push(mark(zone, kinds, note));
   }
   const none = form[NO_DAMAGE] === "1";
-  if (none && (marks.length || codes.length))
-    return { codes: [`${NO_DAMAGE}.ambos`] };
+  // With no mark that passes, the part says what is left on it.
+  if (none && marks.length) return { codes: [`${NO_DAMAGE}.ambos`] };
   if (codes.length) return { codes };
   if (!marks.length && !none)
     return partial ? { damages: null } : { codes: [`${NO_DAMAGE}.falta`] };

@@ -97,7 +97,8 @@ export function CorrectionForm({
       {refused ? (
         <AnswerToast {...refused} id="correccion" stamp={state} />
       ) : (
-        state?.ok === false && <ToastGone id="correccion" stamp={state} />
+        // Drawn again («Usar lo de …»), its last refusal's goes too.
+        !state?.ok && <ToastGone id="correccion" stamp={state} />
       )}
       <input type="hidden" name="shopId" value={shopId} />
       <input type="hidden" name="receptionId" value={receptionId} />

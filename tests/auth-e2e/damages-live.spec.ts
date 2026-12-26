@@ -15,6 +15,7 @@ import {
   type Person,
 } from "../support/damages";
 import { fileOf } from "../support/drawing-files";
+import { receiveAsOwner } from "../support/received";
 import { presence } from "../support/live";
 import { markedBefore } from "../support/marked-before";
 import { expect, test } from "../support/test";
@@ -577,4 +578,117 @@ test("a problem goes with what it was about: drawn again from another person's s
   ]);
   await expect(lucia.getByText(text)).toHaveCount(0);
   await expect(roof).toBeHidden();
+});
+
+for (const [who, notice] of [
+  ["another person", true],
+  ["the same person, in another tab,", false],
+] as const)
+  test(`«Seguir» with nothing typed, just after ${who} saved the step: it says so, draws what was saved, and the next «Seguir» goes on`, async ({
+    browser,
+  }) => {
+    const t = await team("justo");
+    const d = await draft(t);
+    await markedBefore(db, d.id, [{ zone: "hood", kind: "dent" }]);
+    const lucia = await as(browser, t.reception);
+    // Her page hears nothing: the save itself meets the other one.
+    await lucia.routeWebSocket(/\/realtime\/v1\/websocket/, (ws) =>
+      ws.close({ code: 1006 }),
+    );
+    await lucia.goto(stepUrl(d.id));
+    await expect(running(lucia)).toBeVisible();
+    const other = await as(browser, notice ? t.owner : t.reception);
+    await other.goto(stepUrl(d.id));
+    await mark(other, "trunk", "Maletero", "Golpe");
+    await next(other);
+    await expect(other).toHaveURL(STEP_6);
+    await next(lucia);
+    await expect(marked(lucia).getByRole("listitem")).toHaveText([
+      /Capó\s*Golpe/,
+      /Maletero\s*Golpe/,
+    ]);
+    await expect(
+      toast(
+        lucia,
+        "alert",
+        "Alguien más guardó esta recepción mientras usted la tenía abierta. Revise cómo quedó y guarde de nuevo.",
+        "warning",
+      ),
+    ).toBeVisible();
+    await expect(
+      lucia.getByText(`${t.owner.name} actualizó este paso.`),
+    ).toHaveCount(notice ? 1 : 0);
+    await next(lucia);
+    await expect(lucia).toHaveURL(STEP_6);
+  });
+
+test("a note without its damage is still unsaved after another step is saved elsewhere: leaving asks", async ({
+  browser,
+}) => {
+  const t = await team("sigue");
+  const d = await draft(t);
+  const owner = await as(browser, t.owner);
+  const lucia = await as(browser, t.reception);
+  await lucia.goto(stepUrl(d.id));
+  await expect(running(lucia)).toBeVisible();
+  await lucia.locator('[name="note_roof"]').evaluate((f: HTMLInputElement) => {
+    f.value = "Junto";
+  });
+  await next(lucia);
+  const roof = lucia.getByRole("group", { name: "Techo", exact: true });
+  await roof.getByRole("textbox").fill("Junto a la antena");
+  const token = lucia.locator('input[name="formToken"]');
+  const before = await token.inputValue();
+  await owner.goto(stepUrl(d.id, 3));
+  await owner.getByRole("textbox").first().fill("Suena al doblar.");
+  await next(owner);
+  await expect(owner).toHaveURL(/&paso=4$/);
+  await expect(token).not.toHaveValue(before);
+  await expect(roof.getByRole("textbox")).toHaveValue("Junto a la antena");
+  await lucia.getByRole("link", { name: "Salir" }).click();
+  await expect(
+    lucia.getByRole("dialog", { name: "¿Guarda los cambios antes de salir?" }),
+  ).toBeVisible();
+});
+
+test("a correction's refused part, then «Usar lo de …»: the toast goes with what it was about", async ({
+  browser,
+}) => {
+  const t = await team("corrige");
+  const d = await draft(t);
+  await receiveAsOwner(db, "id = $1", [d.id], {
+    set: `damages = '[{"zone":"hood","kinds":["dent"]}]'`,
+  });
+  const correct = `/app/recepciones/${d.id}/corregir?paso=5`;
+  const owner = await as(browser, t.owner);
+  const lucia = await as(browser, t.reception);
+  await lucia.goto(correct);
+  await expect(running(lucia)).toBeVisible();
+  await mark(lucia, "front", "Frente", "Golpe");
+  await lucia.locator('[name="note_trunk"]').evaluate((f: HTMLInputElement) => {
+    f.value = "Junto al logo";
+  });
+  const save = { name: "Guardar corrección" };
+  await lucia.getByRole("button", save).click();
+  const refusal = toast(
+    lucia,
+    "alert",
+    "Maletero: elija qué daño tiene, o borre la nota.",
+  );
+  await expect(refusal).toBeVisible();
+  await owner.goto(correct);
+  await expect(running(owner)).toBeVisible();
+  await mark(owner, "roof", "Techo", "Golpe");
+  await owner.getByRole("button", save).click();
+  await expect(owner).toHaveURL(new RegExp(`/app/recepciones/${d.id}(\\?|$)`));
+  await lucia.getByRole("button", { name: "Ver cambios" }).click();
+  await lucia
+    .getByRole("dialog")
+    .getByRole("button", { name: `Usar lo de ${t.owner.name}` })
+    .click();
+  await expect(marked(lucia).getByRole("listitem")).toHaveText([
+    /Capó\s*Golpe/,
+    /Techo\s*Golpe/,
+  ]);
+  await expect(refusal).toHaveCount(0);
 });

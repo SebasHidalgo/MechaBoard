@@ -149,7 +149,7 @@ A field's error goes as soon as the person changes that field, in every form: `u
 - **The step's content and its «none» checkbox are marked a moment** (`data-step-missing`): a crimson ring that fades, again on each refusal; under reduced motion it stays, still, until the person acts.
 - **Before the scripts,** the message shows at the top of the page, as every carried answer does.
 - **A part refused in step 5** is said by the toast too, since its place, the list, may be out of sight: the toast goes once that part's damages or note change.
-- **Drawn again from another person's save** (by itself, or by «Usar lo de …»), the step leaves its last refusal behind, its toast included: what it was about is no longer there. A note typed for a part with no damage chosen counts as typed: nothing is drawn over it, and a move sends it to be answered, never drops it.
+- **Drawn again from another person's save** (by itself, or by «Usar lo de …»), the step leaves behind its last refusal's problems, and the toast that said one: what it was about is no longer there. A toast about the save itself («Alguien más guardó esta recepción…») stays, unless «Usar lo de …» answered it. A note typed for a part with no damage chosen counts as typed: nothing is drawn over it, leaving asks, and a move sends it to be answered, never drops it. It is no mark yet, so the comparison of the two versions does not list it, nor does the page of a draft that is gone.
 - **A field's own problem stays at its field,** on the same steps: step 4's two readings (each with its «none»), an extra photo's caption, «Otro»'s words, a count, a damage's note, the reason no photos could be taken.
 - The correction of a received reception (`CorrectionForm`) says them the same way.
 

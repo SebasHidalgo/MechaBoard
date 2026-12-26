@@ -388,6 +388,10 @@ describe("a step's form", () => {
     expect(form({ [NO_DAMAGE]: "1", ...on("hood", "dent") })).toEqual({
       codes: ["noDamage.ambos"],
     });
+    // With no mark that passes, the part itself says what is left on it.
+    expect(form({ [NO_DAMAGE]: "1", [noteField("roof")]: "hundido" })).toEqual({
+      codes: ["kind_roof.falta"],
+    });
   });
 
   it("says each code at its field, and none for another step's", () => {
