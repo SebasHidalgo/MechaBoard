@@ -418,10 +418,11 @@ test("a part's pop-up is whole on the screen: opened from its row with the drawi
   const whole = (zone: string) =>
     expect
       .poll(async () => {
-        // None for an instant as the phone turns: its sheet gives way to the pop-up.
+        // As the phone turns, its sheet gives way to the pop-up, never as wide as the screen: none for an instant.
         const box = await editor(page, zone).boundingBox();
-        const height = page.viewportSize()!.height;
-        return !!box && box.y >= 0 && box.y + box.height <= height;
+        const { width, height } = page.viewportSize()!;
+        if (!box || box.width >= width) return false;
+        return box.y >= 0 && box.y + box.height <= height;
       })
       .toBe(true);
   await tap(page, "hood");
