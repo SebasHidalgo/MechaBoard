@@ -591,10 +591,12 @@ for (const [who, notice] of [
     const d = await draft(t);
     await markedBefore(db, d.id, [{ zone: "hood", kind: "dent" }]);
     const lucia = await as(browser, t.reception);
-    // Her page hears nothing: the save itself meets the other one.
-    await lucia.routeWebSocket(/\/realtime\/v1\/websocket/, (ws) =>
-      ws.close({ code: 1006 }),
-    );
+    // Her page hears nothing at first: the save itself meets the other one.
+    let cut = true;
+    await lucia.routeWebSocket(/\/realtime\/v1\/websocket/, (ws) => {
+      if (cut) void ws.close({ code: 1006 });
+      else ws.connectToServer();
+    });
     await lucia.goto(stepUrl(d.id));
     await expect(running(lucia)).toBeVisible();
     const other = await as(browser, notice ? t.owner : t.reception);
@@ -607,17 +609,32 @@ for (const [who, notice] of [
       /Capó\s*Golpe/,
       /Maletero\s*Golpe/,
     ]);
-    await expect(
-      toast(
-        lucia,
-        "alert",
-        "Alguien más guardó esta recepción mientras usted la tenía abierta. Revise cómo quedó y guarde de nuevo.",
-        "warning",
-      ),
-    ).toBeVisible();
+    const said = toast(
+      lucia,
+      "alert",
+      "Alguien más guardó esta recepción mientras usted la tenía abierta. Revise cómo quedó y guarde de nuevo.",
+      "warning",
+    );
+    await expect(said).toBeVisible();
     await expect(
       lucia.getByText(`${t.owner.name} actualizó este paso.`),
     ).toHaveCount(notice ? 1 : 0);
+    // Closed, it stays closed: a later save draws the step once the cursor leaves it, and says only its own.
+    await said.getByRole("button", { name: "Cerrar aviso" }).click();
+    await expect(said).toHaveCount(0);
+    cut = false;
+    await lucia.getByRole("button", { name: /^Cambiar Capó/ }).focus();
+    const token = lucia.locator('input[name="formToken"]');
+    const before = await token.inputValue();
+    await other.goto(stepUrl(d.id));
+    await mark(other, "front", "Frente", "Golpe");
+    await next(other);
+    await expect(other).toHaveURL(STEP_6);
+    await expect(token).not.toHaveValue(before, { timeout: 20_000 });
+    await expect(marked(lucia).getByRole("listitem")).toHaveCount(2);
+    await lucia.getByRole("button", { name: "Seguir" }).focus();
+    await expect(marked(lucia).getByRole("listitem")).toHaveCount(3);
+    await expect(said).toHaveCount(0);
     await next(lucia);
     await expect(lucia).toHaveURL(STEP_6);
   });
@@ -691,4 +708,61 @@ test("a correction's refused part, then «Usar lo de …»: the toast goes with 
     /Techo\s*Golpe/,
   ]);
   await expect(refusal).toHaveCount(0);
+});
+
+test("a refusal answered with «Usar lo de …», or read in its dialog, is not said again at the other person's next save", async ({
+  browser,
+}) => {
+  const t = await team("una");
+  const d = await draft(t);
+  const owner = await as(browser, t.owner);
+  const lucia = await as(browser, t.reception);
+  await lucia.goto(stepUrl(d.id));
+  await expect(running(lucia)).toBeVisible();
+  const saves = async (zone: string, name: string) => {
+    await owner.goto(stepUrl(d.id));
+    await expect(running(owner)).toBeVisible();
+    await mark(owner, zone, name, "Golpe");
+    await next(owner);
+    await expect(owner).toHaveURL(STEP_6);
+  };
+  const notice = lucia.getByText(
+    `${t.owner.name} guardó este paso mientras usted escribía`,
+  );
+  const dialog = lucia.getByRole("dialog");
+  const said = toast(lucia, "alert", /^Alguien más guardó/);
+
+  // Refused, and answered.
+  await mark(lucia, "roof", "Techo", "Golpe");
+  await saves("hood", "Capó");
+  await expect(notice).toBeVisible();
+  await next(lucia);
+  await dialog
+    .getByRole("button", { name: `Usar lo de ${t.owner.name}` })
+    .click();
+  await expect(marked(lucia).getByRole("listitem")).toHaveText([/Capó/]);
+  await expect(said).toHaveCount(0);
+  await saves("trunk", "Maletero");
+  await expect(marked(lucia).getByRole("listitem")).toHaveText([
+    /Capó/,
+    /Maletero/,
+  ]);
+  await expect(said).toHaveCount(0);
+
+  // Refused, its dialog closed, and what was marked taken off.
+  await mark(lucia, "front", "Frente", "Golpe");
+  await saves("rear", "Parte de atrás");
+  await expect(notice).toBeVisible();
+  await next(lucia);
+  await expect(dialog).toBeVisible();
+  await lucia.keyboard.press("Escape");
+  await lucia.getByRole("button", { name: "Quitar: Frente" }).click();
+  const token = lucia.locator('input[name="formToken"]');
+  const before = await token.inputValue();
+  await saves("roof", "Techo");
+  await expect(token).not.toHaveValue(before);
+  // Drawn once the cursor leaves the part it was taken off.
+  await lucia.getByRole("button", { name: "Seguir" }).focus();
+  await expect(marked(lucia).getByRole("listitem")).toHaveCount(4);
+  await expect(said).toHaveCount(0);
 });

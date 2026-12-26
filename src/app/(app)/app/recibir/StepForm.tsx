@@ -175,10 +175,10 @@ export function StepForm({
     staleSafe(saveStepAction),
     kept.answer,
   );
-  // An answer whose typed values were let go (drawn again from another save): neither the fields nor its problems follow it. `chosen`: by «Usar lo de …», which answers it whole.
+  // An answer whose typed values were let go (drawn again from another save): neither the fields nor its problems follow it. `told`: its dialog said it, or «Usar lo de …» answered it.
   const [dropped, setDropped] = useState<{
     answer: unknown;
-    chosen: boolean;
+    told: boolean;
   }>();
   const letGo = !!state && state === dropped?.answer;
   const standing = letGo ? null : state;
@@ -254,15 +254,15 @@ export function StepForm({
     : !!(base.initial.broughtByName || base.initial.broughtByPhone);
   // Refused because another save came first, over this step's own fields: the dialog answers, not a toast.
   const conflict =
-    state?.ok === false &&
-    state.rowChanged &&
+    standing?.ok === false &&
+    standing.rowChanged &&
     (!!waiting ||
       (!sameStep(step, initial, base.initial) &&
         !sameStep(step, meant(sent ?? {}), initial)));
   const live = useHydrated();
-  // Let go, it still says what is no field's: that someone else saved.
+  // Let go, its toast stays only where it was no field's and nothing said it (someone else saved, no connection).
   const said =
-    letGo && (dropped?.chosen || (state?.ok === false && state.fieldErrors));
+    letGo && (dropped?.told || (state?.ok === false && state.fieldErrors));
   const refused =
     conflict || said ? null : refusalToast(state, shownFields(state, live));
   // Answered, what the toast says goes with it (docs/forms.md, "A step's own rule").
@@ -287,13 +287,17 @@ export function StepForm({
 
   const draw = (
     next: { revision: number; initial: StepValues },
-    chosen = false,
+    answered = false,
   ) => {
     setBase(next);
     setWaiting(null);
     setComparing(null);
     setDrawn((n) => n + 1);
-    setDropped({ answer: state, chosen });
+    const told = answered || (!!conflict && !!waiting);
+    setDropped((was) => ({
+      answer: state,
+      told: told || (was?.answer === state && was.told),
+    }));
   };
   // In the step's fields, or in a panel of theirs (a part's editor, drawn outside the form).
   const within = (el: Element | null) =>
