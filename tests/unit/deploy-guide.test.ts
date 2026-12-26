@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import {
   authProblems,
@@ -26,6 +25,7 @@ import {
   vercelStepRows,
   versionProblems,
 } from "../../tools/env/guide.mjs";
+import { repoProblems } from "../../tools/env/repo.mjs";
 
 // Each check of docs/deploy.md fails on a gap it was written to catch, and passes on a complete guide.
 const HEADER =
@@ -684,9 +684,8 @@ describe("a Supabase config left open", () => {
 
 describe("the repo's own guide", () => {
   it("passes every check (pnpm env:check)", () => {
-    const out = execFileSync(process.execPath, ["tools/env/check.mjs"], {
-      encoding: "utf8",
-    });
-    expect(out).toMatch(/^env:check: /);
+    const { problems, variables } = repoProblems();
+    expect(problems).toEqual([]);
+    expect(variables).toBeGreaterThan(0);
   });
 });

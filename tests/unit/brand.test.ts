@@ -1,8 +1,8 @@
-import { execFileSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { brand } from "@/lib/brand";
+import { repoTexts } from "../../tools/env/repo-texts.mjs";
 
 describe("brand", () => {
   it("exposes the product name and tagline", () => {
@@ -44,38 +44,6 @@ function oldName(text: string, file = "") {
     );
 }
 
-// Every tracked text file (a NUL byte marks a binary one).
-function tracked() {
-  return execFileSync("git", ["ls-files", "-z"], {
-    cwd: ROOT,
-    encoding: "utf8",
-  })
-    .split("\0")
-    .filter((f) => f && f !== SELF)
-    .map((f) => ({ f, text: readTracked(join(ROOT, f)) }))
-    .filter(
-      (r): r is { f: string; text: string } =>
-        r.text !== null && !r.text.includes("\0"),
-    );
-}
-
-// git ls-files still lists a path deleted but not yet staged.
-function readTracked(path: string) {
-  try {
-    return readFileSync(path, "utf8");
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
-    throw e;
-  }
-}
-
-describe("reading the tracked files", () => {
-  it("skips a path deleted from the tree, and stops on any other failure", () => {
-    expect(readTracked(join(ROOT, "no-such-file.txt"))).toBeNull();
-    expect(() => readTracked(join(ROOT, "src"))).toThrow(/EISDIR/);
-  });
-});
-
 describe("the old name", () => {
   it("is caught in a sample, in any letter case", () => {
     expect(
@@ -102,9 +70,9 @@ describe("the old name", () => {
   });
 
   it("is gone from every file in the repo", () => {
-    const found = tracked().flatMap(({ f, text }) =>
-      oldName(text, f).map(({ n }) => `${f}:${n}`),
-    );
+    const found = [...repoTexts([], ROOT)]
+      .filter(([f]) => f !== SELF)
+      .flatMap(([f, text]) => oldName(text, f).map(({ n }) => `${f}:${n}`));
     expect(found).toEqual([]);
   });
 
@@ -117,14 +85,9 @@ describe("the old name", () => {
 
 describe("the product's name in the code", () => {
   it("comes only from src/lib/brand.ts", () => {
-    const found = readdirSync(join(ROOT, "src"), { recursive: true })
-      .map(String)
-      .filter((f) => /\.tsx?$/.test(f))
-      .map((f) => f.replaceAll("\\", "/"))
-      .filter((f) => f !== "lib/brand.ts")
-      .filter((f) =>
-        readFileSync(join(ROOT, "src", f), "utf8").includes(brand.name),
-      );
-    expect(found).toEqual([]);
+    const found = [...repoTexts(["src"], ROOT)]
+      .filter(([f, text]) => /\.tsx?$/.test(f) && text.includes(brand.name))
+      .map(([f]) => f);
+    expect(found).toEqual(["src/lib/brand.ts"]);
   });
 });

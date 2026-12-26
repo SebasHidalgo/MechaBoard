@@ -1,23 +1,15 @@
-import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { repoTexts } from "../../tools/env/repo-texts.mjs";
 import { longComments } from "../support/comments";
 
 // Comments are a single short line, only where the code can't say it; applied migrations stay as they ran.
 const SCOPE = ["src", "tools", "tests", ".github", "prisma/sql/bootstrap.sql"];
-// Tracked files and new ones not staged yet; what .gitignore names stays out.
-const listed = () =>
-  execFileSync(
-    "git",
-    ["ls-files", "-z", "--cached", "--others", "--exclude-standard", ...SCOPE],
-    { encoding: "utf8" },
-  )
-    .split("\0")
-    .filter(Boolean)
-    // tools/claude/ is Claude's own guard, which Claude may not edit (.claude/settings.json).
-    .filter(
-      (f) => !f.startsWith("src/generated/") && !f.startsWith("tools/claude/"),
-    );
+// Tracked files and new ones not staged yet; tools/claude/ is Claude's own guard, which Claude may not edit (.claude/settings.json).
+const covered = (paths = SCOPE) =>
+  [...repoTexts(paths)].filter(
+    ([f]) => !f.startsWith("src/generated/") && !f.startsWith("tools/claude/"),
+  );
 
 describe("the comment guardian", () => {
   it.each([
@@ -57,19 +49,16 @@ describe("comments", () => {
     const probe = ".github/untracked.probe.ts";
     writeFileSync(probe, "// one\n");
     try {
-      expect(listed()).toContain(probe);
+      expect(covered([".github"]).map(([f]) => f)).toContain(probe);
     } finally {
       rmSync(probe);
     }
   });
 
   it("are one line each, everywhere the rule covers", () => {
-    // A file listed and gone since (deleted and not staged, another run's probe) has none.
-    const long = listed()
-      .filter((f) => existsSync(f))
-      .flatMap((f) =>
-        longComments(f, readFileSync(f, "utf8")).map((at) => `${f}:${at}`),
-      );
+    const long = covered().flatMap(([f, text]) =>
+      longComments(f, text).map((at) => `${f}:${at}`),
+    );
     expect(long).toEqual([]);
   });
 });
