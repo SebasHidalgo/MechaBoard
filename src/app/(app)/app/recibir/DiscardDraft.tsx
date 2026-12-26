@@ -42,7 +42,12 @@ export function DiscardDraft({
         onOpenChange={setOpen}
         destructive
         eyebrow="Se borra lo anotado"
-        title={`¿Descartar la recepción de ${plate}?`}
+        title={
+          <>
+            ¿Descartar la recepción de{" "}
+            <span className="plate-text">{plate}</span>?
+          </>
+        }
         description="Se borra lo que se anotó en sus pasos. El vehículo y su dueño quedan como están."
         confirmLabel="Descartar"
         onConfirm={() => {

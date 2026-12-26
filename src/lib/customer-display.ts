@@ -9,6 +9,7 @@ import {
   line,
   linked,
   memberHref,
+  plated,
   unknownEvent,
 } from "./line";
 
@@ -32,8 +33,10 @@ export function plateShown(plate: string, noPlate: boolean) {
 }
 
 /** A vehicle named by its plate in a line; one without a plate says so. */
-export const plateLine = (plate: string, noPlate: boolean) =>
-  noPlate ? `Sin placa · ${plate}` : `Placa ${plateShown(plate, false)}`;
+export const plateLine = (plate: string, noPlate: boolean): Line => [
+  noPlate ? "Sin placa · " : "Placa ",
+  plated(plateShown(plate, noPlate)),
+];
 
 /** A cédula in its groups (1-0234-0567, 3-101-123456); any other number as stored. */
 export function idShown(type: IdType, number: string) {
@@ -198,7 +201,7 @@ export function trailLine(
 ): Line {
   const actor = actorOf(e, links);
   const plate = e.vehicle
-    ? linked(
+    ? plated(
         plateShown(e.vehicle.plate, e.vehicle.noPlate),
         e.vehicleId && `/app/vehiculos/${e.vehicleId}`,
       )
@@ -259,7 +262,7 @@ export function receptionRecordLine(
 ): Line {
   const actor = actorOf(e, links);
   const which = e.vehicle
-    ? line` del vehículo ${linked(plateShown(e.vehicle.plate, e.vehicle.noPlate), `/app/vehiculos/${e.vehicle.id}`)}`
+    ? line` del vehículo ${plated(plateShown(e.vehicle.plate, e.vehicle.noPlate), `/app/vehiculos/${e.vehicle.id}`)}`
     : [" de un vehículo"];
   switch (e.action) {
     case "reception.replaced":

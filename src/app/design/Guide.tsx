@@ -422,7 +422,8 @@ export function Guide({ today }: { today: string }) {
           Big Shoulders para títulos, botones y cifras grandes: alta y
           condensada, de cartel. Atkinson Hyperlegible Next para todo el texto:
           letras que no se confunden con sol ni con prisa. Atkinson Hyperlegible
-          Mono para placas, colones y códigos. Nada baja de 13 px.
+          Mono para placas y códigos, con un cero cruzado que nunca parece una
+          O. Nada baja de 13 px.
         </Note>
         <div className="grid gap-6">
           {DISPLAY.map(([cls, sample, note]) => (
@@ -455,7 +456,7 @@ export function Guide({ today }: { today: string }) {
             </div>
           ))}
           <p className="plate-text text-app-field">
-            BÑT-482 · ₡104.412 · 048213
+            BÑT-482 · BÑO-060 · 048213
           </p>
         </div>
       </Section>

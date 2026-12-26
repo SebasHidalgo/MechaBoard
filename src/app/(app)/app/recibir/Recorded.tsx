@@ -69,7 +69,14 @@ export function summaryOf(d: Shown, n: number): React.ReactNode {
   const empty = d.restricted ? RESTRICTED : saved ? "Nada anotado" : "";
   if (n === LAST_STEP) return "";
   if (n === 1)
-    return `${plateShown(d.vehicle.plate, d.vehicle.noPlate)}, ${d.vehicle.line}`;
+    return (
+      <>
+        <span className="plate-text">
+          {plateShown(d.vehicle.plate, d.vehicle.noPlate)}
+        </span>
+        , {d.vehicle.line}
+      </>
+    );
   if (n === 2)
     return (
       <>

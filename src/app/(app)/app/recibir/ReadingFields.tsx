@@ -138,7 +138,7 @@ export function ReadingFields({
               readOnly={kmHeld}
               aria-disabled={kmHeld || undefined}
               className={cn(
-                "min-h-tap-lg pr-14 plate-text text-app-title",
+                "min-h-tap-lg pr-14 numeric text-app-title font-bold",
                 heldInput,
               )}
               onChange={(e) => setKm(e.currentTarget.value)}

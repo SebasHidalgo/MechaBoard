@@ -4,6 +4,7 @@ import { KeptForm } from "@/components/kept-form";
 import { LiveRefresh } from "@/components/live/live";
 import { HowItWorks } from "@/components/ui/how-it-works";
 import { PageHeader } from "@/components/ui/page-header";
+import { TrailText } from "@/components/ui/trail-text";
 import { ShopShown } from "@/components/session-guard";
 import { plateLine } from "@/lib/customer-display";
 import { lastYear } from "@/lib/vehicle-form";
@@ -61,7 +62,7 @@ export default async function Page({
       <PageHeader
         back={back}
         title="Editar vehículo"
-        lead={plateLine(v.plate, v.noPlate)}
+        lead={<TrailText line={plateLine(v.plate, v.noPlate)} />}
       />
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-10">
         <div className="rounded-panel border-2 border-border-strong bg-surface-raised p-4 sm:p-6 lg:p-8">

@@ -79,7 +79,10 @@ export default async function Page({
       lead={
         <>
           <span className="numeric">{receptionNumber(r.number)}</span> ·{" "}
-          {plateShown(r.vehicle.plate, r.vehicle.noPlate)}, {r.vehicle.line}
+          <span className="plate-text">
+            {plateShown(r.vehicle.plate, r.vehicle.noPlate)}
+          </span>
+          , {r.vehicle.line}
         </>
       }
     />

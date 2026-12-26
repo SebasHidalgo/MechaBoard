@@ -56,7 +56,11 @@ export async function NewVehicle({
       draft={null}
       current={1}
       shopId={ctx.shopId}
-      title={`${shown} es nuevo aquí`}
+      title={
+        <>
+          <span className="plate-text">{shown}</span> es nuevo aquí
+        </>
+      }
       lead="Elija de quién es y anote el vehículo; lo demás se puede completar después. Al guardarlo sigue la recepción."
     >
       <OwnerFlow

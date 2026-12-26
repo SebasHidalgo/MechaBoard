@@ -901,10 +901,13 @@
       font-weight: 700;
       color: var(--color-ink-muted);
     }
-    .art-mono {
-      font-family: var(--font-mono);
+    .art-code,
+    .art-figure {
       font-weight: 700;
       font-size: 1.125rem;
+    }
+    .art-code {
+      font-family: var(--font-mono);
     }
     .art-note {
       font-size: 0.875rem;

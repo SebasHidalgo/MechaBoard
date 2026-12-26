@@ -5,7 +5,11 @@ export type FormValues = Record<string, string>;
 export type FormPart<V extends FormValues> = {
   fields: readonly (keyof V & string)[];
   // What a person reads of them, and what tells a change; null where a version has none to show.
-  rows: readonly { label: string; shown: (v: V) => string | null }[];
+  rows: readonly {
+    label: string;
+    shown: (v: V) => string | null;
+    plate?: true;
+  }[];
   // Mine as it is saved over theirs, where that is not mine as typed.
   over?: (mine: V, theirs: V) => V;
   // Changed by me, a field of another part it can't be saved without: mine of that part goes with it.
@@ -17,6 +21,8 @@ export type Compared = {
   theirs: string;
   mine: string;
   untouched?: boolean;
+  // A plate: in its own face.
+  plate?: true;
 };
 
 /** Each field as the form was drawn is sent beside it, under this name. */
@@ -65,7 +71,7 @@ export function compareForms<V extends FormValues>(
   });
   const rows: Compared[] = [];
   // Theirs alone: it stays whichever is chosen.
-  const also: { label: string; value: string }[] = [];
+  const also: { label: string; value: string; plate?: true }[] = [];
   for (const { rows: labels, words, own } of read) {
     const [drawn, typed, saved, kept] = [
       words(base),
@@ -73,14 +79,20 @@ export function compareForms<V extends FormValues>(
       words(theirs),
       words(own ?? merged),
     ];
-    labels.forEach(({ label }, i) => {
+    labels.forEach(({ label, plate }, i) => {
       const [theirs, mine] = [saved[i], kept[i]];
       if (theirs === null || mine === null) return;
       const untouched = theirs === drawn[i];
       if (theirs !== mine && (own || !untouched))
-        rows.push({ label, theirs, mine, ...(untouched && { untouched }) });
+        rows.push({
+          label,
+          theirs,
+          mine,
+          ...(untouched && { untouched }),
+          ...(plate && { plate }),
+        });
       else if (!untouched && typed[i] === drawn[i])
-        also.push({ label, value: theirs });
+        also.push({ label, value: theirs, ...(plate && { plate }) });
     });
   }
   return { merged, rows, also };

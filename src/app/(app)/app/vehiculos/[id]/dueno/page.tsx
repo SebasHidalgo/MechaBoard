@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { LiveRefresh } from "@/components/live/live";
 import { HowItWorks } from "@/components/ui/how-it-works";
 import { PageHeader } from "@/components/ui/page-header";
+import { TrailText } from "@/components/ui/trail-text";
 import { ShopShown } from "@/components/session-guard";
 import { plateLine } from "@/lib/customer-display";
 import { LIMITS } from "@/lib/customers";
@@ -82,7 +83,12 @@ export default async function Page({
       <PageHeader
         back={{ href: `/app/vehiculos/${v.id}`, label: "Vehículo" }}
         title="Cambiar dueño"
-        lead={`${plateLine(v.plate, v.noPlate)}, ahora de ${owner}.`}
+        lead={
+          <>
+            <TrailText line={plateLine(v.plate, v.noPlate)} />, ahora de {owner}
+            .
+          </>
+        }
       />
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-10">
         <div className="grid gap-6 rounded-panel border-2 border-border-strong bg-surface-raised p-4 sm:p-6 lg:p-8">

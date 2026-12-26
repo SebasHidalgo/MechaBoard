@@ -11,10 +11,10 @@ const ITEMS = [
     art: (
       <span className="art">
         <span className="art-label">SINPE Móvil</span>
-        <span className="art-mono numeric">
+        <span className="art-code numeric">
           Ref. {payment.reference.match(/.{1,4}/g)?.join(" ")}
         </span>
-        <span className="art-mono numeric">{colones(payment.amount)}</span>
+        <span className="art-figure numeric">{colones(payment.amount)}</span>
       </span>
     ),
   },
@@ -24,8 +24,8 @@ const ITEMS = [
     art: (
       <span className="art">
         <span className="art-label">{pads.label}</span>
-        <span className="art-mono numeric">{colones(pads.price)}</span>
-        <span className="art-mono numeric">
+        <span className="art-figure numeric">{colones(pads.price)}</span>
+        <span className="art-figure numeric">
           + IVA {colones(pads.price * IVA)}
         </span>
       </span>

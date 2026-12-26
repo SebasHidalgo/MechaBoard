@@ -8,4 +8,6 @@ Latin subsets of three variable fonts from Google Fonts, each under the SIL Open
 | `atkinson-next.woff2` | Atkinson Hyperlegible Next | `wght` 200–800               | https://fonts.google.com/specimen/Atkinson+Hyperlegible+Next |
 | `atkinson-mono.woff2` | Atkinson Hyperlegible Mono | `wght` 200–800               | https://fonts.google.com/specimen/Atkinson+Hyperlegible+Mono |
 
+`atkinson-next.woff2` is a modified version: `tools/brand/plain-zero.py` drew its zero plain, where the original's is slashed. The family has no Reserved Font Name, so it keeps its own.
+
 They are self-hosted so `next/font/local` computes each fallback's metrics from the file (`docs/design-system.md`, "Type").

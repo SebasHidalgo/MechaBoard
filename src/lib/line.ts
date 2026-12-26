@@ -1,10 +1,17 @@
 // A history line in pieces: a name the viewer may open is a link (docs/design-system.md, "History lines").
-export type Part = string | { text: string; href: string };
+export type Part = string | { text: string; href?: string; plate?: true };
 export type Line = Part[];
 
 /** A name, linked only when there is a page the viewer may open. */
 export const linked = (text: string, href: string | null | undefined): Part =>
   href ? { text, href } : text;
+
+/** A plate, in its own face wherever it shows (docs/design-system.md, "Type"). */
+export const plated = (text: string, href?: string | null): Part => ({
+  text,
+  plate: true,
+  ...(href && { href }),
+});
 
 /** Builds a line from a template: `line\`${actor} agregó ${vehicle}.\``. */
 export function line(strings: TemplateStringsArray, ...parts: Part[]): Line {
