@@ -175,7 +175,7 @@ describe("a trail's names that link (Group 4 of F2-E2)", () => {
       ),
     ).toEqual([
       { text: "Ana Ñandú", href: team },
-      { text: "BÑR-482", href: "/app/vehiculos/v" },
+      { text: "BÑR-482", plate: true, href: "/app/vehiculos/v" },
       { text: "Beto Ñ", href: "/app/clientes/c" },
     ]);
     expect(
@@ -206,7 +206,7 @@ describe("a trail's names that link (Group 4 of F2-E2)", () => {
           { team: false },
         ),
       ),
-    ).toEqual([{ text: "BÑR-482", href: "/app/vehiculos/v" }]);
+    ).toEqual([{ text: "BÑR-482", plate: true, href: "/app/vehiculos/v" }]);
     // One who left, a change outside the app, an erased customer, a vehicle no longer there.
     const gone = trailLine(
       {
@@ -319,7 +319,7 @@ describe("a reception's line in the histories (F2-H, F2-H3)", () => {
       "Ana Ñandú recibió el vehículo BÑR-482: recepción R-0142.",
     );
     expect(links(customer)).toEqual([
-      { text: "BÑR-482", href: "/app/vehiculos/v" },
+      { text: "BÑR-482", plate: true, href: "/app/vehiculos/v" },
       { text: "R-0142", href: "/app/recepciones/r" },
     ]);
     const own = vehicleTrailLine({
@@ -362,10 +362,14 @@ describe("a reception's line in the histories (F2-H, F2-H3)", () => {
 
 describe("a vehicle's plate in a line", () => {
   it("names a plate as one, and a free identifier as no plate", () => {
-    expect(plateLine("BÑR482", false)).toBe("Placa BÑR-482");
-    expect(plateLine("ÑTDBR32E720012345", true)).toBe(
-      "Sin placa · ÑTDBR32E720012345",
-    );
+    expect(plateLine("BÑR482", false)).toEqual([
+      "Placa ",
+      { text: "BÑR-482", plate: true },
+    ]);
+    expect(plateLine("ÑTDBR32E720012345", true)).toEqual([
+      "Sin placa · ",
+      { text: "ÑTDBR32E720012345", plate: true },
+    ]);
   });
 });
 

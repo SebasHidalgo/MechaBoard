@@ -25,6 +25,7 @@ import { Card, Empty } from "../../parts";
 import { FormButton } from "../FormButton";
 import {
   decisionWords,
+  mismatchWords,
   nameOf,
   quoted,
   times,
@@ -62,7 +63,7 @@ export default async function Page({
         back={{ href: "/admin/catalogo", label: "Ver el catálogo" }}
       />
     );
-  const { entry, matches, listed } = found;
+  const { entry, matches, listed, becomes } = found;
   // One typed with no type has no «Agregarlo», which says every other's.
   const loose = entry.answer || entry.type ? null : refusalToast(answer);
   const known =
@@ -81,7 +82,12 @@ export default async function Page({
         lead={`${typeName(entry.type)}. Lo escribieron ${times(entry.seen)}, ${typedWith(entry)}.`}
       />
       {entry.answer ? (
-        <Decided entry={entry} listed={listed} answer={answer} />
+        <Decided
+          entry={entry}
+          becomes={becomes}
+          listed={listed}
+          answer={answer}
+        />
       ) : (
         <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_24rem]">
           <Region className="grid min-w-0 gap-4">
@@ -175,7 +181,8 @@ function Match({
 }) {
   const name = nameOf(m.make, m.model);
   const kind = quoted(entry.type);
-  const missing = !!m.modelId && !!entry.type && !m.offered;
+  const reason = `tipo-${m.modelId ?? m.makeId}`;
+  const mismatch = mismatchWords(m, entry.type);
   return (
     <li className="px-4 py-3 sm:px-5">
       <ActionForm
@@ -199,17 +206,34 @@ function Match({
         <FormButton variant="outline" size="sm" aria-label={`Es este: ${name}`}>
           Es este
         </FormButton>
-        {missing && (
-          <label className="col-span-2 -mx-2 flex min-h-tap cursor-pointer items-center gap-3 rounded-control px-2 text-app-label font-semibold hover:bg-surface-sunken">
-            <input
-              type="checkbox"
-              name="offer"
-              value="1"
-              aria-label={`Ofrecer ${name} también para ${kind}`}
-              className="size-5 shrink-0 accent-surface-inverse"
-            />
-            <span>Ofrecerlo también para {kind}</span>
-          </label>
+        {mismatch && (
+          <div className="col-span-2 grid gap-1">
+            <p id={reason} className="text-app-label text-ink-muted">
+              {mismatch}{" "}
+              {m.modelId ? (
+                <>
+                  Si este modelo también se vende como {kind}, marque «Ofrecerlo
+                  también…»; si no, déjelo así: los vehículos conservan lo que
+                  escribieron.
+                </>
+              ) : (
+                "Los vehículos conservan lo que escribieron."
+              )}
+            </p>
+            {m.modelId && (
+              <label className="-mx-2 flex min-h-tap cursor-pointer items-center gap-3 rounded-control px-2 text-app-label font-semibold hover:bg-surface-sunken">
+                <input
+                  type="checkbox"
+                  name="offer"
+                  value="1"
+                  aria-label={`Ofrecer ${name} también para ${kind}`}
+                  aria-describedby={reason}
+                  className="size-5 shrink-0 accent-surface-inverse"
+                />
+                <span>Ofrecerlo también para {kind}</span>
+              </label>
+            )}
+          </div>
         )}
       </ActionForm>
     </li>
@@ -218,13 +242,18 @@ function Match({
 
 function Decided({
   entry,
+  becomes,
   listed,
   answer,
 }: {
   entry: TypedEntry;
+  becomes: CatalogMatch | undefined;
   listed: boolean;
   answer: Awaited<ReturnType<typeof carriedAnswer>>;
 }) {
+  // Matched and left as it was: nothing moves, and why.
+  const mismatch =
+    becomes && !entry.offered && mismatchWords(becomes, entry.type);
   return (
     <div className="grid max-w-3xl gap-4">
       <Notice
@@ -232,6 +261,11 @@ function Decided({
         title={decisionWords(entry)}
       >
         {vehiclesWords(entry)}
+        {mismatch && ` ${mismatch}`}
+        {mismatch &&
+          becomes.modelId &&
+          !entry.applied &&
+          ` Si este modelo también se vende como ${quoted(entry.type)}, deshaga la respuesta y marque «Ofrecerlo también…».`}
         {!entry.applied ? (
           entry.moved &&
           " Si deshace la respuesta, los que ya pasaron no vuelven atrás."

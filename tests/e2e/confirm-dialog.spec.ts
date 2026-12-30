@@ -1,10 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expectCentred, sampleCentres } from "../support/dialog";
+import { openGuide } from "../support/guide";
 
 // Lives on /design (ConfirmDemo), so it needs the dev routes.
 
 const openDemo = async (page: Page, name: string) => {
-  await page.goto("/design#confirmaciones");
+  await openGuide(page, "confirmaciones");
   await page.getByRole("button", { name, exact: true }).click();
 };
 
@@ -17,7 +18,7 @@ test.describe("the confirmation dialog on a wide screen", () => {
   test("stays centred from the first frame until it settles", async ({
     page,
   }) => {
-    await page.goto("/design#confirmaciones");
+    await openGuide(page, "confirmaciones");
     const button = page.getByRole("button", {
       name: "Confirmación",
       exact: true,

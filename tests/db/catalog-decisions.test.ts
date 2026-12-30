@@ -414,6 +414,7 @@ describe("what the shops typed", () => {
         model_id: NAJA,
         model: "Naja Ñ",
         offered: false,
+        types: `{${(await c.query("SELECT type FROM vehicle_model_types WHERE model_id = $1 ORDER BY type", [NAJA])).rows.map((t) => t.type)}}`,
       });
       const [hilux] = await op(
         c,

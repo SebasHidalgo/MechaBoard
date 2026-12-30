@@ -165,7 +165,7 @@ export function Frame({
   draft: Draft | null;
   // A built step's number (`STEPS`).
   current: number;
-  title: string;
+  title: React.ReactNode;
   lead: string;
   shopId: string;
   // When a draft's page read: its vehicle and owner are heard from then.
@@ -186,7 +186,7 @@ export function Frame({
   );
   return (
     // The page's end clears the fixed «Atrás» and «Seguir»: under md the shell's own room does.
-    <div className="group/pasos items-start md:pb-12 lg:grid lg:grid-cols-[19.5rem_minmax(0,1fr)] lg:gap-10 lg:pb-0">
+    <div className="group/pasos items-start md:pb-12 lg:grid lg:grid-cols-[12rem_minmax(0,1fr)] lg:gap-6 lg:pb-0 xl:grid-cols-[19.5rem_minmax(0,1fr)] xl:gap-10">
       {/* Enter in a field is «Seguir»: the form's first button, ahead of the list's. */}
       {form && <DefaultSubmit form={form} />}
       {/* A step hears its vehicle too: its type (step 5's drawing), its plate, its owner, edited from another screen. */}
@@ -198,7 +198,7 @@ export function Frame({
         />
       )}
       <aside className="grid gap-4 lg:sticky lg:top-6">
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center justify-between gap-3 lg:max-xl:flex-col lg:max-xl:items-start lg:max-xl:gap-0">
           <h1 className="sr-only font-display text-app-title font-extrabold lg:not-sr-only">
             Recibir un vehículo
           </h1>
@@ -239,6 +239,8 @@ export function Frame({
                 className="mt-2 grid gap-1 rounded-panel border-2 border-border-strong bg-surface p-2"
               />
             </details>
+            {/* Between the count and «Salir», both of a known width. */}
+            <PresenceLine className="absolute top-0 right-17 left-29 min-h-tap justify-center" />
             <Link
               href="/app"
               className={cn(outLink, "absolute top-0 -right-2")}
@@ -266,12 +268,14 @@ export function Frame({
               ))}
             </div>
           </div>
-          <PresenceLine />
           <div className="grid gap-5 lg:rounded-panel lg:border-2 lg:border-border-strong lg:bg-surface-raised lg:p-7">
             <header className="grid gap-1.5">
-              <p className="hidden numeric text-app-label font-bold text-ink-muted lg:block">
-                Paso {placeOf(current)} de {last}
-              </p>
+              <div className="hidden h-5 items-center justify-between gap-6 text-app-label font-bold lg:flex">
+                <p className="shrink-0 numeric text-ink-muted">
+                  Paso {placeOf(current)} de {last}
+                </p>
+                <PresenceLine />
+              </div>
               <StepTitle at={`${draft?.id ?? ""}:${current}`}>
                 {title}
               </StepTitle>

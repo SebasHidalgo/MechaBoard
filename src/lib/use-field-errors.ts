@@ -6,6 +6,7 @@ import type { ActionResult, FieldErrors } from "@/shared/result";
 // A field's error goes as soon as the field changes (docs/forms.md, "Errors that go away"); `linked` names the fields a change also clears, `whole` a problem any change settles.
 
 type State = ActionResult<unknown> | null;
+type Linked = Partial<Record<string, readonly string[]>>;
 
 /** For an onPaste: a paste past a plain field's maxLength is refused whole, with its problem, never cut (docs/forms.md, "Limits"). */
 export function pasteGuard(onProblem: (field: string, text: string) => void) {
@@ -32,9 +33,15 @@ export function pasteGuard(onProblem: (field: string, text: string) => void) {
   };
 }
 
+/** The name of the field a form's event comes from, empty where it has none. */
+export function fieldOf(e: FormEvent<HTMLFormElement>) {
+  const { name } = e.target as { name?: unknown };
+  return typeof name === "string" ? name : "";
+}
+
 export function useFieldErrors(
   state: State,
-  linked: Partial<Record<string, readonly string[]>> = {},
+  linked: Linked | ((field: string) => readonly string[]) = {},
   whole?: string,
 ) {
   // The fields changed since this answer, and the form's own problems (a paste too long, a live check).
@@ -52,7 +59,9 @@ export function useFieldErrors(
     if (text) errors[field] = text;
 
   const clear = (field: string) => {
-    const gone = [field, ...(linked[field] ?? []), ...(whole ? [whole] : [])];
+    const also =
+      typeof linked === "function" ? linked(field) : (linked[field] ?? []);
+    const gone = [field, ...also, ...(whole ? [whole] : [])];
     setChanged((c) => ({
       answer: state,
       names: [...(c.answer === state ? c.names : []), ...gone],
@@ -63,8 +72,8 @@ export function useFieldErrors(
   };
   // For the form's onInput and onChange: the field that changed.
   const onChange = (e: FormEvent<HTMLFormElement>) => {
-    const name = (e.target as { name?: unknown }).name;
-    if (typeof name === "string" && name) clear(name);
+    const name = fieldOf(e);
+    if (name) clear(name);
     else if (whole) clear(whole);
   };
   const setProblem = (field: string, text: string | null) =>

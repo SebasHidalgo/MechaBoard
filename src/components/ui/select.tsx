@@ -120,7 +120,7 @@ const skippedRadio = (el: HTMLElement) =>
   !!el.form?.querySelector(`input[type=radio][name="${el.name}"]:checked`);
 
 // The form's next field after this select, in the page's order.
-export function focusNext(from: HTMLElement) {
+export function focusNext(from: HTMLElement, options?: FocusOptions) {
   const scope = from.closest("form") ?? document.body;
   const all = [
     ...scope.querySelectorAll<HTMLElement>(
@@ -134,17 +134,18 @@ export function focusNext(from: HTMLElement) {
       !skippedRadio(el),
   );
   const last = all.findLastIndex((el) => from.contains(el));
-  all[last + 1]?.focus();
+  all[last + 1]?.focus(options);
 }
 
-// Once the list is gone; a busy phone draws that frame late, and a person already in another field, or who scrolled this one away, is left there.
+// Once the list is gone; a busy phone draws that frame late, and a person already in another field, or who scrolled this one away, is left there; one who scrolled at all keeps the page where they put it.
 function focusNextSoon(from: HTMLElement) {
+  const was = from.getBoundingClientRect().top;
   requestAnimationFrame(() => {
     const now = document.activeElement;
     if (now && now !== document.body && !from.contains(now)) return;
     const { top, bottom } = from.getBoundingClientRect();
     if (bottom < 0 || top > innerHeight) return;
-    focusNext(from);
+    focusNext(from, { preventScroll: top !== was });
   });
 }
 

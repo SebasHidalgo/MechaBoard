@@ -2,7 +2,7 @@
 BEGIN;
 
 -- 0. Deploy forward only: where a newer version ran, this one stops first (bootstrap-versions.txt).
-SELECT set_config('app.bootstrap_version', '20270110170000', true);
+SELECT set_config('app.bootstrap_version', '20270110180000', true);
 CREATE SCHEMA IF NOT EXISTS app;
 CREATE TABLE IF NOT EXISTS app.bootstrap_runs (
   version text PRIMARY KEY,
@@ -3242,13 +3242,17 @@ CREATE OR REPLACE FUNCTION app.damage_zones(drawing text) RETURNS text[]
                           ORDER BY i, j)
   FROM (VALUES
     ('car', ARRAY['front', 'hood', 'windshield', 'roof', 'rear_glass', 'trunk', 'rear'],
-            ARRAY['front_fender', 'front_door', 'rear_door', 'rear_fender', 'front_wheel', 'rear_wheel', 'mirror']),
-    ('suv', ARRAY['front', 'hood', 'windshield', 'roof', 'tailgate', 'rear'],
-            ARRAY['front_fender', 'front_door', 'rear_door', 'rear_fender', 'front_wheel', 'rear_wheel', 'mirror']),
-    ('van', ARRAY['front', 'windshield', 'roof', 'tailgate', 'rear'],
-            ARRAY['front_fender', 'front_door', 'rear_door', 'rear_fender', 'front_wheel', 'rear_wheel', 'mirror']),
-    ('pickup', ARRAY['front', 'hood', 'windshield', 'roof', 'bed', 'tailgate', 'rear'],
-               ARRAY['front_fender', 'front_door', 'rear_door', 'bed_side', 'front_wheel', 'rear_wheel', 'mirror']),
+            ARRAY['front_fender', 'front_door', 'rear_door', 'rear_fender', 'front_wheel', 'rear_wheel', 'mirror',
+                  'headlight', 'taillight', 'front_window', 'rear_window']),
+    ('suv', ARRAY['front', 'hood', 'windshield', 'roof', 'rear_glass', 'tailgate', 'rear'],
+            ARRAY['front_fender', 'front_door', 'rear_door', 'rear_fender', 'front_wheel', 'rear_wheel', 'mirror',
+                  'headlight', 'taillight', 'front_window', 'rear_window']),
+    ('van', ARRAY['front', 'windshield', 'roof', 'rear_glass', 'tailgate', 'rear'],
+            ARRAY['front_fender', 'front_door', 'rear_door', 'rear_fender', 'front_wheel', 'rear_wheel', 'mirror',
+                  'headlight', 'taillight', 'front_window', 'rear_window']),
+    ('pickup', ARRAY['front', 'hood', 'windshield', 'roof', 'rear_glass', 'bed', 'tailgate', 'rear'],
+               ARRAY['front_fender', 'front_door', 'rear_door', 'bed_side', 'front_wheel', 'rear_wheel', 'mirror',
+                     'headlight', 'taillight', 'front_window', 'rear_window']),
     ('truck', ARRAY['front', 'windshield', 'roof', 'cargo', 'rear'],
               ARRAY['front_door', 'cargo_side', 'front_wheel', 'rear_wheel', 'mirror']),
     ('tractor', ARRAY['front', 'hood', 'windshield', 'roof', 'chassis', 'rear'],
@@ -3262,8 +3266,40 @@ CREATE OR REPLACE FUNCTION app.damage_zones(drawing text) RETURNS text[]
   ) AS d (id, whole, side)
   WHERE d.id = drawing
   $$;
--- Marks a drawing takes: a list of {zone, kind, note?}, each zone the drawing's and once, a kind of the list, a trimmed note of 1 to 200.
-CREATE OR REPLACE FUNCTION app.damages_ok(drawing text, damages jsonb) RETURNS boolean
+-- The damages a drawing's part can have (DANOS3): by its kind of part on the four in style C, the four of before on the others; null for a part it lacks.
+CREATE OR REPLACE FUNCTION app.damage_kinds(drawing text, zone text) RETURNS text[]
+  LANGUAGE sql IMMUTABLE SET search_path = ''
+  AS $$
+  SELECT CASE
+    WHEN NOT coalesce(zone = ANY (app.damage_zones(drawing)), false) THEN NULL
+    WHEN drawing NOT IN ('car', 'suv', 'van', 'pickup') THEN ARRAY['scratch', 'dent', 'broken', 'other']
+    ELSE CASE regexp_replace(zone, '^(left|right)_', '')
+      WHEN 'front' THEN ARRAY['scratch', 'dent', 'broken']
+      WHEN 'rear' THEN ARRAY['scratch', 'dent', 'broken']
+      WHEN 'windshield' THEN ARRAY['chipped', 'broken']
+      WHEN 'rear_glass' THEN ARRAY['chipped', 'broken']
+      WHEN 'front_window' THEN ARRAY['chipped', 'broken']
+      WHEN 'rear_window' THEN ARRAY['chipped', 'broken']
+      WHEN 'headlight' THEN ARRAY['broken', 'dull']
+      WHEN 'taillight' THEN ARRAY['broken', 'dull']
+      WHEN 'mirror' THEN ARRAY['scratch', 'broken', 'loose', 'missing']
+      WHEN 'front_wheel' THEN ARRAY['flat', 'blown', 'worn', 'rim_scratch', 'rim_dent']
+      WHEN 'rear_wheel' THEN ARRAY['flat', 'blown', 'worn', 'rim_scratch', 'rim_dent']
+      ELSE ARRAY['scratch', 'dent', 'rust']
+    END
+  END
+  $$;
+-- A part's damages in a list of marks, as {zone, kinds} or as the {zone, kind} of before DANOS3; none when it has no mark.
+CREATE OR REPLACE FUNCTION app.marked_kinds(damages jsonb, zone text) RETURNS text[]
+  LANGUAGE sql IMMUTABLE SET search_path = ''
+  AS $$
+  SELECT ARRAY(SELECT jsonb_array_elements_text(coalesce(m -> 'kinds', jsonb_build_array(m -> 'kind')))
+               FROM jsonb_array_elements(coalesce(damages, '[]'::jsonb)) AS m
+               WHERE m ->> 'zone' = zone)
+  $$;
+-- Marks a drawing takes: a list of {zone, kinds, note?}, each zone the drawing's and once, its damages once each and the part's own (or those its saved mark, `was`, already had), a trimmed note of 1 to 200.
+DROP FUNCTION IF EXISTS app.damages_ok(text, jsonb);
+CREATE OR REPLACE FUNCTION app.damages_ok(drawing text, damages jsonb, was jsonb) RETURNS boolean
   LANGUAGE sql IMMUTABLE SET search_path = ''
   AS $$
   SELECT CASE
@@ -3271,14 +3307,19 @@ CREATE OR REPLACE FUNCTION app.damages_ok(drawing text, damages jsonb) RETURNS b
     ELSE (SELECT count(*) = count(DISTINCT m ->> 'zone')
                  AND coalesce(bool_and(CASE
                    WHEN jsonb_typeof(m) <> 'object' THEN false
-                   WHEN m - ARRAY['zone', 'kind', 'note'] <> '{}'::jsonb THEN false
-                   WHEN jsonb_typeof(m -> 'zone') IS DISTINCT FROM 'string'
-                        OR jsonb_typeof(m -> 'kind') IS DISTINCT FROM 'string' THEN false
-                   WHEN m ? 'note' AND jsonb_typeof(m -> 'note') <> 'string' THEN false
-                   ELSE (m ->> 'zone') = ANY (app.damage_zones(drawing))
-                        AND (m ->> 'kind') IN ('scratch', 'dent', 'broken', 'other')
-                        AND (NOT m ? 'note' OR (char_length(m ->> 'note') BETWEEN 1 AND 200
-                                                AND (m ->> 'note') = btrim(m ->> 'note', E' \t\r\n')))
+                   WHEN jsonb_typeof(m -> 'zone') IS DISTINCT FROM 'string' THEN false
+                   WHEN NOT (m ->> 'zone') = ANY (app.damage_zones(drawing)) THEN false
+                   WHEN m ? 'note' AND (jsonb_typeof(m -> 'note') <> 'string'
+                                        OR char_length(m ->> 'note') NOT BETWEEN 1 AND 200
+                                        OR (m ->> 'note') <> btrim(m ->> 'note', E' \t\r\n')) THEN false
+                   -- One kind each, as the code before DANOS3 writes them: danos3-followup takes this out (docs/deploy.md, 5.1).
+                   WHEN m - ARRAY['zone', 'kind', 'note'] = '{}'::jsonb
+                     THEN coalesce(jsonb_typeof(m -> 'kind') = 'string' AND (m ->> 'kind') IN ('scratch', 'dent', 'broken', 'other'), false)
+                   WHEN m - ARRAY['zone', 'kinds', 'note'] <> '{}'::jsonb OR jsonb_typeof(m -> 'kinds') <> 'array' THEN false
+                   ELSE (SELECT count(*) > 0 AND count(*) = count(DISTINCT k)
+                                AND bool_and(jsonb_typeof(k) = 'string' AND coalesce(
+                                  (k #>> '{}') = ANY (app.damage_kinds(drawing, m ->> 'zone') || app.marked_kinds(was, m ->> 'zone')), false))
+                         FROM jsonb_array_elements(m -> 'kinds') AS l (k))
                  END), true)
           FROM jsonb_array_elements(damages) AS e (m))
   END
@@ -3489,7 +3530,7 @@ BEGIN
       IF NEW.belongings IS NULL AND OLD.belongings IS NOT NULL THEN
         RAISE EXCEPTION 'reception_belongings_missing' USING ERRCODE = 'MB040';
       END IF;
-      IF NEW.damages IS DISTINCT FROM OLD.damages AND NOT coalesce(app.damages_ok(OLD.damage_drawing, NEW.damages), false) THEN
+      IF NEW.damages IS DISTINCT FROM OLD.damages AND NOT coalesce(app.damages_ok(OLD.damage_drawing, NEW.damages, OLD.damages), false) THEN
         RAISE EXCEPTION 'reception_damages' USING ERRCODE = 'check_violation', CONSTRAINT = 'receptions_damages';
       END IF;
       IF NEW.promised_at IS DISTINCT FROM OLD.promised_at THEN
@@ -3558,7 +3599,7 @@ BEGIN
   -- Step 5's marks (F2-G) are on the drawing of the vehicle's type; saved ones that no longer fit it stay on theirs until they change.
   IF NEW.damages IS NULL THEN
     NEW.damage_drawing := NULL;
-  ELSIF app.damages_ok(app.damage_drawing(car_type), NEW.damages) THEN
+  ELSIF app.damages_ok(app.damage_drawing(car_type), NEW.damages, CASE WHEN TG_OP = 'UPDATE' THEN OLD.damages END) THEN
     NEW.damage_drawing := app.damage_drawing(car_type);
   ELSIF TG_OP = 'UPDATE' AND OLD.damage_drawing IS NOT NULL AND NEW.damages = OLD.damages THEN
     NEW.damage_drawing := OLD.damage_drawing;
@@ -4723,14 +4764,17 @@ CREATE OR REPLACE FUNCTION app.catalog_makes() RETURNS TABLE (id text, name text
   AS $$ SELECT k.id, k.name FROM public.vehicle_makes k
         WHERE app.is_admin() AND EXISTS (SELECT 1 FROM public.vehicle_models o JOIN public.vehicle_model_types t
                                          ON t.model_id = o.id WHERE o.make_id = k.id) $$;
--- The catalog's makes and models closest to a text, and whether the type offers each.
+-- The catalog's makes and models closest to a text, whether the type offers each, and the types that do.
+DROP FUNCTION IF EXISTS app.catalog_matches(text, public.vehicle_type);
 CREATE OR REPLACE FUNCTION app.catalog_matches(query text, for_type public.vehicle_type)
-  RETURNS TABLE (make_id text, make text, model_id text, model text, offered boolean)
+  RETURNS TABLE (make_id text, make text, model_id text, model text, offered boolean, types public.vehicle_type[])
   LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
   AS $$
   SELECT n.make_id, n.make, n.model_id, n.model,
          EXISTS (SELECT 1 FROM public.vehicle_model_types t JOIN public.vehicle_models o ON o.id = t.model_id
-                 WHERE t.type = for_type AND o.make_id = n.make_id AND o.id = coalesce(n.model_id, o.id))
+                 WHERE t.type = for_type AND o.make_id = n.make_id AND o.id = coalesce(n.model_id, o.id)),
+         ARRAY(SELECT DISTINCT t.type FROM public.vehicle_model_types t JOIN public.vehicle_models o ON o.id = t.model_id
+               WHERE o.make_id = n.make_id AND o.id = coalesce(n.model_id, o.id) ORDER BY t.type)
   FROM (SELECT k.id AS make_id, k.name AS make, o.id AS model_id, o.name AS model,
                app.search_key(concat_ws(' ', k.name, o.name)) AS key
         FROM public.vehicle_makes k JOIN public.vehicle_models o ON o.make_id = k.id
@@ -4932,7 +4976,7 @@ GRANT EXECUTE ON FUNCTION app.strip_separators(text), app.plate_key(text, boolea
   app.search_customers(text, boolean, boolean) TO app_user;
 -- Receptions (section 18): the number, which refuses any caller but the guard, and the phone of whoever brought one in.
 GRANT EXECUTE ON FUNCTION app.next_reception_number(uuid), app.damage_drawing(public.vehicle_type), app.damage_zones(text),
-  app.damages_ok(text, jsonb), app.belonging_items(), app.belongings_ok(jsonb), app.without_key(jsonb, text),
+  app.damage_kinds(text, text), app.marked_kinds(jsonb, text), app.damages_ok(text, jsonb, jsonb), app.belonging_items(), app.belongings_ok(jsonb), app.without_key(jsonb, text),
   app.cr_day(timestamptz), app.hold_reception(uuid) TO app_user;
 GRANT EXECUTE ON FUNCTION app.reception_contacts(uuid[]), app.correction_contacts(uuid[]), app.customer_export(uuid),
   app.photo_seen(uuid, uuid), app.photo_kept(uuid, uuid), app.customer_has_email(uuid, uuid) TO app_user;

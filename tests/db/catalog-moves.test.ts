@@ -1,6 +1,6 @@
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { catalogWorld, type Decision, type World } from "./support/catalog";
+import { catalogWorld, type Decision } from "./support/catalog";
 import { teamShop } from "./support/team";
 
 // What the shops typed as «Otra» or «Otro», moved to the catalog's name by the deploy that publishes its answer (docs/f2.md, "Vehicles saved with «Otra» or «Otro»").

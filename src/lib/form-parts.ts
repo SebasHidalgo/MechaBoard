@@ -124,6 +124,7 @@ export const vehicleParts: readonly FormPart<VehicleFormValues>[] = [
     rows: [
       {
         label: "Placa",
+        plate: true,
         shown: (v) => {
           const free = !!v.noPlate;
           const key = plateKey(v.plate, free) ?? v.plate.trim();

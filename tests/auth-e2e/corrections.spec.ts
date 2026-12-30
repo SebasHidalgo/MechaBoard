@@ -28,7 +28,7 @@ async function received(label: string) {
   const d = await draft(t, "automobile", 2);
   await written(
     t.reception,
-    `UPDATE receptions SET step = 6, reported = 'Chilla al frenar.', odometer_km = 84500, fuel = 2, damages = '[{"zone":"hood","kind":"dent"}]', belongings = '[{"item":"jack"}]' WHERE id = $1 RETURNING id`,
+    `UPDATE receptions SET step = 6, reported = 'Chilla al frenar.', odometer_km = 84500, fuel = 2, damages = '[{"zone":"hood","kinds":["dent"]}]', belongings = '[{"item":"jack"}]' WHERE id = $1 RETURNING id`,
     [d.id],
   );
   await receiveAsOwner(db, "id = $1", [d.id]);

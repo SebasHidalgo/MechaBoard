@@ -106,7 +106,7 @@ async function received(
   );
   await written(
     t.reception,
-    `UPDATE receptions SET brought_by_name = 'Beto Ñ', brought_by_phone = $2, damages = '[{"zone":"hood","kind":"dent"}]', belongings = '[{"item":"jack"}]', step = 6 WHERE id = $1 RETURNING id`,
+    `UPDATE receptions SET brought_by_name = 'Beto Ñ', brought_by_phone = $2, damages = '[{"zone":"hood","kinds":["dent"]}]', belongings = '[{"item":"jack"}]', step = 6 WHERE id = $1 RETURNING id`,
     [d.id, SECRETS.broughtPhone],
   );
   if (photos) {
@@ -430,7 +430,9 @@ test("without scripts the receipt shows whole: the drawing, the thumbnails, and 
   await expect(
     customer.getByRole("heading", { name: "Daños que ya tenía" }),
   ).toBeVisible();
-  await expect(customer.locator("svg").first()).toBeVisible();
+  await expect(
+    customer.locator('[data-zone="hood"][data-marked]').first(),
+  ).toBeVisible();
   const thumbs = customer.locator("section:has(> #fotos) img");
   await expect(thumbs).toHaveCount(5);
   await expect

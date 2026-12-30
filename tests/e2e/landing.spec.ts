@@ -82,6 +82,42 @@ test("a plate keeps its width as its face arrives, on Android too, which has no 
   expect(Math.abs((rule!.sized * 1229) / 2048 / real - 1)).toBeLessThan(0.005);
 });
 
+// The middle of a zero drawn large: empty in numbers, crossed in plates (DANOS3).
+test("a number's zero is plain, whatever its weight and its figures; a plate's is crossed, so it never reads as an O", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const inked = await page.evaluate(async () => {
+    const root = getComputedStyle(document.documentElement);
+    const face = (token: string) =>
+      root.getPropertyValue(token).split(",")[0].trim();
+    const crossed = async (font: string, weight: number) => {
+      await document.fonts.load(`${weight} 200px ${font}`, "0");
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 300;
+      const at = canvas.getContext("2d")!;
+      at.font = `${weight} 200px ${font}`;
+      at.textBaseline = "alphabetic";
+      const box = at.measureText("0");
+      at.fillText("0", 50, 250);
+      const x =
+        50 + (box.actualBoundingBoxRight - box.actualBoundingBoxLeft) / 2;
+      const y =
+        250 - (box.actualBoundingBoxAscent - box.actualBoundingBoxDescent) / 2;
+      return at.getImageData(Math.round(x), Math.round(y), 1, 1).data[3] > 128;
+    };
+    return {
+      text: [
+        await crossed(face("--font-sans"), 400),
+        await crossed(face("--font-sans"), 700),
+      ],
+      title: await crossed(face("--font-display"), 800),
+      plate: await crossed(face("--font-mono"), 700),
+    };
+  });
+  expect(inked).toEqual({ text: [false, false], title: false, plate: true });
+});
+
 test.describe("reduced motion", () => {
   test.use({ reducedMotion: "reduce" });
 

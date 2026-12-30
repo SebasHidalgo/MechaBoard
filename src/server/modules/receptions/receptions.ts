@@ -41,6 +41,7 @@ import {
   typedBelongings,
 } from "@/lib/belongings";
 import {
+  damagesFrom,
   damagesOf,
   damagesText,
   type Drawing,
@@ -531,16 +532,17 @@ type Fields = Pick<
 const trimmed = (v: string | undefined) => (v ?? "").trim();
 const length = (v: string) => [...v].length;
 
-// Each step's fields as the database stores them, or the codes of what does not pass; the marks' step needs the drawing. A move keeps a step's missing answer as none (F2-I3).
+// Each step's fields as the database stores them, or the codes of what does not pass; the marks' step needs the drawing and the marks saved. A move keeps a step's missing answer as none (F2-I3).
 function fieldsOf(
   step: number,
   form: Form,
-  drawing?: Drawing,
+  marks?: { drawing: Drawing; was: unknown },
   moving = false,
 ): Fields | string[] | null {
   if (step === 5) {
-    if (!drawing) return null;
-    const read = damagesOf(form, drawing, moving);
+    if (!marks) return null;
+    const { drawing, was } = marks;
+    const read = damagesOf(form, drawing, storedDamages(was, drawing), moving);
     return "codes" in read
       ? read.codes
       : { damages: read.damages ?? Prisma.DbNull };
@@ -688,6 +690,7 @@ export async function saveStep(
       where: { id },
       select: {
         status: true,
+        revision: true,
         step: true,
         reported: true,
         odometerKm: true,
@@ -725,7 +728,19 @@ export async function saveStep(
     // A page that showed another type's drawing names zones this one lacks: refused, never left out in silence.
     if (step === 5 && form.drawing !== drawing)
       return { ok: false, codes: ["recepcion.dibujo"] };
-    const fields = typed ?? fieldsOf(step, form, drawing, moving);
+    // What each part offers follows the marks saved: a page left behind hears of the other save, not of its damages; a move with nothing typed, of neither.
+    if (step === 5 && d.revision !== revision) {
+      if (!moving || !asDrawn(step, form))
+        return { ok: false, codes: ["recepcion.cambio"] };
+      // Its marks are the page's own; a note without its damage is typed, and said: never dropped in silence.
+      const was = damagesFrom(form.base_damages ?? "");
+      const kept = damagesOf(form, drawing, was, true);
+      return "codes" in kept
+        ? { ok: false, codes: kept.codes }
+        : { ok: true, step };
+    }
+    const fields =
+      typed ?? fieldsOf(step, form, { drawing, was: d.damages }, moving);
     if (!fields || Array.isArray(fields))
       return { ok: false, codes: fields ?? [] };
     // The five photos or «none» with its reason, never both (R9; the database's MB041, MB042).
@@ -949,6 +964,7 @@ export async function correctReception(
       where: { id },
       select: {
         status: true,
+        revision: true,
         receivedAt: true,
         damageDrawing: true,
         customer: { select: { erasedAt: true } },
@@ -976,7 +992,14 @@ export async function correctReception(
       r.damageDrawing && Object.hasOwn(DRAWINGS, r.damageDrawing)
         ? (r.damageDrawing as Drawing)
         : undefined;
-    const fields = fieldsOf(step, form, drawing) ?? ["damages"];
+    // As a draft's step 5: what a part offers follows the marks saved.
+    if (step === 5 && r.revision !== revision)
+      return { ok: false, codes: ["recepcion.cambio"] };
+    const fields = fieldsOf(
+      step,
+      form,
+      drawing && { drawing, was: r.damages },
+    ) ?? ["damages"];
     if (Array.isArray(fields)) return { ok: false, codes: fields };
     // Who brought it's phone, read as the contacts are: a mechanic never gets here.
     const phone =
@@ -986,7 +1009,9 @@ export async function correctReception(
               SELECT brought_by_phone FROM app.reception_contacts(ARRAY[${id}]::uuid[])`
           )[0]?.brought_by_phone ?? null)
         : null;
-    if (unchanged(fields, { ...r, broughtByPhone: phone }))
+    // The marks as read: one saved before DANOS3 is no change by its shape alone.
+    const damages = drawing ? storedDamages(r.damages, drawing) : r.damages;
+    if (unchanged(fields, { ...r, damages, broughtByPhone: phone }))
       return { ok: false, codes: ["correccion.igual"] };
     // The policy reaches a received reception only for a statement that says it corrects (bootstrap.sql, receptions_writers_change).
     await db.$executeRaw`SELECT set_config('app.correcting', 'on', true)`;

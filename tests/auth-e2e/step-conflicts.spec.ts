@@ -95,7 +95,7 @@ const STEPS: {
     type: (page) =>
       page.locator("label").filter({ hasText: "Sin daños visibles" }).click(),
     typed: ",true]",
-    theirs: `damages = '[{"zone":"hood","kind":"dent"}]'`,
+    theirs: `damages = '[{"zone":"hood","kinds":["dent"]}]'`,
     row: ["Daños", "Capó", "Sin daños visibles"],
     mine: { damages: [] },
   },

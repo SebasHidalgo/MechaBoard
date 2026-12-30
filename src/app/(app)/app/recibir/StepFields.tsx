@@ -17,11 +17,13 @@ import {
   damageFields,
   damagesFrom,
   type Drawing,
-  isDamageField,
+  isPartProblem,
+  partSettled,
 } from "@/lib/damage";
 import {
   BROUGHT_BY_MAX,
   FUEL_UNREADABLE,
+  MOVE_PROBLEM,
   ODOMETER_UNREADABLE,
   REPORT_SHORTCUTS,
   REPORTED_MAX,
@@ -31,6 +33,7 @@ import {
 import type { ShownPhoto } from "@/lib/photos";
 import { type FormStep, type StepValues, BROUGHT } from "@/lib/step-values";
 import { useHydrated } from "@/lib/use-hydrated";
+import type { FieldErrors } from "@/shared/result";
 import { BelongingFields } from "./BelongingFields";
 import { DamageFields } from "./DamageFields";
 import { PhotoFields } from "./PhotoFields";
@@ -52,22 +55,35 @@ const FIELDS = [
 ] as const;
 type Field = (typeof FIELDS)[number];
 
-// A reading and its «none» settle each other's problem; the steps' own rules any change settles (STEP_PROBLEM).
-export const LINKED = {
-  odometer: [ODOMETER_UNREADABLE],
-  [ODOMETER_UNREADABLE]: ["odometer"],
-  fuel: [FUEL_UNREADABLE],
-  [FUEL_UNREADABLE]: ["fuel"],
+const LINKED: Record<string, string> = {
+  odometer: ODOMETER_UNREADABLE,
+  [ODOMETER_UNREADABLE]: "odometer",
+  fuel: FUEL_UNREADABLE,
+  [FUEL_UNREADABLE]: "fuel",
 };
+/** A reading and its «none» settle each other's problem, and a part's damages and note the part's; the steps' own rules any change settles (STEP_PROBLEM). */
+export function linked(field: string) {
+  const other = LINKED[field] ?? partSettled(field);
+  return other ? [other] : [];
+}
 
-/** The problems said at a field: the list's with a place; the zones' only before the scripts (the drawing has no place for them). */
+/** Whether a change in a field settles what the refusal's toast says: the step's own rule, a move it kept, or the part it names. */
+export const settles = (
+  field: string,
+  errors: FieldErrors,
+  said: string | undefined,
+) =>
+  !!(errors[STEP_PROBLEM] || errors[MOVE_PROBLEM]) ||
+  [field, ...linked(field)].some((f) => !!errors[f] && errors[f] === said);
+
+/** The problems said at a field: the list's with a place; the parts' only before the scripts: with them their list opens under the drawing, maybe out of sight, and the toast names the part. */
 export const shownFields = (
   state: { ok: boolean; fieldErrors?: Partial<Record<string, string>> } | null,
   live: boolean,
 ) => [
   ...FIELDS,
   ...Object.keys((state?.ok === false && state.fieldErrors) || {}).filter(
-    (f) => saysBelongingError(f) || (!live && isDamageField(f)),
+    (f) => saysBelongingError(f) || (!live && isPartProblem(f)),
   ),
 ];
 
@@ -87,6 +103,7 @@ export function StepFields({
   brought,
   sent,
   saved,
+  judged,
   errors,
   setProblem,
   drawing,
@@ -102,6 +119,8 @@ export function StepFields({
   brought: boolean;
   sent: Record<string, string> | undefined;
   saved: StepValues;
+  // The marks of the save that refused these, where one came after `saved`: the damages each part offers follow it.
+  judged?: string;
   errors: Partial<Record<string, string>>;
   setProblem: (name: string, problem: string | null) => void;
   // Step 5's drawing; the one the step opened with, and the saved marks it has no zone for (a draft's type changed).
@@ -293,6 +312,7 @@ export function StepFields({
           )}
           <DamageFields
             drawing={drawing}
+            saved={damagesFrom(judged ?? saved.damages)}
             fields={sent ?? damageFields(damagesFrom(saved.damages))}
             errors={errors}
           />

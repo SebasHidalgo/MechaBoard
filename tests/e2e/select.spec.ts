@@ -1,15 +1,10 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { openGuide } from "../support/guide";
 import { choose, expectReachable } from "../support/select";
 
 // The one select and the year picker, on the living guide (docs/forms.md, "One select").
 
-const open = async (page: Page) => {
-  await page.goto("/design#listas");
-  // Hydrated: the guide's skin replaces the native select.
-  await expect(
-    page.getByRole("combobox", { name: /^Combustible/ }),
-  ).toHaveJSProperty("tagName", "BUTTON");
-};
+const open = (page: Page) => openGuide(page, "listas");
 const native = (page: Page, name: string) =>
   page.locator(`#d-listas select[name=${name}]`);
 
@@ -115,6 +110,30 @@ test.describe("with scripts", () => {
     expect(await page.evaluate(() => scrollY)).toBe(there);
     await expect(fuel).toBeFocused();
     await expect(native(page, "fuel")).toHaveValue("diesel");
+  });
+
+  // DANOS3, the review of the fix above: scrolled a little, the field still in sight and the next one not.
+  test("a late focus never moves the page of a person who scrolled a little: the next field takes it where it is", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const fuel = page.getByRole("combobox", { name: /^Combustible/ });
+    await fuel.click();
+    const list = page.getByRole("listbox", { name: /^Combustible/ });
+    await expect(list).toBeVisible();
+    await holdFrames(page);
+    await list.getByRole("option", { name: "Diésel" }).click();
+    const there = await fuel.evaluate((el) => {
+      const { bottom } = el.getBoundingClientRect();
+      scrollBy({ top: bottom - innerHeight, behavior: "instant" });
+      return scrollY;
+    });
+    const next = page.getByRole("combobox", { name: "Cantón" });
+    await expect(fuel).toBeInViewport();
+    await expect(next).not.toBeInViewport();
+    await drawFrames(page);
+    expect(await page.evaluate(() => scrollY)).toBe(there);
+    await expect(next).toBeFocused();
   });
 
   test("the keys: Alt+↓, Home, End, typing a letter, Escape, and clearing", async ({

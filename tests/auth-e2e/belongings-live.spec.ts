@@ -10,6 +10,7 @@ import {
   throughReading,
   type Person,
 } from "../support/damages";
+import { presence } from "../support/live";
 import { expect, test } from "../support/test";
 import { toast } from "../support/toasts";
 
@@ -49,7 +50,7 @@ test("two phones on the belongings' step: a thing added on one appears on the ot
   await lucia.goto(stepUrl(d.id, 6));
   await expect(running(owner)).toBeAttached();
   await expect(running(lucia)).toBeAttached();
-  await expect(owner.locator("[data-presence]")).toHaveText(
+  await expect(presence(owner)).toHaveText(
     `${t.reception.name} también está en esta recepción, en el paso 6, Pertenencias.`,
   );
 
@@ -237,4 +238,35 @@ test("a reception discarded while someone chooses the belongings: they stay to r
     ],
     belongings_note: "Todo atrás",
   });
+});
+
+test("«Guardar lo mío» refused at its own field, then saved: the comparison closes, and what was chosen stays", async ({
+  browser,
+}) => {
+  const t = await team("falta6");
+  const d = await draftPast5(t);
+  const owner = await as(browser, t.owner);
+  const lucia = await as(browser, t.reception);
+  await owner.goto(stepUrl(d.id, 6));
+  await lucia.goto(stepUrl(d.id, 6));
+  await expect(running(owner)).toBeAttached();
+  await expect(running(lucia)).toBeAttached();
+  await chip(lucia, "Documentos").click();
+  await chip(lucia, "Otro").click();
+  await chip(owner, "Gata").click();
+  await next(owner);
+  await expect(owner).toHaveURL(STEP_7);
+  await lucia.getByRole("button", { name: "Ver cambios" }).click();
+  const dialog = lucia.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Guardar lo mío" }).click();
+  const words = lucia.getByRole("textbox", { name: "¿Qué más deja?" });
+  await expect(words).toHaveAttribute("aria-invalid", "true");
+  await words.fill("Paraguas");
+  await next(lucia);
+  await dialog.getByRole("button", { name: "Guardar lo mío" }).click();
+  await expect(toast(lucia, "status", "Se guardó lo suyo.")).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  await expect(item(lucia, "Documentos")).toBeChecked();
+  await expect(item(lucia, "Gata")).not.toBeChecked();
+  await expect(words).toHaveValue("Paraguas");
 });

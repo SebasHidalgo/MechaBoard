@@ -298,7 +298,8 @@ export function PlateResult({
               as="h3"
               className="font-display text-app-title font-extrabold"
             >
-              {plateShown(fresh, false)} es nuevo aquí
+              <span className="plate-text">{plateShown(fresh, false)}</span> es
+              nuevo aquí
             </RegionTitle>
             <p className="text-app-label text-ink-muted">
               Los datos del vehículo y de quién es, en este mismo paso. Lo demás

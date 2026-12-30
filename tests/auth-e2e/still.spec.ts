@@ -273,7 +273,7 @@ for (const width of [390, 1440]) {
       // Marks to photograph, and nothing left inside: every step open, each saying something.
       await written(
         t.reception,
-        `UPDATE receptions SET damages = '[{"zone":"hood","kind":"dent"}]', step = 5 WHERE id = $1 RETURNING id`,
+        `UPDATE receptions SET damages = '[{"zone":"hood","kinds":["dent"]}]', step = 5 WHERE id = $1 RETURNING id`,
         [d.id],
       );
       await written(

@@ -44,7 +44,7 @@ async function draft(t: Team = shop, role: Role = "reception") {
   await step(id, "step = 2", t);
   await step(
     id,
-    `${ANSWERED}, damages = '[{"zone":"hood","kind":"dent"}]', step = 6`,
+    `${ANSWERED}, damages = '[{"zone":"hood","kinds":["dent"]}]', step = 6`,
     t,
   );
   return { id, customer: c.rows[0].id as string, vehicle: v.rows[0].id };
@@ -161,7 +161,7 @@ describe("a draft's photos", () => {
     const d = await draft();
     await step(
       d.id,
-      `damages = '[{"zone":"hood","kind":"dent"},{"zone":"left_front_door","kind":"scratch"}]'`,
+      `damages = '[{"zone":"hood","kinds":["dent"]},{"zone":"left_front_door","kinds":["scratch"]}]'`,
     );
     await photo(shop, d.id, "damage", "reception", { zone: "hood" });
     await photo(shop, d.id, "damage", "reception", { zone: "left_front_door" });
@@ -169,7 +169,7 @@ describe("a draft's photos", () => {
     expect(
       await step(
         d.id,
-        `damages = '[{"zone":"left_front_door","kind":"dent"}]'`,
+        `damages = '[{"zone":"left_front_door","kinds":["dent"]}]'`,
       ),
     ).toEqual([{ step: 6 }]);
     expect((await photosOf(d.id)).map((p) => p.zone ?? p.slot)).toEqual([
@@ -425,7 +425,7 @@ describe("a received reception's photos", () => {
     expect(
       await corrected(
         "reception",
-        '[{"zone":"left_front_door","kind":"dent"}]',
+        '[{"zone":"left_front_door","kinds":["dent"]}]',
       ),
     ).toHaveLength(1);
     expect(await corrected("owner", "[]")).toHaveLength(1);

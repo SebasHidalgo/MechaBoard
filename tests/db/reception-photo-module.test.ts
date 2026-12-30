@@ -75,7 +75,7 @@ async function draft(t: Team = shop) {
     [2, {}],
     [3, { reported: "Frenos." }],
     [4, { odometerUnreadable: "1", fuelUnreadable: "1" }],
-    [5, { drawing: "car", kind_hood: "dent" }],
+    [5, { drawing: "car", "kind_hood-dent": "1" }],
     [6, { nothingLeft: "1" }],
   ];
   for (const [n, fields] of steps)
@@ -542,7 +542,7 @@ describe("one at a time per reception (F2-I, R9)", () => {
       () => sent(shop.ctx.reception, input(d.id, "damage", { zone: "hood" })),
       (c) =>
         c.query(
-          'UPDATE receptions SET damages = \'[{"zone": "roof", "kind": "dent"}]\' WHERE id = $1',
+          'UPDATE receptions SET damages = \'[{"zone": "roof", "kinds":["dent"]}]\' WHERE id = $1',
           [d.id],
         ),
     );
@@ -625,7 +625,10 @@ describe("removing and opening (F2-I, R9, R12, R16)", () => {
     if (typeof hood !== "object") throw new Error(String(hood));
     await receiveAsOwner(owner, "id = $1", [d.id]);
     for (const [ctx, form] of [
-      [shop.ctx.reception, { drawing: "car", kind_left_front_door: "dent" }],
+      [
+        shop.ctx.reception,
+        { drawing: "car", "kind_left_front_door-dent": "1" },
+      ],
       [shop.ctx.owner, { drawing: "car", noDamage: "1" }],
     ] as const)
       expect(

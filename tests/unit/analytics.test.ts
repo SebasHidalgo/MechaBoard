@@ -1,4 +1,6 @@
 import { gunzipSync } from "node:zlib";
+// Loaded with the file: a test's five seconds are for the test.
+import "posthog-node";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // The server's PostHog with its transport mocked: ids only, production only, never against the browser's wish.

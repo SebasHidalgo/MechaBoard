@@ -19,7 +19,7 @@ app.catalog_entry_decide(uuid,integer,catalog_answer,text,text,text,text,boolean
 app.catalog_has(text,text) → boolean: sql, stable, invoker, search_path="", owner <owner>
 app.catalog_key(text) → text: sql, immutable, invoker, search_path="", owner <owner>
 app.catalog_makes() → TABLE(id text, name text): sql, stable, SECURITY DEFINER, search_path="", owner <owner>
-app.catalog_matches(text,vehicle_type) → TABLE(make_id text, make text, model_id text, model text, offered boolean): sql, stable, SECURITY DEFINER, search_path="", owner <owner>
+app.catalog_matches(text,vehicle_type) → TABLE(make_id text, make text, model_id text, model text, offered boolean, types vehicle_type[]): sql, stable, SECURITY DEFINER, search_path="", owner <owner>
 app.catalog_name(text) → text: sql, immutable, invoker, search_path="", owner <owner>
 app.catalog_name_decide(text,integer,catalog_answer,text) → void: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.catalog_named() → TABLE(model_id text, seq integer, chosen integer, added integer, leaves boolean): sql, stable, invoker, search_path="", owner <owner>
@@ -48,8 +48,9 @@ app.customer_retention_log() → trigger: plpgsql, volatile, SECURITY DEFINER, s
 app.customers_guard() → trigger: plpgsql, volatile, invoker, search_path="", owner <owner>
 app.customers_log() → trigger: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.damage_drawing(vehicle_type) → text: sql, immutable, invoker, search_path="", owner <owner>
+app.damage_kinds(text,text) → text[]: sql, immutable, invoker, search_path="", owner <owner>
 app.damage_zones(text) → text[]: sql, immutable, invoker, search_path="", owner <owner>
-app.damages_ok(text,jsonb) → boolean: sql, immutable, invoker, search_path="", owner <owner>
+app.damages_ok(text,jsonb,jsonb) → boolean: sql, immutable, invoker, search_path="", owner <owner>
 app.delete_abandoned_accounts() → integer: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.delete_account(text) → text: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.delete_empty_accounts(uuid) → integer: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
@@ -111,6 +112,7 @@ app.live_allowed(text,text) → boolean: plpgsql, stable, SECURITY DEFINER, sear
 app.live_send(text,text,uuid) → void: plpgsql, volatile, invoker, search_path="", owner <owner>
 app.live_signal() → trigger: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.manages(role,role) → boolean: sql, immutable, invoker, search_path="", owner <owner>
+app.marked_kinds(jsonb,text) → text[]: sql, immutable, invoker, search_path="", owner <owner>
 app.mask_email(text) → text: sql, immutable, invoker, search_path="", owner <owner>
 app.member_contacts() → TABLE(profile_id uuid, phone text, email text): sql, stable, SECURITY DEFINER, search_path="", owner <owner>
 app.memberships_guard() → trigger: plpgsql, volatile, invoker, search_path="", owner <owner>

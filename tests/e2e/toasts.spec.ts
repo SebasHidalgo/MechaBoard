@@ -1,10 +1,11 @@
 import { expect, test } from "@playwright/test";
+import { openGuide } from "../support/guide";
 import { toast } from "../support/toasts";
 
 // The messages rule (docs/design-system.md, "Messages"), on the guide's samples.
 test.beforeEach(async ({ page }) => {
   await page.clock.install();
-  await page.goto("/design#avisos");
+  await openGuide(page, "avisos");
 });
 
 test("a success closes on its own after 5 s; an error stays until it is closed", async ({

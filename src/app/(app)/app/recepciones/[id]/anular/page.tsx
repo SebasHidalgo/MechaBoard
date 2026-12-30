@@ -62,7 +62,14 @@ export default async function Page({
     <PageHeader
       back={back}
       title={`Anular la recepción ${number}`}
-      lead={`${plateShown(r.vehicle.plate, r.vehicle.noPlate)}, ${r.vehicle.line}`}
+      lead={
+        <>
+          <span className="plate-text">
+            {plateShown(r.vehicle.plate, r.vehicle.noPlate)}
+          </span>
+          , {r.vehicle.line}
+        </>
+      }
     />
   );
   // Voided already, a role that does not void, or its customer erased: the page's own state.

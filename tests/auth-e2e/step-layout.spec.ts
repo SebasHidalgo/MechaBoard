@@ -87,15 +87,13 @@ for (const viewport of SIZES)
     );
     await expect(words).toHaveValue("Aire acondicionado.");
 
-    // Step 5: a zone's kinds, in a sheet on a phone and a panel on a screen; its note waits, drawn, so nothing moves.
+    // Step 5: a part's damages, in a sheet on a phone and a pop-up on a screen; its note waits, drawn, so nothing moves.
     await page.goto(stepUrl(d.id, 5));
     await expect(running(page)).toBeVisible();
     await tap(page, "hood");
-    const editor = phone
-      ? page.getByRole("dialog", { name: "Capó" })
-      : page.locator("[data-zone-editor]");
+    const editor = page.getByRole("dialog", { name: "Capó" });
     const kinds = editor
-      .getByRole("group", { name: "Tipo de daño" })
+      .getByRole("group", { name: "Daños" })
       .getByRole("button");
     await expect(kinds.first()).toBeVisible();
     expect(await sizes(kinds)).toHaveProperty("size", 1);

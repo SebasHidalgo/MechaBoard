@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import pg from "pg";
 import { createAccount, named, signIn } from "../support/auth";
 import { shopWithOwner } from "../support/shops";
@@ -247,6 +247,48 @@ test("a type change keeps the make and model that fit it, and clears the rest sa
     model_id: null,
     model_other: "Corolla",
   });
+});
+
+// DANOS3: left before its list loaded, a make kept its lowercase on screen, though it was saved as the catalog's.
+test("a make and a model typed and left before their lists arrive take the lists' spelling as they do; one being typed stays as typed", async ({
+  page,
+}) => {
+  const s = await shop("letras");
+  const ana = await customer(s, "Ana Ñ Letras");
+  await signIn(page, s.email);
+  await page.goto(`/app/clientes/${ana}/vehiculos/nuevo`);
+  // Each list waits at the door until the test lets it in.
+  const waiting: (() => void)[] = [];
+  await page.route("**/*", async (route) => {
+    if (route.request().headers()["next-action"])
+      await new Promise<void>((go) => waiting.push(go));
+    await route.continue();
+  });
+  // The page's own live fetch may wait before a list, and goes in too; what comes after the spelling stays out.
+  const arrive = (field: Locator, spelling: string) =>
+    expect
+      .poll(
+        async () => {
+          const now = await field.inputValue();
+          if (now !== spelling) for (const go of waiting.splice(0)) go();
+          return now;
+        },
+        { timeout: 15_000 },
+      )
+      .toBe(spelling);
+  await pickType(page, "SUV o todoterreno");
+  await make(page).fill("toyota");
+  await page.getByRole("textbox", { name: "Placa", exact: true }).focus();
+  await expect(make(page)).toHaveValue("toyota");
+  await arrive(make(page), "Toyota");
+
+  await model(page).fill("rush");
+  await page.getByRole("textbox", { name: "Placa", exact: true }).focus();
+  await expect(model(page)).toHaveValue("rush");
+  await arrive(model(page), "Rush");
+  // Still in the field: nothing changes under the person's fingers.
+  await model(page).fill("corolla cross");
+  await expect(model(page)).toHaveValue("corolla cross");
 });
 
 test("two type changes before the first one's lists arrive still clear what does not fit, saying so", async ({

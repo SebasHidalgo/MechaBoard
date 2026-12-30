@@ -995,8 +995,10 @@ test("without scripts: the search, each step, a refusal at its field, step 8's w
   await expect(page).toHaveURL(STEP(5));
   await page.getByText("Marcar en una lista", { exact: true }).click();
   await page
-    .getByRole("combobox", { name: "Capó: daño" })
-    .selectOption("Golpe");
+    .getByRole("group", { name: "Capó", exact: true })
+    .locator("label")
+    .filter({ hasText: "Golpe" })
+    .click();
   await next(page);
   // Step 6 is required (F2-H3): «No deja nada», a native checkbox.
   await expect(page).toHaveURL(STEP(6));
@@ -1032,7 +1034,7 @@ test("without scripts: the search, each step, a refusal at its field, step 8's w
     reported: "Ruido atrás.",
     odometer_km: 48000,
     fuel: 4,
-    damages: [{ zone: "hood", kind: "dent" }],
+    damages: [{ zone: "hood", kinds: ["dent"] }],
   });
 
   // Step 8 without scripts: the two ways to accept are the browser's own radios, no date (F2-J3); the chips for the name are off.

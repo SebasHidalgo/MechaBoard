@@ -12,7 +12,7 @@ export const bigShoulders = localFont({
   fallback: ["Title Fallback"],
 });
 
-// Text: letters that never read as each other, in sunlight and in a hurry.
+// Text: letters that never read as each other, in sunlight and in a hurry; its zero is ours, plain (tools/brand/plain-zero.py).
 export const atkinson = localFont({
   src: "./fonts/atkinson-next.woff2",
   weight: "200 800",
@@ -21,7 +21,7 @@ export const atkinson = localFont({
   adjustFontFallback: "Arial",
 });
 
-// Plates, colones and codes: even figures, a slashed zero that never reads as O.
+// Plates and codes: even figures, a slashed zero that never reads as O.
 export const atkinsonMono = localFont({
   src: "./fonts/atkinson-mono.woff2",
   weight: "200 800",

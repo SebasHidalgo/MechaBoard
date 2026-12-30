@@ -4,11 +4,13 @@ import { describe, expect, it } from "vitest";
 import { catalogSentence } from "@/app/(app)/admin/(panel)/registro/catalogo/sentence";
 import {
   decisionWords,
+  mismatchWords,
   typedWith,
   vehiclesWords,
 } from "@/app/(app)/admin/(panel)/catalogo/words";
 import type {
   CatalogLogEntry,
+  CatalogMatch,
   TypedEntry,
 } from "@/server/modules/admin/catalog";
 
@@ -201,6 +203,38 @@ describe("a group typed", () => {
     ],
     [{ answer: "set_aside" }, "Quedó de lado: no entra al catálogo."],
   ])("%j", (e, words) => expect(decisionWords({ ...typed, ...e })).toBe(words));
+
+  // Guillermo matched a car's «x55 M comp» to the BMW X5, and nothing said why it would change nothing (DANOS3).
+  const x5: CatalogMatch = {
+    makeId: "bmw",
+    make: "BMW",
+    modelId: "bmw-x5",
+    model: "X5",
+    offered: false,
+    types: ["suv"],
+  };
+  it.each<[Partial<CatalogMatch>, TypedEntry["type"], string | null]>([
+    [
+      {},
+      "automobile",
+      "El BMW X5 está en el catálogo como «SUV o todoterreno», no como «Automóvil». Puede que el taller eligiera mal el tipo.",
+    ],
+    [
+      { types: ["suv", "pickup", "van"] },
+      "automobile",
+      "El BMW X5 está en el catálogo como «SUV o todoterreno», «Pickup» y «Panel o furgoneta», no como «Automóvil». Puede que el taller eligiera mal el tipo.",
+    ],
+    [
+      { modelId: null, model: null },
+      "bus",
+      "La marca BMW está en el catálogo como «SUV o todoterreno», no como «Autobús». Puede que el taller eligiera mal el tipo.",
+    ],
+    [{ offered: true }, "suv", null],
+    // One typed before F2-G3 has no type to compare.
+    [{}, null, null],
+  ])("says why a name is not offered: %j, %s", (m, type, words) =>
+    expect(mismatchWords({ ...x5, ...m }, type)).toBe(words),
+  );
 
   const yaris = { answer: "matched", toMake: "Toyota", toModel: "Yaris" };
   const added = { answer: "added", toMake: "Lifan", toModel: "X1" };

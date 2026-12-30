@@ -10,6 +10,7 @@ import {
   vi,
 } from "vitest";
 import type { VehicleType } from "@/lib/customers";
+import { damagesText } from "@/lib/damage";
 import { missingOf, MOVE_PROBLEM, STEP_PROBLEM } from "@/lib/reception";
 import { type FormStep, STEP_FIELDS } from "@/lib/step-values";
 import type { Role } from "@/shared/permissions";
@@ -17,6 +18,7 @@ import { eraseCustomer } from "./support/erase";
 import { teamShop } from "./support/team";
 import { receiveAsOwner } from "../support/received";
 import { giveVehicle } from "./support/open-page";
+import { markedBefore } from "../support/marked-before";
 import { mobile, plateOf } from "../support/unique";
 
 // Receiving a vehicle's actions and module (F2-F), called directly: each rule a step shows, the server holds (docs/tenancy.md).
@@ -464,7 +466,7 @@ describe("each step", () => {
     });
     await saved(id, 4, { odometer: "1000", fuel: "1" });
     expect(
-      await saved(id, 5, { kind_hood: "dent", note_hood: nul }),
+      await saved(id, 5, { "kind_hood-dent": "1", note_hood: nul }),
     ).toMatchObject({ ok: false, fieldErrors: { note_hood: words } });
     await saved(id, 5, { noDamage: "1" });
     expect(
@@ -954,11 +956,16 @@ describe("moving between the steps (F2-I3)", () => {
     // A change in a list is written.
     expect(
       landing(
-        await moved(id, 5, { drawing: "car", kind_hood: "dent" }, { ir: "6" }),
+        await moved(
+          id,
+          5,
+          { drawing: "car", "kind_hood-dent": "1" },
+          { ir: "6" },
+        ),
       ),
     ).toBe(to(id, 6));
     expect(await draft(id)).toMatchObject({
-      damages: [{ zone: "hood", kind: "dent" }],
+      damages: [{ zone: "hood", kinds: ["dent"] }],
     });
   });
 
@@ -1007,7 +1014,7 @@ describe("moving between the steps (F2-I3)", () => {
 });
 
 describe("the damages' step (F2-G)", () => {
-  const hood = { zone: "hood", kind: "dent", note: "abajo" };
+  const hood = { zone: "hood", kinds: ["dent"], note: "abajo" };
 
   it("keeps the marks of the vehicle's drawing, or «Sin daños visibles», and goes on to the belongings", async () => {
     const c = await car();
@@ -1022,18 +1029,18 @@ describe("the damages' step (F2-G)", () => {
     expect(
       landing(
         await saved(id, 5, {
-          kind_hood: "dent",
+          "kind_hood-dent": "1",
           note_hood: "  abajo ",
-          kind_left_mirror: "broken",
+          "kind_left_mirror-broken": "1",
           // A pickup's zone is none of a car's: left out.
-          kind_bed: "scratch",
+          "kind_bed-scratch": "1",
         }),
       ),
     ).toBe(`/app/recibir?recepcion=${id}&paso=6`);
     expect(await draftById(shop.ctx.owner, id)).toMatchObject({
       step: 5,
       drawing: "car",
-      damages: [hood, { zone: "left_mirror", kind: "broken" }],
+      damages: [hood, { zone: "left_mirror", kinds: ["broken"] }],
       damagesLeft: 0,
     });
     await saved(id, 5, { noDamage: "1" });
@@ -1054,7 +1061,7 @@ describe("the damages' step (F2-G)", () => {
     };
     expect(await saved(id, 5, {})).toMatchObject(missing);
     // A zone the drawing lacks is nothing marked.
-    expect(await saved(id, 5, { kind_bed: "dent" })).toMatchObject(missing);
+    expect(await saved(id, 5, { "kind_bed-dent": "1" })).toMatchObject(missing);
     expect(await saved(id, 6, { item_jack: "1" })).toMatchObject({
       ok: false,
       error: "Primero anote los daños, en el paso 5.",
@@ -1069,11 +1076,72 @@ describe("the damages' step (F2-G)", () => {
     ).toEqual([
       { step: 4, damage_drawing: null, damages: null, belongings: null },
     ]);
-    await saved(id, 5, { kind_hood: "dent" });
+    await saved(id, 5, { "kind_hood-dent": "1" });
     // Recorded, it is never emptied again.
     expect(await saved(id, 5, {})).toMatchObject(missing);
     expect((await draftById(shop.ctx.owner, id))?.damages).toEqual([
-      { zone: "hood", kind: "dent" },
+      { zone: "hood", kinds: ["dent"] },
+    ]);
+  });
+
+  it("takes several damages on a part, and refuses, at the part, one it does not have", async () => {
+    const c = await car();
+    as("reception");
+    const id = await started(c.vehicle);
+    await through(id, 4);
+    expect(
+      await saved(id, 5, {
+        "kind_roof-dent": "1",
+        "kind_roof-flat": "1",
+        "kind_left_front_wheel-dent": "1",
+      }),
+    ).toMatchObject({
+      ok: false,
+      fieldErrors: {
+        kind_roof: "Techo: elija los daños que esta parte ofrece.",
+        kind_left_front_wheel:
+          "Llanta delantera izquierda: elija los daños que esta parte ofrece.",
+      },
+    });
+    expect((await draftById(shop.ctx.owner, id))?.damages).toBeNull();
+    await saved(id, 5, {
+      "kind_roof-dent": "1",
+      "kind_roof-scratch": "1",
+      note_roof: "atrás",
+      "kind_left_front_wheel-flat": "1",
+      "kind_left_front_wheel-rim_scratch": "1",
+      "kind_right_headlight-dull": "1",
+    });
+    expect((await draftById(shop.ctx.owner, id))?.damages).toEqual([
+      { zone: "roof", kinds: ["scratch", "dent"], note: "atrás" },
+      { zone: "left_front_wheel", kinds: ["flat", "rim_scratch"] },
+      { zone: "right_headlight", kinds: ["dull"] },
+    ]);
+  });
+
+  it("a mark of before DANOS3 stays through another's save, though its part no longer offers its damage", async () => {
+    const c = await car();
+    as("reception");
+    const id = await started(c.vehicle);
+    await through(id, 4);
+    await saved(id, 5, { noDamage: "1" });
+    await markedBefore(owner, id, [
+      { zone: "roof", kind: "other", note: "Hundido" },
+    ]);
+    const now = (await draftById(shop.ctx.owner, id))?.damages;
+    expect(now).toEqual([{ zone: "roof", kinds: ["other"], note: "Hundido" }]);
+    expect(await saved(id, 5, { "kind_hood-other": "1" })).toMatchObject({
+      ok: false,
+      fieldErrors: { kind_hood: expect.any(String) },
+    });
+    await saved(id, 5, {
+      "kind_roof-other": "1",
+      note_roof: "Hundido",
+      "kind_hood-rust": "1",
+    });
+    expect((await draftById(shop.ctx.owner, id))?.damages).toEqual([
+      { zone: "hood", kinds: ["rust"] },
+      { zone: "roof", kinds: ["other"], note: "Hundido" },
     ]);
   });
 
@@ -1082,7 +1150,7 @@ describe("the damages' step (F2-G)", () => {
     as("reception");
     const id = await started(c.vehicle);
     await through(id, 4);
-    await saved(id, 5, { kind_trunk: "dent", kind_hood: "scratch" });
+    await saved(id, 5, { "kind_trunk-dent": "1", "kind_hood-scratch": "1" });
     await owner.query("UPDATE vehicles SET type = 'pickup' WHERE id = $1", [
       c.vehicle,
     ]);
@@ -1101,7 +1169,7 @@ describe("the damages' step (F2-G)", () => {
     expect((await draftById(shop.ctx.owner, id))?.belongings).toEqual([
       { item: "jack" },
     ]);
-    await saved(id, 5, { drawing: "motorcycle", kind_tank: "dent" });
+    await saved(id, 5, { drawing: "motorcycle", "kind_tank-dent": "1" });
     expect(landing(await saved(id, 6, { item_tools: "1" }))).toBe(
       `/app/recibir?recepcion=${id}&paso=7`,
     );
@@ -1121,7 +1189,7 @@ describe("the damages' step (F2-G)", () => {
       const pid = (await held.query("SELECT pg_backend_pid() AS pid")).rows[0]
         .pid;
       // The save reads the car's type, then waits on the row: the type changes under it.
-      const meanwhile = saved(id, 5, { kind_trunk: "scratch" });
+      const meanwhile = saved(id, 5, { "kind_trunk-scratch": "1" });
       for (let i = 0; i < 100; i++) {
         const { rows } = await owner.query(
           "SELECT 1 FROM pg_locks WHERE NOT granted AND $1 = ANY (pg_blocking_pids(pid))",
@@ -1147,6 +1215,101 @@ describe("the damages' step (F2-G)", () => {
     expect((await draftById(shop.ctx.owner, id))?.damages).toBeNull();
   });
 
+  // What a part offers follows what is saved: someone else's save is answered first.
+  it("says that someone else saved, never that a damage is not offered, on a page left behind with a mark of before", async () => {
+    const c = await car();
+    as("reception");
+    const id = await started(c.vehicle);
+    await through(id, 4);
+    await markedBefore(owner, id, [
+      { zone: "windshield", kind: "other", note: "Sin empaque" },
+    ]);
+    const shown = String(await revisionOf(id));
+    await saved(id, 5, { "kind_hood-dent": "1" });
+    const typed = {
+      revision: shown,
+      "kind_windshield-other": "1",
+      note_windshield: "Sin empaque",
+      "kind_hood-rust": "1",
+    };
+    for (const by of [{}, { ir: "3" }] as Record<string, string>[])
+      expect(await saved(id, 5, { ...typed, ...by })).toMatchObject({
+        ok: false,
+        rowChanged: true,
+      });
+    // A move from it with nothing typed writes nothing, and says nothing (F2-I3).
+    const now = await revisionOf(id);
+    expect(
+      landing(
+        await saved(id, 5, {
+          revision: shown,
+          "kind_windshield-other": "1",
+          note_windshield: "Sin empaque",
+          base_damages: damagesText([
+            { zone: "windshield", kinds: ["other"], note: "Sin empaque" },
+          ]),
+          ir: "4",
+        }),
+      ),
+    ).toBe(`/app/recibir?recepcion=${id}&paso=4`);
+    expect(await revisionOf(id)).toBe(now);
+    // A note without its damage is typed: said, never left behind.
+    expect(
+      await saved(id, 5, {
+        revision: shown,
+        "kind_windshield-other": "1",
+        note_windshield: "Sin empaque",
+        note_hood: "Junto a la insignia",
+        base_damages: damagesText([
+          { zone: "windshield", kinds: ["other"], note: "Sin empaque" },
+        ]),
+        ir: "4",
+      }),
+    ).toMatchObject({
+      ok: false,
+      fieldErrors: {
+        kind_hood: "Capó: elija qué daño tiene, o borre la nota.",
+      },
+    });
+    // «Guardar lo mío» over it: the part no longer has it, and its problem names the part.
+    expect(
+      await saved(id, 5, {
+        ...typed,
+        revision: String(await revisionOf(id)),
+        replace: "1",
+      }),
+    ).toMatchObject({
+      ok: false,
+      fieldErrors: {
+        kind_windshield: "Parabrisas: elija los daños que esta parte ofrece.",
+      },
+    });
+  });
+
+  // danos3-followup takes this out, with the shape it reads.
+  it("keeps the marks of a page drawn before DANOS3 and still open, one damage each, sent by «Seguir» or by a move", async () => {
+    const c = await car();
+    as("reception");
+    const id = await started(c.vehicle);
+    await through(id, 4);
+    const was = {
+      kind_hood: "scratch",
+      note_hood: "Junto a la insignia",
+      kind_roof: "",
+      note_roof: "",
+    };
+    const marks = [
+      { zone: "hood", kinds: ["scratch"], note: "Junto a la insignia" },
+    ];
+    await saved(id, 5, was);
+    expect((await draftById(shop.ctx.owner, id))?.damages).toEqual(marks);
+    await saved(id, 5, { ...was, kind_trunk: "dent", ir: "4" });
+    expect((await draftById(shop.ctx.owner, id))?.damages).toEqual([
+      ...marks,
+      { zone: "trunk", kinds: ["dent"] },
+    ]);
+  });
+
   it("says at its field a note without its kind, a note too long, a kind that is none, and marks with «Sin daños visibles»", async () => {
     const c = await car();
     as("admin");
@@ -1155,9 +1318,9 @@ describe("the damages' step (F2-G)", () => {
     expect(
       await saved(id, 5, {
         note_roof: "hundido",
-        kind_hood: "dent",
+        "kind_hood-dent": "1",
         note_hood: "x".repeat(201),
-        kind_trunk: "burnt",
+        "kind_trunk-burnt": "1",
       }),
     ).toMatchObject({
       ok: false,
@@ -1168,7 +1331,7 @@ describe("the damages' step (F2-G)", () => {
       },
     });
     expect(
-      await saved(id, 5, { noDamage: "1", kind_hood: "dent" }),
+      await saved(id, 5, { noDamage: "1", "kind_hood-dent": "1" }),
     ).toMatchObject({
       ok: false,
       fieldErrors: {
@@ -1183,18 +1346,18 @@ describe("the damages' step (F2-G)", () => {
     as("reception");
     const id = await started(c.vehicle);
     await through(id, 4);
-    await saved(id, 5, { kind_hood: "dent", kind_trunk: "scratch" });
+    await saved(id, 5, { "kind_hood-dent": "1", "kind_trunk-scratch": "1" });
     await owner.query("UPDATE vehicles SET type = 'pickup' WHERE id = $1", [
       c.vehicle,
     ]);
     expect(await draftById(shop.ctx.owner, id)).toMatchObject({
       drawing: "pickup",
-      damages: [{ zone: "hood", kind: "dent" }],
+      damages: [{ zone: "hood", kinds: ["dent"] }],
       damagesLeft: 1,
     });
     // A page still showing the car's drawing saves nothing: its marks would be left out without a word.
     expect(
-      await saved(id, 5, { kind_hood: "dent", kind_trunk: "scratch" }),
+      await saved(id, 5, { "kind_hood-dent": "1", "kind_trunk-scratch": "1" }),
     ).toMatchObject({
       ok: false,
       changed: true,
@@ -1211,13 +1374,13 @@ describe("the damages' step (F2-G)", () => {
     // Saved as shown, they are the pickup's.
     await saved(id, 5, {
       drawing: "pickup",
-      kind_hood: "dent",
-      kind_bed: "dent",
+      "kind_hood-dent": "1",
+      "kind_bed-dent": "1",
     });
     expect(await draftById(shop.ctx.owner, id)).toMatchObject({
       damages: [
-        { zone: "hood", kind: "dent" },
-        { zone: "bed", kind: "dent" },
+        { zone: "hood", kinds: ["dent"] },
+        { zone: "bed", kinds: ["dent"] },
       ],
       damagesLeft: 0,
     });
@@ -1228,7 +1391,7 @@ describe("the damages' step (F2-G)", () => {
     as("reception");
     const id = await started(c.vehicle);
     await through(id, 4);
-    await saved(id, 5, { kind_trunk: "scratch" });
+    await saved(id, 5, { "kind_trunk-scratch": "1" });
     await owner.query("UPDATE vehicles SET type = 'pickup' WHERE id = $1", [
       c.vehicle,
     ]);
@@ -1245,7 +1408,7 @@ describe("the damages' step (F2-G)", () => {
     const id = await started(c.vehicle);
     await through(id, 4);
     as("mechanic");
-    expect(await saved(id, 5, { kind_hood: "dent" })).toMatchObject({
+    expect(await saved(id, 5, { "kind_hood-dent": "1" })).toMatchObject({
       ok: false,
     });
     as("owner", other);
@@ -1255,7 +1418,7 @@ describe("the damages' step (F2-G)", () => {
           receptionId: id,
           step: "5",
           revision: String(await revisionOf(id)),
-          kind_hood: "dent",
+          "kind_hood-dent": "1",
         },
         other,
       ),
@@ -1284,28 +1447,30 @@ describe("the damages' step (F2-G)", () => {
           ...fields,
         }),
       ).catch((e: unknown) => e);
-    expect(landing(await sent({ base_damages: "", kind_hood: "dent" }))).toBe(
-      `/app/recibir?recepcion=${id}&paso=6`,
-    );
+    expect(
+      landing(await sent({ base_damages: "", "kind_hood-dent": "1" })),
+    ).toBe(`/app/recibir?recepcion=${id}&paso=6`);
     expect((await draftById(shop.ctx.owner, id))?.damages).toEqual([
-      { zone: "hood", kind: "dent" },
+      { zone: "hood", kinds: ["dent"] },
     ]);
     // This step saved meanwhile: the choice, with what was marked kept on the server.
     expect(
       landing(
         await sent({
           base_damages: "",
-          kind_roof: "scratch",
+          "kind_roof-scratch": "1",
           note_roof: "largo",
         }),
       ),
     ).toBe(`/app/recibir?recepcion=${id}&paso=5&conflicto=1`);
     expect(await conflictOf(shop.ctx.reception, id)).toEqual({
       step: 5,
-      typed: { damages: '[{"zone":"roof","kind":"scratch","note":"largo"}]' },
+      typed: {
+        damages: '[{"zone":"roof","kinds":["scratch"],"note":"largo"}]',
+      },
     });
     expect((await draftById(shop.ctx.owner, id))?.damages).toEqual([
-      { zone: "hood", kind: "dent" },
+      { zone: "hood", kinds: ["dent"] },
     ]);
   });
 });

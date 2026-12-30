@@ -14,6 +14,7 @@ import { CORRECT_TITLE, isCorrectable, PART_OF } from "@/lib/corrections";
 import { plateShown } from "@/lib/customer-display";
 import { receptionHref } from "@/lib/reception";
 import { STEP_FIELDS } from "@/lib/step-values";
+import { cn } from "@/lib/utils";
 import { requireShopSession } from "@/server/auth/session";
 import { carriedAnswer } from "@/server/actions/carry";
 import { newFormToken } from "@/server/actions/once";
@@ -79,7 +80,10 @@ export default async function Page({
       lead={
         <>
           <span className="numeric">{receptionNumber(r.number)}</span> ·{" "}
-          {plateShown(r.vehicle.plate, r.vehicle.noPlate)}, {r.vehicle.line}
+          <span className="plate-text">
+            {plateShown(r.vehicle.plate, r.vehicle.noPlate)}
+          </span>
+          , {r.vehicle.line}
         </>
       }
     />
@@ -119,8 +123,23 @@ export default async function Page({
         ids={[r.id, ...(r.owner.id ? [r.owner.id] : [])]}
       />
       {header}
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-10">
-        <div className="grid gap-5 rounded-panel border-2 border-border-strong bg-surface-raised p-4 sm:p-6 lg:p-8">
+      <div
+        className={cn(
+          "grid items-start gap-6",
+          step === 5
+            ? "xl:grid-cols-[minmax(0,1fr)_20rem] xl:gap-10"
+            : "lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-10",
+        )}
+      >
+        <div
+          className={cn(
+            "grid gap-5",
+            // The damages as in their own step, their drawing with the whole width: no card under 1024 px.
+            step === 5
+              ? "lg:rounded-panel lg:border-2 lg:border-border-strong lg:bg-surface-raised lg:p-7"
+              : "rounded-panel border-2 border-border-strong bg-surface-raised p-4 sm:p-6 lg:p-8",
+          )}
+        >
           {step === 2 && (
             <p>
               <span className="text-ink-muted">Cliente: </span>

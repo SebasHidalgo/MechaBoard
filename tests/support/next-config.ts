@@ -1,6 +1,8 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+// next.config.ts's heavy part, loaded with the file: a test's five seconds are for the test.
+import "@sentry/nextjs/config";
 import type { NextConfig } from "next";
 import { vi } from "vitest";
 

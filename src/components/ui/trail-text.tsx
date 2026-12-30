@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { Line } from "@/lib/line";
+import { cn } from "@/lib/utils";
 
 // The underline says it is a link, never the colour alone.
 const LINK =
@@ -13,19 +14,25 @@ export const TARGET_ROW =
 export function TrailText({ line }: { line: Line }) {
   return (
     <>
-      {line.map((p, i) =>
-        typeof p === "string" ? (
-          p
-        ) : p.href.includes("#") ? (
-          <a key={i} href={p.href} className={LINK}>
+      {line.map((p, i) => {
+        if (typeof p === "string") return p;
+        const plate = p.plate && "plate-text";
+        if (!p.href)
+          return (
+            <span key={i} className={cn(plate)}>
+              {p.text}
+            </span>
+          );
+        return p.href.includes("#") ? (
+          <a key={i} href={p.href} className={cn(LINK, plate)}>
             {p.text}
           </a>
         ) : (
-          <Link key={i} href={p.href} className={LINK}>
+          <Link key={i} href={p.href} className={cn(LINK, plate)}>
             {p.text}
           </Link>
-        ),
-      )}
+        );
+      })}
     </>
   );
 }

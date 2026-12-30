@@ -26,7 +26,6 @@ import { baseIn } from "@/lib/form-changes";
 import {
   LEAVE,
   MOVE,
-  MOVE_PROBLEM,
   STEP_FORM,
   STEP_PROBLEM,
   stepHref,
@@ -45,13 +44,19 @@ import {
   BROUGHT,
   meant,
 } from "@/lib/step-values";
-import { useFieldErrors } from "@/lib/use-field-errors";
+import { fieldOf, useFieldErrors } from "@/lib/use-field-errors";
 import { useHydrated } from "@/lib/use-hydrated";
 import { ActionBar } from "./ActionBar";
 import { saveStepAction } from "./actions";
 import { belongingsIn, putBelongings } from "./BelongingFields";
-import { damagesIn, putDamages } from "./DamageFields";
-import { LINKED, type PhotoStep, shownFields, StepFields } from "./StepFields";
+import { damagesIn, notedAlone, putDamages } from "./DamageFields";
+import {
+  linked,
+  type PhotoStep,
+  settles,
+  shownFields,
+  StepFields,
+} from "./StepFields";
 import { holdTyped, sentTyped, takeTyped } from "./carried";
 import { write } from "./write";
 
@@ -97,7 +102,7 @@ function put(form: HTMLFormElement | null, values: Partial<StepValues>) {
     (values.broughtByName || values.broughtByPhone)
   )
     sw.click();
-  if (values.damages) putDamages(form, values.damages);
+  const left = values.damages && putDamages(form, values.damages);
   if (values.belongings) putBelongings(form, values.belongings);
   for (const [name, value] of Object.entries(values)) {
     const f = form?.elements.namedItem(name);
@@ -120,6 +125,10 @@ function put(form: HTMLFormElement | null, values: Partial<StepValues>) {
       f.dispatchEvent(new Event("input", { bubbles: true }));
     }
   }
+  if (left)
+    toast.warning(
+      `No se pudo pasar a esta recepción: ${left.replaceAll("\n", "; ")}. Márquelo de nuevo.`,
+    );
 }
 
 // Steps 2 to 6 of a reception (F2-F, F2-G, F2-G2, R8; shared since F2-F2, docs/realtime.md): «Seguir» saves the draft on the server.
@@ -166,17 +175,14 @@ export function StepForm({
     staleSafe(saveStepAction),
     kept.answer,
   );
+  // An answer whose typed values were let go (drawn again from another save): neither the fields nor its problems follow it.
+  const [dropped, setDropped] = useState<unknown>(null);
+  const standing = state === dropped ? null : state;
   const { errors, onChange, onPaste, setProblem } = useFieldErrors(
-    state,
-    LINKED,
+    standing,
+    linked,
     STEP_PROBLEM,
   );
-  // Acting on the step settles its own rule, or a move it kept: the toast goes with the mark (docs/forms.md, "A step's own rule").
-  const settle = (e: React.FormEvent<HTMLFormElement>) => {
-    if (errors[STEP_PROBLEM] || errors[MOVE_PROBLEM])
-      toast.dismiss("recepcion");
-    onChange(e);
-  };
   const form = useRef<HTMLFormElement>(null);
   const router = useRouter();
   // The button that sent the step last (a step of the list, «Atrás», «Seguir»): «Guardar lo mío» sends it again.
@@ -231,30 +237,17 @@ export function StepForm({
   const [comparing, setComparing] = useState<StepValues | null>(null);
   // «Guardar lo mío»: the revision it saves over, sent with replace and stay.
   const [replacing, setReplacing] = useState<number | null>(null);
+  // Refused for itself over that save: each part offers what it leaves, while these fields stay.
+  const [judged, setJudged] = useState<{ over: unknown; damages: string }>();
   const [drawn, setDrawn] = useState(0);
   // The drawing the step opened with: another since is the vehicle's type changed under the person.
   const [opened] = useState(drawing);
-  // An answer whose typed values were let go («Usar lo de …»): the fields no longer follow it.
-  const [dropped, setDropped] = useState<unknown>(null);
-  const sent =
-    state?.ok === false && state !== dropped ? state.values : undefined;
+  const sent = standing?.ok === false ? standing.values : undefined;
   const v = asSent(base.initial, sent, STEP_FIELDS[step]);
   // On with someone saved, with a problem at its fields, or as it was sent.
   const brought = sent
     ? sent[BROUGHT] === "1"
     : !!(base.initial.broughtByName || base.initial.broughtByPhone);
-  // Refused because another save came first, over this step's own fields: the dialog answers, not a toast.
-  const conflict =
-    state?.ok === false &&
-    state.rowChanged &&
-    (!!waiting ||
-      (!sameStep(step, initial, base.initial) &&
-        !sameStep(step, meant(sent ?? {}), initial)));
-  const live = useHydrated();
-  // The list's fields with a place say their own problems; the zones' only before the scripts (the drawing has no place for them), «Sin daños visibles» always.
-  const refused = conflict
-    ? null
-    : refusalToast(state, shownFields(state, live));
   // What is typed, for the page drawn again once the draft is gone (ReceptionGone).
   const hold = () =>
     holdTyped(receptionId, {
@@ -277,20 +270,25 @@ export function StepForm({
     setDrawn((n) => n + 1);
     setDropped(state);
   };
-  // In the step's fields, or in a sheet of theirs (a zone's editor on a phone, drawn outside the form).
+  // In the step's fields, or in a panel of theirs (a part's editor, drawn outside the form).
   const within = (el: Element | null) =>
     !!el &&
     (!!fields.current?.contains(el) || !!el.closest("[data-step-fields]"));
-  // Someone is on the step's fields: the cursor in them, or a zone's editor open beside the drawing.
+  // As saved: nothing chosen or typed, a part's note without its damage neither.
+  const untouched = () =>
+    sameStep(step, valuesIn(form.current), base.initial) &&
+    !notedAlone(form.current);
+  // Someone is on the step's fields: the cursor in them, or a part's editor open.
   const editing = (el: Element | null) =>
-    within(el) || !!fields.current?.querySelector("[data-zone-editor]");
+    within(el) || !!document.querySelector("[data-zone-editor]");
   // What someone saved is what is here: the newer revision, and nothing to choose or save.
   const settled = (newer: { revision: number; initial: StepValues }) => {
     if (!sameStep(step, valuesIn(form.current), newer.initial)) return false;
     setBase(newer);
     setWaiting(null);
     setComparing(null);
-    kept.saved();
+    // A part's note without its damage is in neither, and still unsaved.
+    if (!notedAlone(form.current)) kept.saved();
     return true;
   };
   // A draft typed over an older save is back in its fields.
@@ -301,7 +299,6 @@ export function StepForm({
   // Another save of this draft reached the page (a live update, or a refused one).
   const arrived = useEffectEvent(() => {
     if (revision === base.revision || revision === waiting?.revision) return;
-    const mine = valuesIn(form.current);
     const other = otherOf(updatedBy, me);
     if (settled({ revision, initial })) return;
     if (sameStep(step, initial, base.initial)) {
@@ -311,7 +308,7 @@ export function StepForm({
       setComparing(null);
       return;
     }
-    const quiet = sameStep(step, mine, base.initial);
+    const quiet = untouched();
     // The cursor in one of its fields is someone editing: drawn again, the field would go from under it.
     if (quiet && !editing(document.activeElement)) {
       draw({ revision, initial });
@@ -328,11 +325,41 @@ export function StepForm({
   if (state !== answer) {
     setAnswer(state);
     setReplacing(null);
+    if (state?.ok) setJudged(undefined);
     if (state?.ok === false && state.rowChanged) {
       setComparing(meant(state.values ?? {}));
       if (waiting?.quiet) setWaiting({ ...waiting, quiet: false });
+    } else if (state?.ok === false && state.fieldErrors) {
+      setComparing(null);
+      if (replacing !== null && replacing === waiting?.revision)
+        setJudged({ over: base, damages: waiting.initial.damages });
     }
   }
+  // A refusal is said once (docs/forms.md, "A step's own rule"): by its dialog, or by its toast, whatever a later save brings.
+  const [saidBy, setSaidBy] = useState<{ answer: unknown; dialog: boolean }>();
+  const said = saidBy?.answer === state ? saidBy : undefined;
+  const changed = state?.ok === false && !!state.rowChanged;
+  // Another save is on the page and not read yet: `arrived` tells whether there is something to choose.
+  const unread = revision !== base.revision && revision !== waiting?.revision;
+  const asked = changed && !unread && !!waiting && !!comparing;
+  // Let go, a field's problem has nothing to say; another's (someone else saved, no connection) still does.
+  const moot = !standing && state?.ok === false && !!state.fieldErrors;
+  const live = useHydrated();
+  const refused =
+    state !== answer ||
+    moot ||
+    asked ||
+    said?.dialog ||
+    (changed && unread && !said)
+      ? null
+      : refusalToast(state, shownFields(state, live));
+  if (state === answer && (asked ? !said?.dialog : refused && !said))
+    setSaidBy({ answer: state, dialog: asked });
+  // Answered, what the toast says goes with it (docs/forms.md, "A step's own rule").
+  const settle = (e: React.FormEvent<HTMLFormElement>) => {
+    if (settles(fieldOf(e), errors, refused?.text)) toast.dismiss("recepcion");
+    onChange(e);
+  };
   const mineSent = useRef(false);
   useEffect(() => {
     if (!mineSent.current || !state) return;
@@ -348,16 +375,17 @@ export function StepForm({
   }, [drawn, kept]);
   const theirs = () => {
     leaveTo.current = null;
+    // Nothing of this person's is left to try again.
+    toast.dismiss("recepcion");
     if (waiting) draw(waiting);
   };
   const typed = () => {
-    if (waiting?.quiet && !sameStep(step, valuesIn(form.current), base.initial))
+    if (waiting?.quiet && !untouched())
       setWaiting({ ...waiting, quiet: false });
   };
   const left = (e: React.FocusEvent) => {
     if (!waiting?.quiet || editing(e.relatedTarget)) return;
-    if (!sameStep(step, valuesIn(form.current), base.initial))
-      return setWaiting({ ...waiting, quiet: false });
+    if (!untouched()) return setWaiting({ ...waiting, quiet: false });
     draw(waiting);
     setUpdated(updatedBy?.id === me ? null : waiting.other);
   };
@@ -382,11 +410,7 @@ export function StepForm({
     if (by !== leaveButton.current) leaveTo.current = null;
     const to =
       by?.getAttribute("name") === MOVE ? by.getAttribute("value") : null;
-    if (
-      to &&
-      replacing === null &&
-      sameStep(step, valuesIn(form.current), base.initial)
-    ) {
+    if (to && replacing === null && untouched()) {
       e.preventDefault();
       router.push(stepHref(receptionId, Number(to)));
       return;
@@ -412,7 +436,7 @@ export function StepForm({
       {refused ? (
         <AnswerToast {...refused} id="recepcion" stamp={state} />
       ) : (
-        state?.ok === false && <ToastGone id="recepcion" stamp={state} />
+        state && <ToastGone id="recepcion" stamp={state} />
       )}
       <input type="hidden" name="shopId" value={shopId} />
       <input type="hidden" name="receptionId" value={receptionId} />
@@ -498,6 +522,7 @@ export function StepForm({
           brought={brought}
           sent={sent}
           saved={base.initial}
+          judged={judged?.over === base ? judged.damages : undefined}
           errors={errors}
           setProblem={setProblem}
           drawing={drawing}
