@@ -1118,7 +1118,7 @@ export function Guide({ today }: { today: string }) {
           en un teléfono, las cuatro desde 1024 px. Cada uno lleva tres marcas
           de ejemplo.
         </Note>
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-y-10">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-10 xl:grid-cols-2">
           {DRAWING_NAMES.map(([drawing, name]) => (
             <figure key={drawing} className="max-w-3xl">
               <figcaption className="mb-3 text-app-heading font-bold">
