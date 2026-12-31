@@ -34,6 +34,16 @@ const phone = { width: 390, height: 844 };
 // Tests tagged @copy check wording only: Chromium runs them, WebKit skips them (docs/deploy.md §5.10).
 const COPY = /@copy/;
 
+// The team page's dialogs, the history's pages and live updates on a wide screen, on both engines.
+const wide = (device: "Desktop Chrome" | "Desktop Safari") => ({
+  testMatch: /(team-dialog|history|live|selects)\.spec/,
+  use: {
+    ...devices[device],
+    viewport: { width: 1440, height: 900 },
+    baseURL: server,
+  },
+});
+
 export default defineConfig({
   testDir: "./tests/auth-e2e",
   outputDir: "test-results/auth-e2e",
@@ -50,7 +60,22 @@ export default defineConfig({
   use: {
     trace: { mode: "retain-on-failure", screenshots: !!process.env.CI },
   },
+  // The slow specs run on the two wide screens, one at each end: CI's parts are cut by count (docs/deploy.md §5.10).
   projects: [
+    { name: "desktop-chromium", ...wide("Desktop Chrome") },
+    // A person's own actions, what a live signal fetches, the photos, the customer's link and its «Acepto», at phone size, on Chromium too (F2-F5, F2-I, F2-J, F2-J3).
+    {
+      name: "phone-chromium",
+      testMatch:
+        /(live-(actions|fetches|forms)|photos|customer-link|link-acceptance|link-code|erase|due-customers|customer-notice)\.spec/,
+      use: { ...devices["Pixel 7"], viewport: phone, baseURL: server },
+    },
+    {
+      name: "phone-webkit",
+      testIgnore: /(team-dialog|live)\.spec/,
+      grepInvert: COPY,
+      use: { ...devices["iPhone 15"], viewport: phone, baseURL: server },
+    },
     {
       name: "other-device",
       // Live updates and photos need the stack's Realtime and Storage, at 127.0.0.1, which this device cannot reach: the desktops and the phones run them.
@@ -67,31 +92,7 @@ export default defineConfig({
         },
       },
     },
-    {
-      name: "phone-webkit",
-      testIgnore: /(team-dialog|live)\.spec/,
-      grepInvert: COPY,
-      use: { ...devices["iPhone 15"], viewport: phone, baseURL: server },
-    },
-    // A person's own actions, what a live signal fetches, the photos, the customer's link and its «Acepto», at phone size, on Chromium too (F2-F5, F2-I, F2-J, F2-J3).
-    {
-      name: "phone-chromium",
-      testMatch:
-        /(live-(actions|fetches|forms)|photos|customer-link|link-acceptance|link-code|erase|due-customers|customer-notice)\.spec/,
-      use: { ...devices["Pixel 7"], viewport: phone, baseURL: server },
-    },
-    // The team page's dialogs, the history's pages and live updates on wide screens, on both engines.
-    ...(["Desktop Chrome", "Desktop Safari"] as const).map((device) => ({
-      name: device === "Desktop Chrome" ? "desktop-chromium" : "desktop-webkit",
-      testMatch: /(team-dialog|history|live|selects)\.spec/,
-      // Only WebKit skips the wording-only tests.
-      ...(device === "Desktop Safari" && { grepInvert: COPY }),
-      use: {
-        ...devices[device],
-        viewport: { width: 1440, height: 900 },
-        baseURL: server,
-      },
-    })),
+    { name: "desktop-webkit", grepInvert: COPY, ...wide("Desktop Safari") },
   ],
   webServer: {
     // The check refuses to start the app unless every value points to the local stack.
