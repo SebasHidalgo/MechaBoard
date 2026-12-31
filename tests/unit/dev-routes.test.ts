@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { devRoutesEnabled, isDevRoute } from "../../src/lib/dev-routes";
+import {
+  devRoutesEnabled,
+  isDevRoute,
+  isPrototype,
+  prototypeOpen,
+} from "../../src/lib/dev-routes";
 
 describe("dev routes", () => {
   it("are off without the flag", () => {
@@ -27,5 +32,16 @@ describe("dev routes", () => {
     expect(isDevRoute("/design/dibujos")).toBe(true);
     expect(isDevRoute("/designs")).toBe(false);
     expect(isDevRoute("/")).toBe(false);
+  });
+
+  it("F3's prototype is off in production alone", () => {
+    expect(isPrototype("/prototipo/f3/pizarra")).toBe(true);
+    expect(isPrototype("/prototipos")).toBe(false);
+    expect(prototypeOpen({ VERCEL_ENV: "production" })).toBe(false);
+    expect(
+      prototypeOpen({ VERCEL_ENV: "production", ENABLE_DEV_ROUTES: "1" }),
+    ).toBe(false);
+    expect(prototypeOpen({ VERCEL_ENV: "preview" })).toBe(true);
+    expect(prototypeOpen({})).toBe(true);
   });
 });

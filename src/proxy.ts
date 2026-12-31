@@ -1,6 +1,11 @@
 import { createServerClient } from "@supabase/ssr";
 import { type NextRequest, NextResponse } from "next/server";
-import { devRoutesEnabled, isDevRoute } from "@/lib/dev-routes";
+import {
+  devRoutesEnabled,
+  isDevRoute,
+  isPrototype,
+  prototypeOpen,
+} from "@/lib/dev-routes";
 import { CODE_COOKIE } from "@/server/auth/code-step";
 import {
   ADMIN_COOKIE,
@@ -60,8 +65,8 @@ export async function proxy(request: NextRequest) {
       path: path.replace(/^\/(invitacion|registro)\/.+$/, "/$1/:token"),
     });
   // Request-time gate: dev pages answer 404 unless the flag is on outside production.
-  if (isDevRoute(path)) {
-    if (!devRoutesEnabled())
+  if (isDevRoute(path) || isPrototype(path)) {
+    if (isPrototype(path) ? !prototypeOpen() : !devRoutesEnabled())
       return NextResponse.rewrite(new URL("/_dev-route-off", request.nextUrl), {
         status: 404,
       });
@@ -174,6 +179,8 @@ export const config = {
     "/dev/:path*",
     "/design",
     "/design/:path*",
+    "/prototipo",
+    "/prototipo/:path*",
     "/app",
     "/app/:path*",
     "/entrar",

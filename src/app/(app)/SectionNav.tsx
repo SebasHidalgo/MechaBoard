@@ -8,6 +8,7 @@ import {
   EnvelopeSimple,
   GearSix,
   House,
+  Kanban,
   ListChecks,
   Storefront,
 } from "@phosphor-icons/react/dist/ssr";
@@ -19,6 +20,7 @@ import { cn } from "@/lib/utils";
 // Icons by name: a server component cannot hand over a component.
 const ICONS = {
   home: House,
+  board: Kanban,
   customers: AddressBook,
   receive: CarProfile,
   settings: GearSix,
