@@ -4,7 +4,9 @@ import { signIn } from "../support/auth";
 import { arranged, stepUrl } from "../support/damages";
 import { drafted, running } from "../support/edit-forms";
 import { withoutLive } from "../support/live";
+import { pastGuard } from "../support/past-guard";
 import { expect, test } from "../support/test";
+import { toast } from "../support/toasts";
 
 // Someone else's save of the same reception's step (F2-F2, F2-K2; docs/forms.md): never lent to what was typed before it, and the focus back where it was. With Realtime out, so the server's refusal is what answers.
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
@@ -36,6 +38,7 @@ async function as(browser: Browser, scripts = true) {
   if (scripts) await withoutLive(page);
   return page;
 }
+const LO_SUYO = "Se guardó lo suyo sobre lo de la otra persona.";
 const said = () => `${t.owner.name} guardó este paso mientras usted escribía`;
 const notice = (page: Page) =>
   page.getByRole("status").filter({ hasText: said() });
@@ -367,6 +370,93 @@ test("a step's conflict closed and the very words of theirs typed: «Ver cambios
   await expect(notice(page)).toHaveCount(0);
   await expect(dialog(page)).toHaveCount(0);
   await expect(next(page)).toBeFocused();
+});
+
+// The comparison is open while they save another step: nothing of what it shows changed.
+for (const scripts of [true, false])
+  test(`«Guardar lo mío» saves at the first tap though another step was saved with the comparison open, ${scripts ? "with" : "without"} scripts (DANOS4)`, async ({
+    browser,
+  }) => {
+    const page = await as(browser, scripts);
+    const { id } = await stale(page, 3, scripts);
+    await next(page).click();
+    if (scripts) await expect(dialog(page)).toBeVisible();
+    else await expect(page).toHaveURL(/conflicto=1/);
+    await theirs(id, "odometer_km = 95678, odometer_unreadable = false");
+    await page.getByRole("button", { name: "Guardar lo mío" }).click();
+    await expect
+      .poll(() => saved(id))
+      .toMatchObject({ reported: "Lo mío", odometer_km: 95678 });
+    await expect(dialog(page)).toHaveCount(0);
+    await expect(page).toHaveURL(
+      new RegExp(
+        `recepcion=${id}&paso=3${scripts ? "" : "&aviso=recepcion-lo-suyo"}$`,
+      ),
+    );
+    await expect(
+      toast(page, "status", scripts ? "Se guardó lo suyo." : LO_SUYO),
+    ).toBeVisible();
+  });
+
+// A step left without its answer, as a move leaves it: a later step asks for it first.
+const unanswered = (id: string) =>
+  pastGuard(db, "receptions", ["receptions_guard"], (c) =>
+    c.query("UPDATE receptions SET reported = NULL WHERE id = $1", [id]),
+  );
+const REPORT_FIRST = "Primero anote lo que reporta el cliente, en el paso 3.";
+// The list of steps; on a phone its header opens it.
+async function go(page: Page, title: string) {
+  const list = page.getByRole("list", { name: "Pasos" });
+  const chosen = list.getByRole("button", { name: new RegExp(`^${title}`) });
+  if (!(await chosen.isVisible()))
+    await page.locator("summary", { hasText: /^Paso \d de 8/ }).click();
+  await chosen.click();
+}
+
+test("a refused «Seguir»'s message goes as the next one goes on: another step saved meanwhile, then nothing to choose (DANOS4)", async ({
+  browser,
+}) => {
+  const d = await draft(t);
+  const page = await as(browser);
+  await page.goto(stepUrl(d.id, 3));
+  await running(page);
+  await words(page).fill("Lo mío");
+  await theirs(d.id, "odometer_km = 95678, odometer_unreadable = false");
+  await next(page).click();
+  const message = toast(page, "alert", /^Alguien más guardó esta recepción/);
+  await expect(message).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`recepcion=${d.id}&paso=3$`));
+  await next(page).click();
+  await expect(page).toHaveURL(new RegExp(`recepcion=${d.id}&paso=4$`));
+  await expect(message).toHaveCount(0);
+});
+
+test("a refused «Seguir»'s message goes with its step: by the list, by «Atrás», out of the reception; step 8's too (DANOS4)", async ({
+  browser,
+}) => {
+  const d = await draft(t);
+  await unanswered(d.id);
+  const page = await as(browser);
+  const message = toast(page, "alert", REPORT_FIRST);
+  for (const [leave, to] of [
+    [() => go(page, "Qué reporta el cliente"), /&paso=3$/],
+    [
+      () => page.getByRole("button", { name: "Atrás", exact: true }).click(),
+      /&paso=3$/,
+    ],
+    [
+      () => page.getByRole("link", { name: "Salir", exact: true }).click(),
+      /\/app$/,
+    ],
+  ] as const) {
+    await page.goto(stepUrl(d.id, 4));
+    await running(page);
+    await next(page).click();
+    await expect(message).toBeVisible();
+    await leave();
+    await expect(page).toHaveURL(to);
+    await expect(message).toHaveCount(0);
+  }
 });
 
 for (const scripts of [true, false])

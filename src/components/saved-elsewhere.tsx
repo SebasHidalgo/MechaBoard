@@ -12,6 +12,7 @@ import { useKept } from "@/components/kept-form";
 import { SeeChanges } from "@/components/see-changes";
 import { buttonVariants } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
+import { toast } from "@/components/ui/toast";
 import {
   BASE,
   baseIn,
@@ -48,8 +49,10 @@ export function useSavedElsewhere<V extends FormValues>({
   page,
   state,
   pending,
+  toastId,
   values = (sent) => valuesIn(parts, sent),
   fields = (v) => v,
+  loose = () => false,
 }: {
   form: RefObject<HTMLFormElement | null>;
   parts: readonly FormPart<V>[];
@@ -61,9 +64,13 @@ export function useSavedElsewhere<V extends FormValues>({
   page: string;
   state: ActionResult<unknown> | null;
   pending: boolean;
-  // A form whose fields are not its values (a correction's marks): what it sends as values, and values as its fields.
+  // The form's own toast: a choice between the two answers it.
+  toastId: string;
+  // A form whose fields are not its values (a correction's marks): what it sends as values, and values as its fields, over what was sent.
   values?: (sent: Sent) => V;
-  fields?: (v: V) => Record<string, string>;
+  fields?: (v: V, sent: Sent) => Record<string, string>;
+  // Whether it holds something typed that is no value yet, and so still unsaved.
+  loose?: () => boolean;
 }) {
   const kept = useKept();
   const names = parts.flatMap((p) => p.fields);
@@ -116,7 +123,7 @@ export function useSavedElsewhere<V extends FormValues>({
     const { rows, also } = versus(typed);
     if (rows.length || also.length) return false;
     setDrawn(now);
-    kept.saved();
+    if (!loose()) kept.saved();
     return true;
   };
   const arrived = useEffectEvent(() => {
@@ -125,6 +132,11 @@ export function useSavedElsewhere<V extends FormValues>({
   // eslint-disable-next-line react-hooks/set-state-in-effect -- read off the fields, before the notice is painted
   useLayoutEffect(() => arrived(), [moved, kept.waiting, now.revision]);
   const compared = mine && moved ? versus(mine) : null;
+  // Drawn again from the newest save, with nothing left of what the last answer said.
+  const again = (typed?: Sent) => {
+    toast.dismiss(toastId);
+    kept.again(typed);
+  };
   // Sent and refused; drawn over the newer save by «Guardar lo mío», until it is answered.
   const sent =
     state?.ok === false ? state.values : state ? undefined : kept.typed;
@@ -133,7 +145,7 @@ export function useSavedElsewhere<V extends FormValues>({
     /** The fields' values as drawn. */
     drawn: at.values,
     /** What the form shows over them: what was sent, or this person's changes over the newer save. */
-    sent: came ? fields(came.merged) : sent,
+    sent: came ? fields(came.merged, sent ?? {}) : sent,
     /** The refusal is said here, never in a toast too. */
     said: refused && (!!came || moved),
     /** Sent with the form: what it was drawn from. */
@@ -206,8 +218,8 @@ export function useSavedElsewhere<V extends FormValues>({
                 "[type=submit]:not([hidden], [aria-hidden=true])",
               )
             }
-            onTheirs={() => kept.again()}
-            onMine={() => kept.again(fields(compared.merged))}
+            onTheirs={() => again()}
+            onMine={() => again(fields(compared.merged, mine ?? {}))}
           />
         )}
       </div>

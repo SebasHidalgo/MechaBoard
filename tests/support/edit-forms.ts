@@ -10,6 +10,8 @@ export type EditForm = {
   name: string;
   // Whose screen it is open on.
   me: "admin" | "reception";
+  // The live topic that tells it of the other's save (docs/realtime.md, "What's live").
+  topic: (t: Team) => string;
   // The dialog's and the notice's title.
   title: (t: Team) => string;
   /** What it edits, saved; its address, the other person's save, and what is saved now. */
@@ -63,6 +65,7 @@ export const EDIT_FORMS: EditForm[] = [
   {
     name: "«Editar cliente»",
     me: "reception",
+    topic: () => ":customers",
     title: (t) => `${t.owner.name} guardó este cliente mientras usted escribía`,
     async arrange(db, t) {
       const id = await db.customer(t, "Marta Ñ Antes");
@@ -96,6 +99,7 @@ export const EDIT_FORMS: EditForm[] = [
   {
     name: "«Editar vehículo»",
     me: "reception",
+    topic: () => ":customers",
     title: (t) =>
       `${t.owner.name} guardó este vehículo mientras usted escribía`,
     async arrange(db, t) {
@@ -132,6 +136,7 @@ export const EDIT_FORMS: EditForm[] = [
     name: "«Mi perfil»",
     me: "admin",
     // Only the person saves it: another tab of theirs.
+    topic: (t) => `person:${t.admin.id}`,
     title: () => "Otra pestaña suya guardó su perfil mientras usted escribía",
     async arrange(db, t) {
       // As the profile stores it: 8888-8888.
@@ -174,6 +179,7 @@ export const EDIT_FORMS: EditForm[] = [
   {
     name: "Ajustes",
     me: "admin",
+    topic: () => ":team",
     title: (t) =>
       `${t.owner.name} guardó los datos del taller mientras usted escribía`,
     async arrange(db, t) {
@@ -210,6 +216,7 @@ export const EDIT_FORMS: EditForm[] = [
   {
     name: "«Cambiar fecha estimada»",
     me: "reception",
+    topic: () => ":customers",
     title: (t) =>
       `${t.owner.name} guardó la fecha estimada mientras usted escribía`,
     async arrange(db, t) {
@@ -251,6 +258,7 @@ export const EDIT_FORMS: EditForm[] = [
   {
     name: "una corrección",
     me: "admin",
+    topic: () => ":customers",
     title: (t) => `${t.owner.name} guardó esta parte mientras usted escribía`,
     async arrange(db, t) {
       const id = await received(db, t);

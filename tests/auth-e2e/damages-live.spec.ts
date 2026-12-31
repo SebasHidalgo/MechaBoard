@@ -21,7 +21,8 @@ import {
 } from "../support/damages";
 import { fileOf } from "../support/drawing-files";
 import { receiveAsOwner } from "../support/received";
-import { presence } from "../support/live";
+import { drafted } from "../support/edit-forms";
+import { followLive, hears, presence } from "../support/live";
 import { markedBefore } from "../support/marked-before";
 import { expect, test } from "../support/test";
 import { toast } from "../support/toasts";
@@ -39,6 +40,7 @@ test.afterEach(async () => {
 });
 async function as(browser: Browser, who: Person, viewport = PHONE) {
   const context = await browser.newContext({ viewport });
+  followLive(context);
   opened.push(context);
   const page = await context.newPage();
   await signIn(page, who.email);
@@ -730,6 +732,199 @@ test("a correction's refused part, then «Usar lo de …»: the toast goes with 
     /Techo\s*Golpe/,
   ]);
   await expect(refusal).toHaveCount(0);
+});
+
+// A received reception's marks, being corrected by Lucía, with the hood dented here and a note on a part with no damage chosen when asked.
+async function correcting(browser: Browser, label: string, note?: string) {
+  const t = await team(label);
+  const d = await draft(t);
+  await receiveAsOwner(db, "id = $1", [d.id], {
+    set: `damages = '[{"zone":"front","kinds":["scratch"]}]'`,
+  });
+  const lucia = await as(browser, t.reception);
+  const open = async () => {
+    await lucia.goto(`/app/recepciones/${d.id}/corregir?paso=5`);
+    await expect(running(lucia)).toBeVisible();
+    await hears(lucia, ":customers");
+    await mark(lucia, "hood", "Capó", "Golpe");
+    if (!note) return;
+    // Typed in the list before the scripts; its refusal opens the list.
+    const field = part(lucia, "Maletero").getByRole("textbox");
+    await lucia.locator('[name="note_trunk"]').evaluate((f, v) => {
+      (f as HTMLInputElement).value = v;
+    }, note);
+    await lucia.getByRole("button", CORRECT).click();
+    await expect(field).toBeVisible();
+    await field.press("End");
+    await field.press("!");
+  };
+  const theirs = async (damages: object[]) =>
+    expect(
+      await written(
+        t.owner,
+        "UPDATE receptions SET damages = $2 WHERE id = $1 RETURNING id",
+        [d.id, JSON.stringify(damages)],
+        { "app.shop_id": t.shopId, "app.correcting": "on" },
+      ),
+    ).toBe(d.id);
+  return { t, id: d.id, lucia, open, theirs };
+}
+const part = (page: Page, name: string) =>
+  page.getByRole("group", { name, exact: true });
+const CORRECT = { name: "Guardar corrección" };
+const TRUNK_ALONE = "Maletero: elija qué daño tiene, o borre la nota.";
+
+test("a correction's marks saved the same by someone else: a note without its damage is still unsaved, and leaving asks (DANOS4)", async ({
+  browser,
+}) => {
+  const { lucia, open, theirs } = await correcting(
+    browser,
+    "mismos",
+    "Junto al logo",
+  );
+  await open();
+  const token = lucia.locator('input[name="formToken"]');
+  const before = await token.inputValue();
+  await theirs([
+    { zone: "hood", kinds: ["dent"] },
+    { zone: "front", kinds: ["scratch"] },
+  ]);
+  await expect(token).not.toHaveValue(before);
+  // The same marks: nothing to choose between.
+  await expect(lucia.getByRole("button", { name: "Ver cambios" })).toHaveCount(
+    0,
+  );
+  await expect(part(lucia, "Maletero").getByRole("textbox")).toHaveValue(
+    "Junto al logo!",
+  );
+  await lucia.getByRole("link", { name: "Cancelar" }).click();
+  await expect(
+    lucia.getByRole("dialog", { name: /^Tiene cambios sin guardar/ }),
+  ).toBeVisible();
+  await lucia.getByRole("button", { name: "Seguir editando" }).click();
+  await lucia.getByRole("button", CORRECT).click();
+  await expect(toast(lucia, "alert", TRUNK_ALONE)).toBeVisible();
+});
+
+test("«Guardar lo mío» in a correction with a note without its damage: refused at its part, never dropped (DANOS4)", async ({
+  browser,
+}) => {
+  const { id, lucia, open, theirs } = await correcting(
+    browser,
+    "suelta",
+    "Junto al logo",
+  );
+  await open();
+  await theirs([{ zone: "roof", kinds: ["scratch"] }]);
+  await lucia.getByRole("button", { name: "Ver cambios" }).click();
+  await lucia
+    .getByRole("dialog")
+    .getByRole("button", { name: "Guardar lo mío" })
+    .click();
+  const refusal = toast(lucia, "alert", TRUNK_ALONE);
+  await expect(refusal).toBeVisible();
+  await expect(part(lucia, "Maletero").getByRole("textbox")).toHaveValue(
+    "Junto al logo!",
+  );
+  expect((await saved(id)).damages).toEqual([
+    { zone: "roof", kinds: ["scratch"] },
+  ]);
+  await part(lucia, "Maletero").getByRole("textbox").fill("");
+  await expect(refusal).toHaveCount(0);
+  await lucia.getByRole("button", CORRECT).click();
+  await expect(lucia).toHaveURL(new RegExp(`/app/recepciones/${id}(\\?|$)`));
+  expect((await saved(id)).damages).toEqual([
+    { zone: "front", kinds: ["scratch"] },
+    { zone: "hood", kinds: ["dent"] },
+  ]);
+});
+
+test("«Guardar lo mío» in a correction with a damage of before that the other save took out: its part says so and offers its own, never dropped (DANOS4)", async ({
+  browser,
+}) => {
+  const { id, lucia, open, theirs } = await correcting(browser, "corriendo");
+  await markedBefore(db, id, [
+    { zone: "windshield", kind: "other", note: "Sin empaque" },
+  ]);
+  await open();
+  await theirs([{ zone: "roof", kinds: ["scratch"] }]);
+  await lucia.getByRole("button", { name: "Ver cambios" }).click();
+  const dialog = lucia.getByRole("dialog");
+  await expect(dialog).toContainText("Parabrisas: otro (Sin empaque)");
+  await dialog.getByRole("button", { name: "Guardar lo mío" }).click();
+  const refusal = toast(
+    lucia,
+    "alert",
+    "Parabrisas: elija los daños que esta parte ofrece.",
+  );
+  await expect(refusal).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  expect((await saved(id)).damages).toEqual([
+    { zone: "roof", kinds: ["scratch"] },
+  ]);
+  const glass = part(lucia, "Parabrisas");
+  await expect(glass.getByRole("checkbox")).toHaveCount(2);
+  await expect(glass.getByRole("textbox")).toHaveValue("Sin empaque");
+  await glass.locator("label").filter({ hasText: "Quebrado" }).click();
+  await expect(refusal).toHaveCount(0);
+  await lucia.getByRole("button", CORRECT).click();
+  await expect(lucia).toHaveURL(new RegExp(`/app/recepciones/${id}(\\?|$)`));
+  expect((await saved(id)).damages).toEqual([
+    { zone: "hood", kinds: ["dent"] },
+    { zone: "windshield", kinds: ["broken"], note: "Sin empaque" },
+  ]);
+});
+
+test("a damage of before that the other save took out, refused and answered: a reload brings back the answer, never that damage ticked again (DANOS4)", async ({
+  browser,
+}) => {
+  const t = await team("vuelta");
+  const d = await draft(t);
+  await markedBefore(db, d.id, [
+    { zone: "windshield", kind: "other", note: "Sin empaque" },
+  ]);
+  const lucia = await as(browser, t.reception);
+  await lucia.goto(stepUrl(d.id));
+  await expect(running(lucia)).toBeVisible();
+  await hears(lucia, `:reception:${d.id}`);
+  await mark(lucia, "hood", "Capó", "Golpe");
+  await written(
+    t.owner,
+    `UPDATE receptions SET damages = '[{"zone":"roof","kinds":["scratch"]}]' WHERE id = $1 RETURNING id`,
+    [d.id],
+  );
+  await lucia.getByRole("button", { name: "Ver cambios" }).click();
+  await lucia
+    .getByRole("dialog")
+    .getByRole("button", { name: "Guardar lo mío" })
+    .click();
+  const glass = lucia.locator('[name^="kind_windshield-"]');
+  await expect(glass).toHaveCount(2);
+  // Nothing touched since the refusal.
+  await drafted(lucia, "base_judged");
+  await lucia.reload();
+  await expect(running(lucia)).toBeVisible();
+  await expect(marked(lucia).getByRole("listitem")).toHaveText([
+    /Capó\s*Golpe/,
+  ]);
+  await expect(glass).toHaveCount(2);
+  await mark(lucia, "windshield", "Parabrisas", "Quebrado");
+  const mine = [/Capó\s*Golpe/, /Parabrisas\s*Quebrado · Sin empaque/];
+  await expect(marked(lucia).getByRole("listitem")).toHaveText(mine);
+  await drafted(lucia, JSON.stringify(["kind_windshield-broken", "1", true]));
+  await lucia.reload();
+  await expect(running(lucia)).toBeVisible();
+  await expect(marked(lucia).getByRole("listitem")).toHaveText(mine);
+  await lucia.getByRole("button", { name: "Ver cambios" }).click();
+  await lucia
+    .getByRole("dialog")
+    .getByRole("button", { name: "Guardar lo mío" })
+    .click();
+  await expect(toast(lucia, "status", "Se guardó lo suyo.")).toBeVisible();
+  expect((await saved(d.id)).damages).toEqual([
+    { zone: "hood", kinds: ["dent"] },
+    { zone: "windshield", kinds: ["broken"], note: "Sin empaque" },
+  ]);
 });
 
 test("a refusal answered with «Usar lo de …», or read in its dialog, is not said again at the other person's next save", async ({

@@ -219,6 +219,51 @@ export function readingShown(r: {
 
 export type Missing = { n: 3 | 4 | 5 | 6 | 7; what: string };
 
+/** A required step before this one, left without its answer (R8; F2-G2, F2-H3): the refusal's code, and what it says. */
+export const EARLIER = {
+  2: {
+    code: "recepcion.orden",
+    said: "Primero confirme el cliente, en el paso 2.",
+  },
+  3: {
+    code: "recepcion.reporte",
+    said: "Primero anote lo que reporta el cliente, en el paso 3.",
+  },
+  4: {
+    code: "recepcion.lectura",
+    said: "Primero anote el kilometraje y el combustible, en el paso 4.",
+  },
+  5: {
+    code: "recepcion.danos",
+    said: "Primero anote los daños, en el paso 5.",
+  },
+  6: {
+    code: "recepcion.pertenencias",
+    said: "Primero anote las pertenencias, en el paso 6.",
+  },
+  7: {
+    code: "recepcion.fotos",
+    said: "Primero tome las fotos, o marque que no se pudieron tomar, en el paso 7.",
+  },
+} as const;
+export const ERASED_OWNER =
+  "El dueño de este vehículo fue borrado. Cámbielo en este paso antes de seguir.";
+/** Every refusal that is about the rest of the reception, not the step's own fields: it stops being true from elsewhere. */
+export const STOPS: readonly string[] = [
+  ERASED_OWNER,
+  ...Object.values(EARLIER).map((e) => e.said),
+];
+/** What stops «Seguir» on a step now, whatever its own fields hold, as its refusal says it. */
+export function stopOf(
+  d: Parameters<typeof missingOf>[0] & { owner: { erased: boolean } },
+  step: number,
+) {
+  if (step > 2 && d.step < 2) return EARLIER[2].said;
+  if (d.owner.erased) return ERASED_OWNER;
+  const [first] = missingOf({ ...d, step: step - 1 });
+  return first ? EARLIER[first.n].said : null;
+}
+
 /** The required steps a draft saved without their answer (R8, F2-H3), and what each lacks; the steps not reached yet come in their turn. */
 export function missingOf(d: {
   step: number;

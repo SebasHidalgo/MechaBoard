@@ -1161,6 +1161,43 @@ test("without scripts, step 2 with its owner erased: the step's refusal is said 
   ).toHaveCount(1);
 });
 
+test("a «Seguir» refused for its owner erased: the message goes once the owner is changed, on the same step (DANOS4)", async ({
+  page,
+}) => {
+  const t = await team("cambiado");
+  const ana = await customer(t, "Ana Ñ Borrada");
+  await customer(t, "Luis Ñ Después");
+  const car = await vehicle(t, ana, "BÑT491");
+  await written(
+    t,
+    "UPDATE customers SET erased_at = now() WHERE id = $1 RETURNING id",
+    [ana],
+  );
+  const draft = await written(
+    t,
+    "INSERT INTO receptions (shop_id, vehicle_id) VALUES ($1, $2) RETURNING id",
+    [t.shopId, car],
+  );
+  await signIn(page, t.reception.email);
+  await page.goto(`/app/recibir?recepcion=${draft}&paso=2`);
+  const owner = page.getByRole("region", { name: "¿De quién es ahora?" });
+  await owner
+    .getByRole("searchbox", { name: "Buscar al nuevo dueño" })
+    .fill("luis");
+  await owner.getByRole("button", { name: /Luis Ñ Después/ }).click();
+  await next(page);
+  const message = toast(
+    page,
+    "alert",
+    /^El dueño de este vehículo fue borrado/,
+  );
+  await expect(message).toBeVisible();
+  await page.getByRole("button", { name: "Cambiar dueño" }).click();
+  await expect(toast(page, "status", "Dueño cambiado.")).toBeVisible();
+  await expect(page).toHaveURL(STEP(2));
+  await expect(message).toHaveCount(0);
+});
+
 test("two saves of one step: the second asks which stays; the owner changed from step 2; a draft discarded", async ({
   browser,
 }) => {

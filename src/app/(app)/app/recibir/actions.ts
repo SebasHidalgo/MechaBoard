@@ -6,9 +6,12 @@ import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { z } from "zod";
 import { acceptanceErrors } from "@/lib/acceptance";
+import { baseIn } from "@/lib/form-changes";
 import { PHOTO_MESSAGES } from "@/lib/photos";
 import {
   conflictHref,
+  EARLIER,
+  ERASED_OWNER,
   GONE_PAGE,
   LAST_STEP,
   LEAVE,
@@ -27,6 +30,7 @@ import {
   meant,
   sameStep,
   STEP_FIELDS,
+  type StepValues,
 } from "@/lib/step-values";
 import { Refusal, shopAction } from "@/server/actions/build";
 import { logUnexpected } from "@/server/log";
@@ -46,6 +50,8 @@ import { valuesOf } from "./parts";
 
 // Receiving a vehicle (F2-F): each step saves the draft on the server; a refusal says each at its field, before the scripts too.
 
+// How many other saves in a row a step goes over by itself: each one lands between a read and its write.
+const RETRIES = 5;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const sent = z.record(z.string(), z.string());
 
@@ -53,21 +59,8 @@ const CHANGED =
   "Alguien más guardó esta recepción mientras usted la tenía abierta. Revise cómo quedó y guarde de nuevo.";
 const REDRAWN =
   "El tipo del vehículo cambió, y su dibujo es otro. Revise los daños y guarde de nuevo.";
-const ERASED =
-  "El dueño de este vehículo fue borrado. Cámbielo en este paso antes de seguir.";
 const RECEIVED =
   "Otra persona ya recibió este vehículo. Lo que usted escribió no se guardó.";
-// A required step before this one, left without its answer (R8; F2-G2, F2-H3).
-const EARLIER: Record<string, string> = {
-  "recepcion.orden": "Primero confirme el cliente, en el paso 2.",
-  "recepcion.reporte": "Primero anote lo que reporta el cliente, en el paso 3.",
-  "recepcion.lectura":
-    "Primero anote el kilometraje y el combustible, en el paso 4.",
-  "recepcion.danos": "Primero anote los daños, en el paso 5.",
-  "recepcion.pertenencias": "Primero anote las pertenencias, en el paso 6.",
-  "recepcion.fotos":
-    "Primero tome las fotos, o marque que no se pudieron tomar, en el paso 7.",
-};
 // A move to a step the list never offered (F2-I3): only a stale or forged page sends one.
 const AHEAD =
   "Ese paso todavía no se puede abrir: siga en orden, con «Seguir».";
@@ -127,11 +120,11 @@ function refuse(codes: string[], why?: string): never {
       tone: "warning",
     });
   if (codes.includes("cliente.borrado"))
-    throw new Refusal(ERASED, { reason: "cliente.borrado" });
+    throw new Refusal(ERASED_OWNER, { reason: "cliente.borrado" });
   if (codes.includes("recepcion.adelante"))
     throw new Refusal(AHEAD, { reason: "recepcion.adelante" });
-  const earlier = Object.keys(EARLIER).find((c) => codes.includes(c));
-  if (earlier) throw new Refusal(EARLIER[earlier], { reason: earlier });
+  const earlier = Object.values(EARLIER).find((e) => codes.includes(e.code));
+  if (earlier) throw new Refusal(earlier.said, { reason: earlier.code });
   // The page is drawn again as the received reception's notice, what was typed beside it.
   if (codes.includes("recepcion.recibida"))
     throw new Refusal(RECEIVED, {
@@ -233,37 +226,35 @@ export const saveStepAction = shopAction(
     const to = stepOf(form[MOVE]);
     const leaving = form[LEAVE] === "1";
     const moving = to !== null || leaving;
-    let answer = await saveStep(ctx, id, step, form, {
-      replacing: form.replace === "1",
-      moving,
-    });
+    const replacing = form.replace === "1";
+    let answer = await saveStep(ctx, id, step, form, { replacing, moving });
     const noScripts = !(await headers()).has("next-action");
     const changed = (a: typeof answer) =>
       !a.ok && a.codes.includes("recepcion.cambio");
     const stale = (a: typeof answer) => changed(a) && noScripts;
-    if (changed(answer) && isFormStep(step)) {
+    // No conflict, so saved over the newer revision: theirs is the very same, or another step, this one as the page drew it, or as the comparison showed it. Again for a save that lands in between.
+    for (
+      let tries = 0;
+      tries < RETRIES && changed(answer) && isFormStep(step);
+      tries++
+    ) {
       const d = await draftById(ctx, id);
-      const base = Object.fromEntries(
-        STEP_FIELDS[step].map((f) => [f, form[`base_${f}`]]),
+      if (!d) break;
+      const theirs = valuesOf(d);
+      const same = sameStep(step, meant(form), theirs);
+      // With the scripts «Seguir» stays, as the page shows what changed; a move goes where the person chose, and «Guardar lo mío» saves.
+      const base =
+        noScripts || moving || replacing
+          ? baseIn<StepValues>(form, STEP_FIELDS[step])
+          : null;
+      if (!same && !(base && sameStep(step, theirs, base))) break;
+      answer = await saveStep(
+        ctx,
+        id,
+        step,
+        { ...form, revision: String(d.revision) },
+        { moving, replacing: replacing && !same },
       );
-      // No conflict, so saved over the newer revision: theirs is the very same, or another step, this one as the page drew it.
-      const theirs = d && valuesOf(d);
-      // With the scripts «Seguir» stays, as the page shows what changed; a move goes where the person chose.
-      const untouched =
-        (noScripts || moving) &&
-        Object.values(base).every((v) => v !== undefined);
-      if (
-        theirs &&
-        (sameStep(step, meant(form), theirs) ||
-          (untouched && sameStep(step, theirs, base)))
-      )
-        answer = await saveStep(
-          ctx,
-          id,
-          step,
-          { ...form, revision: String(d.revision) },
-          { moving },
-        );
     }
     // Without scripts, what was typed waits on the conflict's own page; never in the address or a cookie (docs/forms.md).
     if (stale(answer) && isFormStep(step)) {

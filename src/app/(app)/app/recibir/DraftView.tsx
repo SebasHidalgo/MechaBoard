@@ -12,6 +12,7 @@ import { belongingFields, belongingsFrom } from "@/lib/belongings";
 import { phoneShown } from "@/lib/customer-display";
 import { LIMITS } from "@/lib/customers";
 import { damageFields, damagesFrom, zoneLabel } from "@/lib/damage";
+import { BASE } from "@/lib/form-changes";
 import { removalForm } from "@/lib/photos";
 import {
   GONE_PAGE,
@@ -30,6 +31,7 @@ import {
   stepHref,
   stepOf,
   stepsOf,
+  stopOf,
   TO_RECIBIR,
 } from "@/lib/reception";
 import {
@@ -187,6 +189,7 @@ export async function DraftView({
             ? { text: d.lastVisit.reported, at: dayOf.format(d.lastVisit.at) }
             : null
         }
+        stop={stopOf(d, step)}
         drawing={d.drawing}
         damagesLeft={d.damagesLeft}
         photos={
@@ -460,6 +463,15 @@ async function Conflict({
           {hidden("replace", "1")}
           {hidden("stay", "1")}
           {step === 5 && hidden("drawing", d.drawing)}
+          {/* As shown above: another step's save meanwhile is no conflict. */}
+          {STEP_FIELDS[step].map((f) => (
+            <input
+              key={f}
+              type="hidden"
+              name={`${BASE}${f}`}
+              value={theirs[f]}
+            />
+          ))}
           {/* What was typed, «Lo trae otra persona» on with it. */}
           {step === 2 &&
             (mine.broughtByName || mine.broughtByPhone) &&

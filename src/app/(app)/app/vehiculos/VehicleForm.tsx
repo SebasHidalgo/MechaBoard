@@ -170,6 +170,7 @@ export function VehicleForm({
     page: `/app/vehiculos/${vehicleId}/editar`,
     state,
     pending,
+    toastId: "vehiculo",
   });
   // The lists go with the vehicle as drawn: a live fetch brings others.
   const [catalog] = useState(lists);

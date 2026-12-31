@@ -56,6 +56,7 @@ export function EstimateForm({
     page: estimateHref(receptionId),
     state,
     pending,
+    toastId: "fecha",
     values: (typed) => estimateTyped(typed, today),
     fields: estimateSent,
   });

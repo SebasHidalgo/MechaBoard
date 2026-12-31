@@ -177,6 +177,7 @@ export function CustomerForm({
     page: `/app/clientes/${customerId}/editar`,
     state,
     pending,
+    toastId: "cliente",
   });
   const { drawn, sent } = elsewhere;
   const v: CustomerValues = sent

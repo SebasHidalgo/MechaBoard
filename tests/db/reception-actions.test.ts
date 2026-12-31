@@ -29,7 +29,23 @@ const fake = vi.hoisted(() => ({
   },
   scripts: true,
   jar: new Map<string, string>(),
+  // Someone else's save as the action reads the draft again.
+  between: null as null | (() => Promise<unknown>),
 }));
+vi.mock("@/server/modules/receptions/receptions", async (original) => {
+  const real =
+    await original<typeof import("@/server/modules/receptions/receptions")>();
+  return {
+    ...real,
+    draftById: async (...asked: Parameters<typeof real.draftById>) => {
+      const d = await real.draftById(...asked);
+      const save = fake.between;
+      fake.between = null;
+      await save?.();
+      return d;
+    },
+  };
+});
 vi.mock("@/server/auth/session", async (original) => ({
   ...(await original<typeof import("@/server/auth/session")>()),
   requireShopSession: async () => fake.session,
@@ -1010,6 +1026,93 @@ describe("moving between the steps (F2-I3)", () => {
       else expect(landing(answer)).toBe(`${to(id, 3)}&conflicto=1`);
       expect((await draft(id)).reported).toBe("Lo de la otra persona.");
     }
+  });
+
+  // «Guardar lo mío» as the comparison sends it: over the save it showed (base_), on the step or going where the person chose.
+  const mineOver = (
+    id: string,
+    shown: Awaited<ReturnType<typeof draft>>,
+    fields: Record<string, string>,
+  ) =>
+    saved(id, 3, {
+      revision: String(shown.revision),
+      base_reported: valuesOf(shown).reported,
+      replace: "1",
+      stay: "1",
+      ...fields,
+    });
+  const trail = async (vehicleId: string) =>
+    (
+      await owner.query(
+        "SELECT detail FROM membership_events WHERE vehicle_id = $1 AND action = 'reception.replaced' ORDER BY seq",
+        [vehicleId],
+      )
+    ).rows.map((r) => r.detail);
+
+  it("«Guardar lo mío» saves at once though another step was saved while the two were compared, with or without scripts, from «Seguir» or a move (DANOS4)", async () => {
+    const id = await at6();
+    for (const scripts of [true, false])
+      for (const go of [{}, { ir: "8" }, { salir: "1" }] as Record<
+        string,
+        string
+      >[]) {
+        fake.scripts = scripts;
+        as("admin");
+        await saved(id, 3, { reported: "Lo de la otra persona." });
+        const shown = await draft(id);
+        const before = await trail(shown.vehicle.id);
+        // The comparison is open: another step is saved, twice.
+        await saved(id, 4, { odometer: "3000", fuel: "1" });
+        await saved(id, 6, { nothingLeft: "1", belongingsNote: "Nada." });
+        const mine = `Lo mío: ${scripts} ${Object.keys(go)}.`;
+        as("reception");
+        const answer = await mineOver(id, shown, { reported: mine, ...go });
+        if (go.ir) expect(landing(answer)).toBe(to(id, 8));
+        else if (scripts) expect(answer).toMatchObject({ ok: true });
+        else if (!go.salir)
+          expect(landing(answer)).toBe(`${to(id, 3)}&aviso=recepcion-lo-suyo`);
+        const now = await draft(id);
+        expect(now.reported).toBe(mine);
+        // What was saved meanwhile stays.
+        expect(now).toMatchObject({ odometerKm: 3000, fuel: 1 });
+        expect(await trail(shown.vehicle.id)).toEqual([...before, "reported"]);
+      }
+  });
+
+  it("«Guardar lo mío» saves though a third save lands between its read and its write", async () => {
+    const id = await at6();
+    await saved(id, 3, { reported: "Lo de la otra persona." });
+    const shown = await draft(id);
+    await saved(id, 4, { odometer: "3000", fuel: "1" });
+    fake.between = () => saved(id, 6, { nothingLeft: "1" });
+    expect(await mineOver(id, shown, { reported: "Lo mío." })).toMatchObject({
+      ok: true,
+    });
+    expect(fake.between).toBeNull();
+    expect((await draft(id)).reported).toBe("Lo mío.");
+  });
+
+  it("«Guardar lo mío» never goes over a save of its own step the comparison did not show, nor from a page that does not say what it showed", async () => {
+    const id = await at6();
+    await saved(id, 3, { reported: "Lo de la otra persona." });
+    const shown = await draft(id);
+    await saved(id, 3, { reported: "Lo segundo de la otra." });
+    expect(await mineOver(id, shown, { reported: "Lo mío." })).toMatchObject({
+      ok: false,
+      rowChanged: true,
+    });
+    const again = await draft(id);
+    expect(again.reported).toBe("Lo segundo de la otra.");
+    await saved(id, 4, { odometer: "3000", fuel: "1" });
+    expect(
+      await saved(id, 3, {
+        revision: String(again.revision),
+        reported: "Lo mío.",
+        replace: "1",
+        stay: "1",
+      }),
+    ).toMatchObject({ ok: false, rowChanged: true });
+    expect((await draft(id)).reported).toBe("Lo segundo de la otra.");
   });
 });
 

@@ -272,6 +272,14 @@ export function AnswerToast({
     if (settled(seed.current)) return;
     store.push({ variant, text, id, ...(reload && { action: RELOAD }) });
   }, [fresh, from, stamp, variant, text, id, reload]);
+  // What did not work goes with the page it was said on, however the person leaves it.
+  useEffect(() => {
+    if (autoCloses(variant)) return;
+    const here = address();
+    return () => {
+      if (address() !== here) store.dismiss(id ?? text);
+    };
+  }, [variant, text, id]);
   if (hydrated) return null;
   return <SeedToast ref={seed} variant={variant} text={text} />;
 }
@@ -297,6 +305,7 @@ function useOnce(answer: unknown[]) {
   };
 }
 
+const address = () => location.pathname + location.search;
 // The address drops an answer once it has shown: neither a reload nor Back shows it again.
 function forget(params: readonly string[]) {
   const url = new URL(window.location.href);

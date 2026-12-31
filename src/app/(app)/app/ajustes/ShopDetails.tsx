@@ -51,6 +51,7 @@ export function ShopDetails({
     page: "/app/ajustes",
     state,
     pending,
+    toastId: "taller",
   });
   const initial = elsewhere.drawn;
   const defaults = asSent(initial, elsewhere.sent);

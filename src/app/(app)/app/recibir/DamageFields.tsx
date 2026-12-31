@@ -38,6 +38,7 @@ import {
   kindField,
   kindLabel,
   kindsLabel,
+  loneNotes,
   type Mark,
   NO_DAMAGE,
   noteField,
@@ -77,16 +78,8 @@ function typedIn(root: ParentNode | null) {
 export const damagesIn = (form: HTMLFormElement | null) =>
   damagesText(typedDamages(typedIn(form)));
 /** Whether a part has a note and no damage yet: unsaved, and no mark. */
-export function notedAlone(form: HTMLFormElement | null) {
-  const typed = typedIn(form);
-  const marked = typedDamages(typed)?.map((m) => noteField(m.zone)) ?? [];
-  return Object.keys(typed).some(
-    (name) =>
-      name.startsWith(noteField("")) &&
-      typed[name].trim() &&
-      !marked.includes(name),
-  );
-}
+export const notedAlone = (form: HTMLFormElement | null) =>
+  Object.keys(loneNotes(typedIn(form))).length > 0;
 
 /** Marks written into a step's fields: what was marked in a draft that went (F2-F3); the ones with a damage of before, which this one's parts no longer offer, stay out whole and come back in words. */
 export function putDamages(form: HTMLFormElement | null, text: string) {

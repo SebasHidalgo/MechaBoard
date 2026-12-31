@@ -388,6 +388,31 @@ export function typedDamages(
   return marks.length ? marks : form[NO_DAMAGE] === "1" ? [] : null;
 }
 
+/** The notes of parts with no damage chosen: no mark yet, and still typed. */
+export function loneNotes(form: Record<string, string | undefined>) {
+  const marked = checked(form);
+  return Object.fromEntries(
+    Object.entries(form).flatMap(([name, note]) => {
+      const zone = /^note_([a-z_]+)$/.exec(name)?.[1];
+      return zone && note?.trim() && !marked.has(zone) ? [[name, note]] : [];
+    }),
+  );
+}
+
+/** The chosen damages that no part of the drawing offers over these marks, as their fields: one of before, taken out since. */
+export const notOffered = (
+  drawing: Drawing,
+  was: Damages,
+  form: Record<string, string | undefined>,
+) =>
+  [...checked(form)].flatMap(([zone, kinds]) =>
+    DRAWINGS[drawing].includes(zone)
+      ? kindsIn(kinds)
+          .filter((k) => !offered(drawing, zone, was).includes(k))
+          .map((k) => ({ zone, name: kindField(zone, k) }))
+      : [],
+  );
+
 // A mark as stored: before DANOS3, one `kind` each; those are read for ever.
 function markFrom(v: unknown): Mark | null {
   if (!v || typeof v !== "object") return null;

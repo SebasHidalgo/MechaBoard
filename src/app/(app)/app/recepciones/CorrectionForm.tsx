@@ -9,7 +9,13 @@ import { AnswerToast, ToastGone, toast } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
 import { asSent } from "@/lib/as-sent";
 import { correctHref, type Correctable } from "@/lib/corrections";
-import type { Drawing } from "@/lib/damage";
+import {
+  damagesFrom,
+  type Drawing,
+  kindField,
+  loneNotes,
+  notOffered,
+} from "@/lib/damage";
 import { STEP_PROBLEM } from "@/lib/reception";
 import {
   STEP_FIELDS,
@@ -22,6 +28,7 @@ import {
 import { staleSafe } from "@/lib/stale-action";
 import { fieldOf, useFieldErrors } from "@/lib/use-field-errors";
 import { useHydrated } from "@/lib/use-hydrated";
+import { notedAlone } from "../recibir/DamageFields";
 import {
   linked,
   settles,
@@ -72,9 +79,19 @@ export function CorrectionForm({
     page: correctHref(receptionId, step),
     state,
     pending,
+    toastId: "correccion",
     values: meant,
-    fields: asFields,
+    fields: (v, typed) => ({ ...asFields(v), ...loneNotes(typed) }),
+    loose: () => notedAlone(form.current),
   });
+  // Marks this person kept that no part offers now: sent once, for the save to say so at the part, never dropped in silence.
+  const told = state?.ok === false ? state.fieldErrors : undefined;
+  const unoffered =
+    step === 5 && sent
+      ? notOffered(drawing, damagesFrom(drawn.damages), sent).filter(
+          ({ zone }) => !told?.[kindField(zone)],
+        )
+      : [];
   const v = asSent(drawn, sent, STEP_FIELDS[step]);
   const brought = sent
     ? sent[BROUGHT] === "1"
@@ -97,14 +114,16 @@ export function CorrectionForm({
       {refused ? (
         <AnswerToast {...refused} id="correccion" stamp={state} />
       ) : (
-        // Drawn again («Usar lo de …»), its last refusal's goes too.
-        !state?.ok && <ToastGone id="correccion" stamp={state} />
+        state?.ok === false && <ToastGone id="correccion" stamp={state} />
       )}
       <input type="hidden" name="shopId" value={shopId} />
       <input type="hidden" name="receptionId" value={receptionId} />
       <input type="hidden" name="step" value={step} />
       <input type="hidden" name="formToken" value={formToken} />
       {hidden}
+      {unoffered.map(({ name }) => (
+        <input key={name} type="hidden" name={name} value="1" />
+      ))}
       {comparison}
       <fieldset disabled={pending} className="grid gap-6">
         <StepFields

@@ -46,14 +46,21 @@ export function arranged(db: pg.Pool) {
       );
     return { shopId, owner, admin, reception, mechanic };
   }
-  // As the database's owner, by someone of the shop (the trail's actor).
-  async function written(by: Person, sql: string, params: unknown[]) {
+  // As the database's owner, by someone of the shop (the trail's actor), with the settings the server gives it.
+  async function written(
+    by: Person,
+    sql: string,
+    params: unknown[],
+    settings: Record<string, string> = {},
+  ) {
     const client = await db.connect();
     try {
       await client.query("BEGIN");
-      await client.query("SELECT set_config('app.profile_id', $1, true)", [
-        by.id,
-      ]);
+      for (const setting of Object.entries({
+        "app.profile_id": by.id,
+        ...settings,
+      }))
+        await client.query("SELECT set_config($1, $2, true)", setting);
       const { rows } = await client.query<{ id: string }>(sql, params);
       await client.query("COMMIT");
       return rows[0]?.id;

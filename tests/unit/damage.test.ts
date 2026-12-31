@@ -19,8 +19,10 @@ import {
   kindLabel,
   kindsLabel,
   kindsOf,
+  loneNotes,
   NO_DAMAGE,
   noteField,
+  notOffered,
   offered,
   storedDamages,
   typedDamages,
@@ -537,5 +539,36 @@ describe("what the database stored", () => {
     expect(damagesShown(marks)).toBe(
       "Frente: quebrado\nTecho: otro (hundido)\nLlanta delantera izquierda: golpe",
     );
+  });
+});
+
+describe("what a form holds beside its marks", () => {
+  it("is the notes of parts with no damage chosen", () => {
+    expect(
+      loneNotes({
+        "kind_hood-dent": "1",
+        note_hood: "Junto a la insignia",
+        note_trunk: " Junto al logo ",
+        note_roof: "  ",
+        note_front: "",
+        [NO_DAMAGE]: "1",
+      }),
+    ).toEqual({ note_trunk: " Junto al logo " });
+  });
+
+  it("is the damages of before that no part offers over the marks saved now", () => {
+    const form = {
+      "kind_hood-dent": "1",
+      "kind_windshield-other": "1",
+      "kind_windshield-broken": "1",
+      // A part of another drawing is said by the step's own notice.
+      "kind_bed-other": "1",
+    };
+    expect(notOffered("car", [], form)).toEqual([
+      { zone: "windshield", name: "kind_windshield-other" },
+    ]);
+    expect(
+      notOffered("car", [{ zone: "windshield", kinds: ["other"] }], form),
+    ).toEqual([]);
   });
 });

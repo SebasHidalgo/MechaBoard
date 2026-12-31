@@ -17,9 +17,11 @@ import { yearOn } from "@/lib/calendar";
 import { NOTICE } from "@/lib/customer-notice";
 import { phoneShown, vehicleLine } from "@/lib/customer-display";
 import { isCorrectable, type Part, VOID_REASON_MAX } from "@/lib/corrections";
+import { BASE } from "@/lib/form-changes";
 import { phoneE164, plateKey } from "@/lib/normalize";
 import {
   BROUGHT_BY_MAX,
+  EARLIER,
   FUEL_UNREADABLE,
   IN_PROGRESS_MAX,
   kmOf,
@@ -609,13 +611,6 @@ function fieldsOf(
 }
 
 // A required step before `before` saved without its answer, on the drawing the vehicle has now (R8; F2-G2, F2-H3): its refusal's code.
-const EARLIER = {
-  3: "recepcion.reporte",
-  4: "recepcion.lectura",
-  5: "recepcion.danos",
-  6: "recepcion.pertenencias",
-  7: "recepcion.fotos",
-} as const;
 function earlierMissing(
   d: {
     photos: { slot: PhotoSlot }[];
@@ -638,7 +633,7 @@ function earlierMissing(
     belongings: storedBelongings(d.belongings),
     guided: guidedOf(d.photos),
   });
-  return first && EARLIER[first.n];
+  return first && EARLIER[first.n].code;
 }
 
 /** One writer at a time per reception, before any row it reads or locks: a draft's saves, receiving, discarding and its photos (bootstrap.sql, app.hold_reception). */
@@ -660,7 +655,7 @@ function asDrawn(step: FormStep, form: Form) {
   const base: Partial<StepValues> = {};
   const typed: Partial<StepValues> = {};
   for (const f of STEP_FIELDS[step]) {
-    const drawn = form[`base_${f}`];
+    const drawn = form[`${BASE}${f}`];
     if (drawn === undefined) return false;
     base[f] = drawn;
     typed[f] = LISTS[f]?.(form) ?? form[f] ?? "";

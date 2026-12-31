@@ -54,6 +54,7 @@ export function ProfileForm({
     page: "/app/perfil",
     state,
     pending,
+    toastId: "perfil",
   });
   // The role's choice is a field only while it shows; then everything else is a toast.
   const fields = options
