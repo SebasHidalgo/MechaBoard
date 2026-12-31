@@ -7,11 +7,24 @@ export type ToastSpec = {
   text: string;
   // One per answer: a later answer with the same id replaces it. Defaults to the text.
   id?: string;
+  // «Recargar»: about the app, whatever the page and the form that heard it.
   action?: { label: string; run: () => void };
 };
 
 // `at`: the page it was said on, for one that stays until it is closed and is about that page.
 export type Toast = ToastSpec & { id: string; key: number; at?: string };
+
+// One for all of them.
+const APP = "version-nueva";
+// What a search writes in the address as it is typed: still the same page.
+const TYPED = ["q", "buscar"];
+/** The page an address is of: another choice, step or answer in it is another. */
+export function pageOf({ pathname, search }: Pick<URL, "pathname" | "search">) {
+  const said = new URLSearchParams(search);
+  for (const name of TYPED) said.delete(name);
+  said.sort();
+  return `${pathname}?${said}`;
+}
 
 const AUTO_CLOSE_MS = 5000;
 export const autoCloses = (variant: ToastVariant) =>
@@ -53,12 +66,13 @@ export function createToastStore() {
       return () => void listeners.delete(listener);
     },
     push(spec: ToastSpec, at?: string) {
-      const id = spec.id ?? spec.text;
+      if (spec.action && spec.id) dismiss(spec.id);
+      const id = spec.action ? APP : (spec.id ?? spec.text);
       const next: Toast = {
         ...spec,
         id,
         key: ++keys,
-        ...(!autoCloses(spec.variant) && { at }),
+        ...(!spec.action && !autoCloses(spec.variant) && { at }),
       };
       toasts = toasts.some((t) => t.id === id)
         ? toasts.map((t) => (t.id === id ? next : t))

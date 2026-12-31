@@ -1021,7 +1021,6 @@ export function Guide({ today }: { today: string }) {
             variant="outline"
             onClick={() =>
               toast.warning(STALE_VERSION, {
-                id: "version-nueva",
                 action: {
                   label: "Recargar",
                   run: () => window.location.reload(),

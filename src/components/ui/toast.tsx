@@ -22,6 +22,7 @@ import { createPortal } from "react-dom";
 import {
   autoCloses,
   createToastStore,
+  pageOf,
   type Toast,
   type ToastSpec,
   type ToastVariant,
@@ -33,18 +34,7 @@ import { cn } from "@/lib/utils";
 
 // Answers to what a person asked for (docs/design-system.md, "Messages").
 const store = createToastStore();
-// A page: its path, and a reception's step. A search, a choice or an answer in the address is the same page.
-const page = () => {
-  const said = new URLSearchParams(location.search);
-  return [
-    location.pathname,
-    said.get("recepcion") ?? "",
-    said.get("paso") ?? "",
-  ].join(" ");
-};
-// One that offers «Recargar» is about the app, whatever the page.
-const say = (spec: ToastSpec) =>
-  store.push(spec, spec.action ? undefined : page());
+const say = (spec: ToastSpec) => store.push(spec, pageOf(location));
 
 type Options = Pick<ToastSpec, "id" | "action">;
 const show =
@@ -191,7 +181,7 @@ const none: Toast[] = [];
 // Tells the store of each page the person comes to.
 function WithItsPage() {
   const now = `${usePathname()}?${useSearchParams()}`;
-  useEffect(() => store.leave(page()), [now]);
+  useEffect(() => store.leave(pageOf(location)), [now]);
   return null;
 }
 

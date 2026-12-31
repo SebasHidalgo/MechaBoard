@@ -19,7 +19,6 @@ const NO_ANSWER = "No pudimos guardar el cambio. Intente de nuevo.";
 export function staleToast() {
   reportStale();
   toast.warning(STALE_VERSION, {
-    id: "version-nueva",
     action: { label: "Recargar", run: () => window.location.reload() },
   });
 }

@@ -1187,7 +1187,7 @@ test("a «Seguir» refused for its owner erased: the message goes once the owner
     /^El dueño de este vehículo fue borrado/,
   );
   await expect(message).toBeVisible();
-  // The search and the choice go in the address, on the same page: still so, still said.
+  // The search goes in the address, on the same page: still so, still said.
   const owner = page.getByRole("region", { name: "¿De quién es ahora?" });
   await owner
     .getByRole("searchbox", { name: "Buscar al nuevo dueño" })
@@ -1195,10 +1195,6 @@ test("a «Seguir» refused for its owner erased: the message goes once the owner
   await expect(page).toHaveURL(/[?&]q=luis/);
   await expect(message).toBeVisible();
   await owner.getByRole("button", { name: /Luis Ñ Después/ }).click();
-  await expect(
-    page.getByRole("button", { name: "Cambiar dueño" }),
-  ).toBeVisible();
-  await expect(message).toBeVisible();
   await page.getByRole("button", { name: "Cambiar dueño" }).click();
   await expect(toast(page, "status", "Dueño cambiado.")).toBeVisible();
   await expect(page).toHaveURL(STEP(2));
