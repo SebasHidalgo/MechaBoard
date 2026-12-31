@@ -184,6 +184,20 @@ describe("the CI workflow", () => {
     expect(shards).toMatch(/name: auth-e2e-traces-\$\{\{ matrix\.shard \}\}/);
   });
 
+  // Playwright cuts the shards by count, in the projects' order.
+  it("keeps the two slow wide screens at the ends of the sign-in projects", () => {
+    const config = readFileSync("playwright.auth.config.ts", "utf8");
+    const projects = config.slice(config.indexOf("\n  projects: ["));
+    const names = [...projects.matchAll(/\bname: "([\w-]+)"/g)].map(
+      ([, n]) => n,
+    );
+    expect(names).toHaveLength(5);
+    expect([names[0], names[4]]).toEqual([
+      "desktop-chromium",
+      "desktop-webkit",
+    ]);
+  });
+
   // The required check keeps its name: it passes only when checks passed and every shard did, or a docs-only change skipped them.
   it("gathers the shards in the auth-e2e check", () => {
     const gate = job("auth-e2e");
