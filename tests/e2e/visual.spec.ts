@@ -8,16 +8,24 @@ test.skip(
 
 test.use({ reducedMotion: "reduce" });
 
+const PIXELS = {
+  animations: "disabled",
+  caret: "hide",
+  maxDiffPixelRatio: 0.01,
+} as const;
+
 // Only the living guide: the landing changes too often for a pixel baseline.
-for (const path of ["/design"]) {
-  test(`visual ${path}`, async ({ page }) => {
-    await page.goto(path, { waitUntil: "networkidle" });
-    await page.evaluate(() => document.fonts.ready);
-    await expect(page).toHaveScreenshot({
-      fullPage: true,
-      animations: "disabled",
-      caret: "hide",
-      maxDiffPixelRatio: 0.01,
-    });
-  });
-}
+test.beforeEach(async ({ page }) => {
+  await page.goto("/design", { waitUntil: "networkidle" });
+  await page.evaluate(() => document.fonts.ready);
+});
+
+// The drawings apart: with them the page is 20 000 px tall, and one picture of it takes CI longer than an assertion lasts.
+test("visual /design", async ({ page }) => {
+  await page.locator("#dibujos").evaluate((el) => (el.style.display = "none"));
+  await expect(page).toHaveScreenshot({ fullPage: true, ...PIXELS });
+});
+
+test("visual /design, the drawings", async ({ page }) => {
+  await expect(page.locator("#dibujos")).toHaveScreenshot(PIXELS);
+});
