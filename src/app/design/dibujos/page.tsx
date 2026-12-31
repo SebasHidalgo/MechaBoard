@@ -5,7 +5,7 @@ import { devRoutesEnabled } from "@/lib/dev-routes";
 import { Drawings } from "./Drawings";
 
 export const metadata: Metadata = {
-  title: "Dibujos · Sistema de diseño",
+  title: "Dibujos",
   robots: { index: false, follow: false },
 };
 

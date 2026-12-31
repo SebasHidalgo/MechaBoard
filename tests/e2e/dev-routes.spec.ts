@@ -23,10 +23,11 @@ test.describe("dev routes without the flag", () => {
 test("the guide answers with the flag, its drawings on a page of their own", async ({
   page,
 }) => {
-  const drawings = page.locator("[data-drawing]");
   await page.goto("/design");
-  await expect(drawings).toHaveCount(0);
+  await expect(page.locator("[data-corner]")).toHaveCount(0);
   await page.getByRole("link", { name: "Ver los diez dibujos" }).click();
   await expect(page).toHaveURL(/\/design\/dibujos$/);
-  await expect(drawings).toHaveCount(10);
+  await expect(page.locator("[data-drawing]:has([data-corner])")).toHaveCount(
+    10,
+  );
 });
