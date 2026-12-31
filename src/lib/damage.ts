@@ -307,17 +307,13 @@ export const damageFields = (damages: Damages): Record<string, string> =>
 const trimmed = (v: string | undefined) => (v ?? "").trim();
 const mark = (zone: string, kinds: DamageKind[], note: string): Mark =>
   note ? { zone, kinds, note } : { zone, kinds };
-// A part's one damage as a page of before DANOS3, still open, sends it: danos3-followup takes this out (docs/deploy.md, 5.1).
-const FIELD_BEFORE = /^kind_([a-z_]{1,40})$/;
 // The checkboxes a form has checked, by part.
 function checked(form: Record<string, string | undefined>) {
   const parts = new Map<string, string[]>();
   for (const [name, value] of Object.entries(form)) {
-    const sent = trimmed(value);
-    if (!sent) continue;
-    const [, zone, kind = sent] =
-      FIELD.exec(name) ?? FIELD_BEFORE.exec(name) ?? [];
-    if (zone) parts.set(zone, [...(parts.get(zone) ?? []), kind]);
+    const [, zone, kind] = FIELD.exec(name) ?? [];
+    if (zone && trimmed(value))
+      parts.set(zone, [...(parts.get(zone) ?? []), kind]);
   }
   return parts;
 }

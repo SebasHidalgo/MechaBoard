@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Role } from "@/shared/permissions";
 import { as } from "./support/contexts";
 import { teamShop } from "./support/team";
+import { markedBefore, type OldMark } from "../support/marked-before";
 import { mobile, plateOf } from "../support/unique";
 
 // A received reception's corrections and its voiding (docs/f2.md, R12, F2-H2): who may, until when, what is recorded, and what never changes.
@@ -295,6 +296,22 @@ describe("correcting a received reception (F2-H2)", () => {
     ).toBe("23514");
     expect(await update("owner", r.id, "damages = NULL")).toBe("23514");
     expect(await corrections(r.id)).toEqual([]);
+  });
+
+  it("keeps a mark in the shape of before DANOS3 as it was received, beside a new one, and takes no other in that shape", async () => {
+    const r = await received();
+    const old: OldMark = { zone: "windshield", kind: "other", note: "Raya" };
+    await markedBefore(owner, r.id, [old]);
+    const marks = (damages: unknown) =>
+      update("owner", r.id, "damages = $2::jsonb", [JSON.stringify(damages)]);
+    for (const bad of [
+      [{ ...old, note: "Raya larga" }],
+      [old, { zone: "roof", kind: "dent" }],
+    ])
+      expect(await marks(bad), JSON.stringify(bad)).toBe("23514");
+    const both = [old, { zone: "roof", kinds: ["dent"] }];
+    expect(await marks(both)).toEqual([{ id: r.id }]);
+    expect((await row(r.id)).damages).toEqual(both);
   });
 });
 
