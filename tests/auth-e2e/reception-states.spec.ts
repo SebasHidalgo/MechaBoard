@@ -5,6 +5,7 @@ import { arranged } from "../support/damages";
 import { linked } from "../support/link-code";
 import { receiveAsOwner } from "../support/received";
 import { expect, test } from "../support/test";
+import { pastGuard } from "../support/past-guard";
 
 // What each state of a reception offers on its page, and what each action's address says once it may not (docs/f2.md, "What each state allows", F2-K2). The server's and the database's refusals: tests/db/reception-states.test.ts.
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
@@ -73,23 +74,12 @@ test("received and pending offer every action; voided or with its customer erase
   const erased = await received();
   const waiting = (await linked(arrange, t)).id;
   // Only a member voids: written here as the screen leaves it.
-  const client = await db.connect();
-  try {
-    await client.query("BEGIN");
-    await client.query(
-      "ALTER TABLE receptions DISABLE TRIGGER receptions_guard",
-    );
-    await client.query(
+  await pastGuard(db, "receptions", ["receptions_guard"], (c) =>
+    c.query(
       "UPDATE receptions SET status = 'voided', void_reason = 'Por error.', voided_at = now(), voided_by = $2 WHERE id = $1",
       [voided, t.owner.id],
-    );
-    await client.query(
-      "ALTER TABLE receptions ENABLE TRIGGER receptions_guard",
-    );
-    await client.query("COMMIT");
-  } finally {
-    client.release();
-  }
+    ),
+  );
   await erase(erased);
   await erase(waiting);
 

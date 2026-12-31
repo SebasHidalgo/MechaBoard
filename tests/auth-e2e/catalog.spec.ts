@@ -7,6 +7,7 @@ import { shots } from "../support/shots";
 import { withoutLive } from "../support/live";
 import { toast } from "../support/toasts";
 import { mobile, serial, stamp } from "../support/unique";
+import { pastGuard } from "../support/past-guard";
 
 // The catalog by type (F2-G3; docs/f2.md, "The catalog"): Tipo → Marca → Modelo, the shop's makes first, a type change, a vehicle off its type, the cache, small answers, no scripts.
 const NO_SCRIPTS = "**/_next/static/chunks/**/*.js";
@@ -69,28 +70,10 @@ const vehicle = (
     [s.shopId, owner, `ÑC${serial()}`, type, make, model],
   );
 // A vehicle saved before its make or model left its type: written past the guard, as a catalog load keeps one (tools/db/catalog-loader.mjs).
-async function offType(id: string, type: string) {
-  const client = await db.connect();
-  try {
-    await client.query("BEGIN");
-    await client.query(
-      "ALTER TABLE vehicles DISABLE TRIGGER vehicles_guard, DISABLE TRIGGER vehicles_log",
-    );
-    await client.query("UPDATE vehicles SET type = $2 WHERE id = $1", [
-      id,
-      type,
-    ]);
-    await client.query(
-      "ALTER TABLE vehicles ENABLE TRIGGER vehicles_guard, ENABLE TRIGGER vehicles_log",
-    );
-    await client.query("COMMIT");
-  } catch (e) {
-    await client.query("ROLLBACK").catch(() => {});
-    throw e;
-  } finally {
-    client.release();
-  }
-}
+const offType = (id: string, type: string) =>
+  pastGuard(db, "vehicles", ["vehicles_guard", "vehicles_log"], (c) =>
+    c.query("UPDATE vehicles SET type = $2 WHERE id = $1", [id, type]),
+  );
 const saved = (id: string) =>
   db
     .query(

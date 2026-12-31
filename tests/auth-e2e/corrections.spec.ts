@@ -9,6 +9,7 @@ import { crDayIn, typeEstimate } from "../support/pickers";
 import { receiveAsOwner } from "../support/received";
 import { expect, test } from "../support/test";
 import { toast } from "../support/toasts";
+import { pastGuard } from "../support/past-guard";
 
 // Correcting and voiding a received reception (F2-H2; docs/f2.md, R12): each role, reception's day, the histories, no scripts, by keyboard; live in live.spec.ts.
 const NO_SCRIPTS = "**/_next/static/chunks/**/*.js";
@@ -35,24 +36,13 @@ async function received(label: string) {
   return { t, id: d.id, vehicle: d.vehicle };
 }
 // Received yesterday in Costa Rica, as only the database's owner can set it.
-async function receivedYesterday(id: string) {
-  const c = await db.connect();
-  try {
-    await c.query("BEGIN");
-    await c.query("ALTER TABLE receptions DISABLE TRIGGER receptions_guard");
-    await c.query(
+const receivedYesterday = (id: string) =>
+  pastGuard(db, "receptions", ["receptions_guard"], (c) =>
+    c.query(
       "UPDATE receptions SET received_at = received_at - interval '1 day' WHERE id = $1",
       [id],
-    );
-    await c.query("ALTER TABLE receptions ENABLE TRIGGER receptions_guard");
-    await c.query("COMMIT");
-  } catch (e) {
-    await c.query("ROLLBACK").catch(() => {});
-    throw e;
-  } finally {
-    c.release();
-  }
-}
+    ),
+  );
 const row = (id: string) =>
   db
     .query("SELECT * FROM receptions WHERE id = $1", [id])

@@ -11,6 +11,7 @@ import { shots } from "../support/shots";
 import { expect, test } from "../support/test";
 import { toast } from "../support/toasts";
 import { mobile, stamp, testIp } from "../support/unique";
+import { pastGuard } from "../support/past-guard";
 
 // Accepting through the link (docs/f2.md, R14, F2-J3, F2-J4): received «por enlace», pending; the customer's code, then «Acepto», once; voided, expired, erased; live, Inicio's list, no scripts.
 const NO_SCRIPTS = "**/_next/static/chunks/**/*.js";
@@ -655,26 +656,12 @@ test("an expired link is replaced through «Reenviar enlace», and the new one a
   const lucia = await as(browser, t.reception);
   const old = await makeLink(lucia, id);
   // Expired, as only the database's owner can set it.
-  const c = await db.connect();
-  try {
-    await c.query("BEGIN");
-    await c.query(
-      "ALTER TABLE reception_links DISABLE TRIGGER reception_links_guard",
-    );
-    await c.query(
+  await pastGuard(db, "reception_links", ["reception_links_guard"], (c) =>
+    c.query(
       "UPDATE reception_links SET expires_at = now() - interval '1 minute' WHERE reception_id = $1",
       [id],
-    );
-    await c.query(
-      "ALTER TABLE reception_links ENABLE TRIGGER reception_links_guard",
-    );
-    await c.query("COMMIT");
-  } catch (e) {
-    await c.query("ROLLBACK").catch(() => {});
-    throw e;
-  } finally {
-    c.release();
-  }
+    ),
+  );
   const { first: page } = await guest(browser);
   await page.goto(old);
   await expect(
