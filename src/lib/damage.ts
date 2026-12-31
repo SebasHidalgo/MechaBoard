@@ -493,6 +493,16 @@ export function notedOver(
   return noted.some((m, i) => m.note !== marks?.[i].note) ? noted : null;
 }
 
+/** The notes typed alone on parts these marks leave alone, as their fields; null when there is none. */
+export function notesLeft(
+  marks: Damages,
+  form: Record<string, string | undefined>,
+) {
+  const marked = new Set(marks?.map((m) => noteField(m.zone)));
+  const left = Object.entries(loneNotes(form)).filter(([f]) => !marked.has(f));
+  return left.length ? Object.fromEntries(left) : null;
+}
+
 /** The chosen damages that no part of the drawing offers over these marks, as their fields: one of before, taken out since. */
 export const notOffered = (
   drawing: Drawing,

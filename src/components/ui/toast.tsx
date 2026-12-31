@@ -33,8 +33,18 @@ import { cn } from "@/lib/utils";
 
 // Answers to what a person asked for (docs/design-system.md, "Messages").
 const store = createToastStore();
-const address = () => location.pathname + location.search;
-const say = (spec: ToastSpec) => store.push(spec, address());
+// A page: its path, and a reception's step. A search, a choice or an answer in the address is the same page.
+const page = () => {
+  const said = new URLSearchParams(location.search);
+  return [
+    location.pathname,
+    said.get("recepcion") ?? "",
+    said.get("paso") ?? "",
+  ].join(" ");
+};
+// One that offers «Recargar» is about the app, whatever the page.
+const say = (spec: ToastSpec) =>
+  store.push(spec, spec.action ? undefined : page());
 
 type Options = Pick<ToastSpec, "id" | "action">;
 const show =
@@ -178,10 +188,10 @@ function StoreToast({ toast: t }: { toast: Toast }) {
 
 const none: Toast[] = [];
 
-// Told of each address the person comes to.
+// Tells the store of each page the person comes to.
 function WithItsPage() {
   const now = `${usePathname()}?${useSearchParams()}`;
-  useEffect(() => store.leave(address()), [now]);
+  useEffect(() => store.leave(page()), [now]);
   return null;
 }
 

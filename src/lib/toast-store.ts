@@ -10,7 +10,7 @@ export type ToastSpec = {
   action?: { label: string; run: () => void };
 };
 
-// `at`: the address it was said on, for one that stays until it is closed.
+// `at`: the page it was said on, for one that stays until it is closed and is about that page.
 export type Toast = ToastSpec & { id: string; key: number; at?: string };
 
 const AUTO_CLOSE_MS = 5000;

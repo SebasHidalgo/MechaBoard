@@ -21,7 +21,7 @@ import {
 } from "../support/damages";
 import { fileOf } from "../support/drawing-files";
 import { receiveAsOwner } from "../support/received";
-import { drafted } from "../support/edit-forms";
+import { drafted, running as scripted } from "../support/edit-forms";
 import { followLive, hears, presence } from "../support/live";
 import { markedBefore } from "../support/marked-before";
 import { pastGuard } from "../support/past-guard";
@@ -906,29 +906,45 @@ test("the same without scripts: the page shows the two notes, and saves the one 
   expect((await saved(id)).damages[1].note).toBe("Junto al logo");
 });
 
-test("a correction with only a lone note, then «Usar lo de …»: their marks, and the note still there to answer (DANOS4)", async ({
+test("a correction with only lone notes, then «Usar lo de …»: their marks and their note, and the note on a part they left alone still there, sent by nobody (DANOS4)", async ({
   browser,
 }) => {
   const { t, id, lucia, theirs } = await correcting(browser, "sigue");
   await lucia.goto(`/app/recepciones/${id}/corregir?paso=5`);
   await expect(running(lucia)).toBeVisible();
   await hears(lucia, ":customers");
-  const field = await noteAlone(lucia, "Junto al logo");
-  await theirs([{ zone: "roof", kinds: ["scratch"] }]);
+  const trunk = await noteAlone(lucia, "Junto al logo");
+  const roof = part(lucia, "Techo").getByRole("textbox");
+  await roof.fill("Mi nota del techo");
+  await theirs(ANAS);
   await lucia.getByRole("button", { name: "Ver cambios" }).click();
   await lucia
     .getByRole("dialog")
     .getByRole("button", { name: `Usar lo de ${t.owner.name}` })
     .click();
   await expect(marked(lucia).getByRole("listitem")).toHaveText([
-    /Techo\s*Rayón/,
+    /Frente\s*Rayón/,
+    /Maletero\s*Golpe/,
   ]);
-  await expect(field).toHaveValue("Junto al logo!");
+  await expect(trunk).toHaveValue("Lo de Ana");
+  await expect(roof).toHaveValue("Mi nota del techo");
+  // Only drawn: leaving asks, and nothing is refused before the person sends it.
+  await lucia.getByRole("link", { name: "Cancelar" }).click();
+  await lucia
+    .getByRole("dialog", { name: /^Tiene cambios sin guardar/ })
+    .getByRole("button", { name: "Seguir editando" })
+    .click();
+  const refusal = toast(
+    lucia,
+    "alert",
+    "Techo: elija qué daño tiene, o borre la nota.",
+  );
+  await expect(refusal).toHaveCount(0);
   await lucia.getByRole("button", CORRECT).click();
-  await expect(toast(lucia, "alert", TRUNK_ALONE)).toBeVisible();
+  await expect(refusal).toBeVisible();
 });
 
-test("step 8 refused for a step left without its answer: the message goes once someone else answers it (DANOS4)", async ({
+test("step 8 refused for a step left without its answer: the message goes once someone else answers it, and is not said again before the next try (DANOS4)", async ({
   browser,
 }) => {
   const t = await team("pasoocho");
@@ -939,13 +955,16 @@ test("step 8 refused for a step left without its answer: the message goes once s
     [d.id],
   );
   const lucia = await as(browser, t.reception);
+  // Out from the start: a join replays what came just before the page, and would fetch what this leaves unanswered.
   const live = await channel(lucia);
-  await lucia.goto(stepUrl(d.id, 8));
-  await hears(lucia, `:reception:${d.id}`);
   await live.cut();
-  await pastGuard(db, "receptions", ["receptions_guard"], (c) =>
-    c.query("UPDATE receptions SET belongings = NULL WHERE id = $1", [d.id]),
-  );
+  await lucia.goto(stepUrl(d.id, 8));
+  await scripted(lucia);
+  const unanswered = () =>
+    pastGuard(db, "receptions", ["receptions_guard"], (c) =>
+      c.query("UPDATE receptions SET belongings = NULL WHERE id = $1", [d.id]),
+    );
+  await unanswered();
   await lucia
     .getByText("El cliente revisó y está de acuerdo", { exact: true })
     .click();
@@ -962,8 +981,16 @@ test("step 8 refused for a step left without its answer: the message goes once s
     [d.id],
   );
   live.mend();
+  await hears(lucia, `:reception:${d.id}`);
   await expect(message).toHaveCount(0);
   await expect(lucia).toHaveURL(stepUrl(d.id, 8));
+
+  // Its reason back, the page says what is missing, and the old refusal stays gone.
+  const missing = lucia.getByText("Antes de recibir, complete estos pasos");
+  await expect(missing).toHaveCount(0);
+  await unanswered();
+  await expect(missing).toBeVisible();
+  await expect(message).toHaveCount(0);
 });
 
 test("«Guardar lo mío» in a correction with a damage of before that the other save took out: its part says so and offers its own, never dropped (DANOS4)", async ({

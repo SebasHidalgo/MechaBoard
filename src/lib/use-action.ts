@@ -15,7 +15,7 @@ import type { ActionResult } from "@/shared/result";
 // The server's own words for a change that did not go through (src/server/modules/shops/messages.ts).
 const NO_ANSWER = "No pudimos guardar el cambio. Intente de nuevo.";
 
-// The page is from an older version: a toast that stays until the person reloads.
+// The app is from an older version: a toast that stays, on every page, until the person reloads.
 export function staleToast() {
   reportStale();
   toast.warning(STALE_VERSION, {

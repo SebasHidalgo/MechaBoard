@@ -16,6 +16,7 @@ import {
   damagesText,
   loneNotes,
   notedOver,
+  notesLeft,
   notOffered,
 } from "@/lib/damage";
 import { STEP_PROBLEM } from "@/lib/reception";
@@ -93,6 +94,12 @@ export function CorrectionForm({
       return noted ? { ...mine, damages: damagesText(noted) } : mine;
     },
     fields: (v, typed) => ({ ...asFields(v), ...loneNotes(typed) }),
+    // Notes alone are all this person typed: the ones on parts they did not mark are answered later.
+    stays: (typed, was, theirs) => {
+      if (step !== 5 || !sameStep(step, meant(typed), was)) return;
+      const left = notesLeft(damagesFrom(theirs.damages), typed);
+      return left ? { ...asFields(theirs), ...left } : undefined;
+    },
     loose: () => notedAlone(form.current),
   });
   // Marks this person kept that no part offers now: sent once, for the save to say so at the part, never dropped in silence.

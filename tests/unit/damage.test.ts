@@ -24,6 +24,7 @@ import {
   NO_DAMAGE,
   noteField,
   notedOver,
+  notesLeft,
   notOffered,
   offered,
   storedDamages,
@@ -741,6 +742,16 @@ describe("what a form holds beside its marks", () => {
     expect(notedOver(theirs, { note_hood: "Lo de Ana " })).toBeNull();
     expect(notedOver(theirs, { note_trunk: "Lo mío" })).toBeNull();
     expect(notedOver(null, { note_hood: "Lo mío" })).toBeNull();
+  });
+
+  it("stays on the parts someone else's marks leave alone", () => {
+    const theirs: Mark[] = [
+      { zone: "hood", kinds: ["dent"], note: "Lo de Ana" },
+    ];
+    const form = { note_hood: "Lo mío", note_trunk: "Junto al logo" };
+    expect(notesLeft(theirs, form)).toEqual({ note_trunk: "Junto al logo" });
+    expect(notesLeft([], form)).toEqual(form);
+    expect(notesLeft(theirs, { note_hood: "Lo mío" })).toBeNull();
   });
 
   it("is the damages of before that no part offers over the marks saved now", () => {

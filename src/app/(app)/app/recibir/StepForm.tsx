@@ -26,7 +26,6 @@ import { BASE, baseIn } from "@/lib/form-changes";
 import {
   LEAVE,
   MOVE,
-  noLongerSo,
   STEP_FORM,
   STEP_PROBLEM,
   stepHref,
@@ -59,6 +58,7 @@ import {
   StepFields,
 } from "./StepFields";
 import { holdTyped, sentTyped, takeTyped } from "./carried";
+import { useNoLongerSo } from "./use-no-longer-so";
 import { write } from "./write";
 
 const JUDGED = `${BASE}judged`;
@@ -360,11 +360,10 @@ export function StepForm({
   const unread = revision !== base.revision && revision !== waiting?.revision;
   const asked = changed && !unread && !!waiting && !!comparing;
   // Let go, a field's problem has nothing to say; another's (someone else saved, no connection) still does.
+  const noLongerSo = useNoLongerSo(state, stop);
   const moot =
-    state?.ok === false &&
-    ((!standing && !!state.fieldErrors) ||
-      // An earlier step answered since, or the owner changed: by someone else, or here.
-      noLongerSo(state.error, stop));
+    // An earlier step answered since, or the owner changed: by someone else, or here.
+    noLongerSo || (state?.ok === false && !standing && !!state.fieldErrors);
   const live = useHydrated();
   const refused =
     state !== answer ||

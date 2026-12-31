@@ -212,9 +212,11 @@ export function DamageFields({
   const last = useRef<string | null>(null);
   const sheet = useRef<HTMLDivElement>(null);
   const { pending } = useFormStatus();
-  // The list opened before the scripts stays open with them, until the person closes it.
+  // The list opened before the scripts stays open with them, until the person closes it; a note with no damage shows only there.
   const list = useRef<HTMLDetailsElement>(null);
-  const [listed, setListed] = useState(false);
+  const [listed, setListed] = useState(
+    () => Object.keys(loneNotes(fields)).length > 0,
+  );
   useLayoutEffect(() => {
     if (list.current?.open) setListed(true);
   }, []);

@@ -24,7 +24,6 @@ import {
 } from "@/lib/acceptance";
 import { refusalToast } from "@/lib/answer";
 import { LIMITS } from "@/lib/customers";
-import { noLongerSo } from "@/lib/reception";
 import { staleSafe } from "@/lib/stale-action";
 import { useFieldErrors } from "@/lib/use-field-errors";
 import { useHydrated } from "@/lib/use-hydrated";
@@ -32,6 +31,7 @@ import { useEmailTwin } from "../clientes/email-twin";
 import { ActionBar } from "./ActionBar";
 import { receiveReceptionAction } from "./actions";
 import { sentTyped } from "./carried";
+import { useNoLongerSo } from "./use-no-longer-so";
 
 const SHOWN = ["via", "agreed", "acceptedBy", "email"];
 // Each way's own part, shown by the choice, the same before the scripts.
@@ -98,10 +98,8 @@ export function AcceptanceForm({
       setStale(cause);
     }
   }, [reviewed]);
-  const refused =
-    state?.ok === false && noLongerSo(state.error, stop)
-      ? null
-      : refusalToast(state, SHOWN);
+  const noLongerSo = useNoLongerSo(state, stop);
+  const refused = noLongerSo ? null : refusalToast(state, SHOWN);
   const emailTwin = useEmailTwin(shopId);
 
   const said = (name: string) =>
