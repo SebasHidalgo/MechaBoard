@@ -17,6 +17,7 @@ import {
   WarningOctagon,
   X,
 } from "@phosphor-icons/react/dist/ssr";
+import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
 import { menuPanel, menuRow } from "@/app/(app)/PersonMenu";
 import { BoardCard } from "@/components/domain/board-card";
@@ -24,9 +25,8 @@ import { Money } from "@/components/domain/money";
 import { OrderStateChip } from "@/components/domain/order-state-chip";
 import { PlateBadge } from "@/components/domain/plate-badge";
 import { QuoteLine } from "@/components/domain/quote-line";
-import { VehicleDrawing } from "@/components/domain/vehicle-drawing/VehicleDrawing";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { FieldError } from "@/components/ui/field-error";
@@ -38,11 +38,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { Toaster, toast } from "@/components/ui/toast";
 import { Wordmark } from "@/components/ui/wordmark";
 import { CONTRAST_PAIRS, contrastRatio } from "@/lib/contrast";
-import { DRAWINGS, type Drawing, kindsOf, type Mark } from "@/lib/damage";
 import { board } from "@/lib/sample";
 import { STALE_VERSION } from "@/lib/stale-action";
 import { ORDER_STATES } from "@/lib/tokens";
-import { useHydrated } from "@/lib/use-hydrated";
 import { cn } from "@/lib/utils";
 import { Dates } from "./Dates";
 import { Lists } from "./Lists";
@@ -219,44 +217,6 @@ function Section({
       </h2>
       {children}
     </section>
-  );
-}
-
-const DRAWING_NAMES: [Drawing, string][] = [
-  ["car", "Automóvil"],
-  ["suv", "SUV o todoterreno"],
-  ["van", "Panel o microbús"],
-  ["pickup", "Pickup"],
-  ["truck", "Camión"],
-  ["tractor", "Cabezal"],
-  ["bus", "Bus"],
-  ["motorcycle", "Motocicleta"],
-  ["quad", "Cuadraciclo"],
-  ["other", "Equipo especial u otro"],
-];
-// Three marks a drawing: a panel from above, one of a side and a small part.
-function sampleMarks(drawing: Drawing): Mark[] {
-  const zones = DRAWINGS[drawing];
-  return [1, Math.floor(zones.length / 2), zones.length - 1].map((i) => ({
-    zone: zones[i],
-    kinds: kindsOf(drawing, zones[i]).slice(0, 2),
-  }));
-}
-// A drawing as step 5 has it, without its editor: a part opens at a tap, and closes at the next.
-function SampleDrawing({ drawing }: { drawing: Drawing }) {
-  const live = useHydrated();
-  const [active, setActive] = useState<string | null>(null);
-  return (
-    <VehicleDrawing
-      drawing={drawing}
-      marks={sampleMarks(drawing)}
-      pick={{
-        live,
-        held: false,
-        active,
-        onZone: (zone) => setActive(zone === active ? null : zone),
-      }}
-    />
   );
 }
 
@@ -1113,23 +1073,12 @@ export function Guide({ today }: { today: string }) {
           />
         </ul>
         <Sub>Dibujos para marcar daños</Sub>
-        <Note>
-          Los diez, desde sus cuatro esquinas: dos vistas y «Ver el otro lado»
-          en un teléfono, las cuatro desde 1024 px. Cada uno lleva tres marcas
-          de ejemplo.
-        </Note>
-        <div id="dibujos" className="grid grid-cols-[minmax(0,1fr)] gap-y-10">
-          {DRAWING_NAMES.map(([drawing, name]) => (
-            <figure key={drawing} className="max-w-3xl">
-              <figcaption className="mb-3 text-app-heading font-bold">
-                {name}
-              </figcaption>
-              <div data-drawing={drawing} className="max-sm:-mx-4">
-                <SampleDrawing drawing={drawing} />
-              </div>
-            </figure>
-          ))}
-        </div>
+        <Link
+          href="/design/dibujos"
+          className={buttonVariants({ variant: "outline" })}
+        >
+          Ver los diez dibujos
+        </Link>
       </Section>
       <p className="text-app-meta text-ink-muted">
         Tokens en src/app/globals.css · guía en docs/design-system.md

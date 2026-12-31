@@ -2,7 +2,7 @@
 
 Direction E · «¿Ya está?». The customer's question piles up on a vermilion street poster; the shop's answer lands heavy and sweeps it away. Outside, on the landing, the vermilion can fill the screen. Inside the app it is an accent on calm bone paper, because people use the app all day.
 
-Living guide: `/design` (dev route, needs `ENABLE_DEV_ROUTES=1`), every token and every component in its states. Tokens: `src/app/globals.css`. TS mirror for what draws without the stylesheet (`global-error`, the emails): `src/lib/tokens.ts`.
+Living guide: `/design` (dev route, needs `ENABLE_DEV_ROUTES=1`), every token and every component in its states; the vehicles' drawings on `/design/dibujos`. Tokens: `src/app/globals.css`. TS mirror for what draws without the stylesheet (`global-error`, the emails): `src/lib/tokens.ts`.
 
 Icons and share image: `pnpm brand:images` (`tools/brand/images.mjs`) draws the mark (the answer's vermilion bubble with an ink M) from `src/lib/tokens.ts` into `src/app/icon.svg`, `favicon.ico` (16, 32, 48), `apple-icon.png` (on bone), `public/icons/` (192, 512, maskable) and the landing's `opengraph-image.png`. Run it after changing the mark, a colour, the fonts or the tagline, and update `opengraph-image.alt.txt` if the picture changes. The browser bar is paper in the app and vermilion on the landing (`viewport.themeColor`). The landing's tab title is the product's name alone; every other page's is its section first, short, then the name («Equipo · MechaBoard»: the root layout's template, each page's `title`; the error screens set «Error · MechaBoard» with React's `<title>`). Because the titles differ, Next's own route announcer reads out each move inside the app.
 
