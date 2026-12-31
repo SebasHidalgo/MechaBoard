@@ -146,7 +146,9 @@ test("reception adds a person and a company, finds them while typing, and edits 
   await expect(data.getByRole("link", { name: "Llamar" })).toBeVisible();
   // Reception sees the identification's last 4 digits only.
   await expect(data.getByText(`•••• ${cedula.slice(-4)}`)).toBeVisible();
-  await expect(data.getByText(cedula.slice(1, 5))).toHaveCount(0);
+  // Beside those four, never alone: a phone may hold any four digits.
+  const last8 = new RegExp(`${cedula.slice(1, 5)}\\D?${cedula.slice(5)}`);
+  await expect(data.getByText(last8)).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Historial" })).toHaveCount(0);
 
   // A company: its legal name, its cédula jurídica and its contact.
@@ -450,7 +452,10 @@ test("each role's view: the owner sees everything, reception the last 4, a mecha
   await expect(
     mechanic.getByText(/Los datos de contacto son para/),
   ).toBeVisible();
-  for (const secret of [shown(number), cedula.slice(-4)])
+  // The last four on their own: the header's email carries the clock, any four digits among them.
+  const last4 = new RegExp(`(?<!\\d)${cedula.slice(-4)}(?!\\d)`);
+  await expect(reception.getByText(last4)).toBeVisible();
+  for (const secret of [shown(number), number, cedula, last4])
     await expect(mechanic.getByText(secret)).toHaveCount(0);
   await expect(
     mechanic.getByRole("link", { name: "Editar cliente" }),
