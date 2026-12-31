@@ -1222,6 +1222,43 @@ describe("the damages' step (F2-G)", () => {
     ]);
   });
 
+  // The database still takes these from production's code until danos4-followup: the server does not.
+  it.each([
+    ["heavy_truck", "truck", "cargo", "other", "rust"],
+    ["tractor_unit", "tractor", "chassis", "scratch", "worn"],
+    ["bus", "bus", "windshield", "dent", "chipped"],
+    ["motorcycle", "motorcycle", "seat", "broken", "torn"],
+    ["quad", "quad", "front_rack", "dent", "bent"],
+    ["other", "other", "lights", "other", "dull"],
+  ])(
+    "on a %s's drawing (%s), «%s» refuses «%s», which it no longer offers, and takes «%s»",
+    async (type, drawing, zone, gone, own) => {
+      const c = await car();
+      as("reception");
+      const id = await started(c.vehicle);
+      await through(id, 4);
+      await owner.query("UPDATE vehicles SET type = $2 WHERE id = $1", [
+        c.vehicle,
+        type,
+      ]);
+      expect(
+        await saved(id, 5, { drawing, [`kind_${zone}-${gone}`]: "1" }),
+      ).toMatchObject({
+        ok: false,
+        fieldErrors: {
+          [`kind_${zone}`]: expect.stringContaining(
+            "elija los daños que esta parte ofrece.",
+          ),
+        },
+      });
+      expect((await draftById(shop.ctx.owner, id))?.damages).toBeNull();
+      await saved(id, 5, { drawing, [`kind_${zone}-${own}`]: "1" });
+      expect((await draftById(shop.ctx.owner, id))?.damages).toEqual([
+        { zone, kinds: [own] },
+      ]);
+    },
+  );
+
   it("a mark of before DANOS3 stays through another's save, though its part no longer offers its damage", async () => {
     const c = await car();
     as("reception");

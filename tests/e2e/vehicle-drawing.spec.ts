@@ -1,20 +1,12 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import bus from "../../src/components/domain/vehicle-drawing/flat/bus";
-import motorcycle from "../../src/components/domain/vehicle-drawing/flat/motorcycle";
-import other from "../../src/components/domain/vehicle-drawing/flat/other";
-import quad from "../../src/components/domain/vehicle-drawing/flat/quad";
-import tractor from "../../src/components/domain/vehicle-drawing/flat/tractor";
-import truck from "../../src/components/domain/vehicle-drawing/flat/truck";
-import { DRAWINGS } from "../../src/lib/damage";
+import { type Drawing, DRAWINGS } from "../../src/lib/damage";
 
-// Step 5's drawings on the living guide (docs/f2.md, R8): on a phone, every zone is where its mark sits and big enough for a thumb.
+// Step 5's drawings on the living guide (docs/f2.md, R8): on a phone, every part takes a thumb and answers at its own place.
 
 test.use({ viewport: { width: 360, height: 800 } });
 test.skip(({ isMobile }) => !isMobile, "the phone's width is the one checked");
 
 const TAP = 44;
-// A thumb lands near a mark, not on it: the mark and the eight points 12 px round it.
-const NEAR = [-12, 0, 12];
 const STEP = 3;
 
 /** What a finger gets all over the views on screen, asked every third pixel: each part's largest square. */
@@ -77,7 +69,7 @@ const astray = (figure: Locator) =>
     }),
   );
 
-for (const drawing of ["car", "suv", "van", "pickup"] as const)
+for (const drawing of Object.keys(DRAWINGS) as Drawing[])
   test(`${drawing}: between its two sides, a finger gets 44 px of every part, and each answers at its own place`, async ({
     page,
   }) => {
@@ -107,58 +99,4 @@ for (const drawing of ["car", "suv", "van", "pickup"] as const)
       [...zones].sort(),
     );
     expect([...firstOff, ...(await astray(figure))]).toEqual([]);
-  });
-
-for (const [drawing, { width, height, zones }] of Object.entries({
-  truck,
-  tractor,
-  bus,
-  motorcycle,
-  quad,
-  other,
-}))
-  test(`${drawing}: each zone answers at and round its mark, and one target takes a thumb`, async ({
-    page,
-  }) => {
-    await page.goto("/design#dominio");
-    const figure = page.locator(`[data-drawing="${drawing}"]`);
-    await expect(figure.locator("[data-part]").first()).toBeAttached();
-    const marks = DRAWINGS[drawing as "truck"].map((zone) => ({
-      zone,
-      at: zones.find((z) => z.zone === zone)!.at,
-    }));
-    const seen = await figure.locator("svg").evaluate(
-      (svg, { marks, width, height, near }) =>
-        marks.map(({ zone, at }) => {
-          const spot = () => {
-            const r = svg.getBoundingClientRect();
-            return [
-              r.left + (at[0] / width) * r.width,
-              r.top + (at[1] / height) * r.height,
-            ];
-          };
-          window.scrollBy(0, spot()[1] - window.innerHeight / 2);
-          const [x, y] = spot();
-          const under = near.flatMap((dy) =>
-            near.map(
-              (dx) =>
-                document
-                  .elementFromPoint(x + dx, y + dy)
-                  ?.closest<SVGElement>("[data-zone]")?.dataset.zone ?? null,
-            ),
-          );
-          // One target, a shape or its halo, not the span of a zone's shapes across the views.
-          const targets = [
-            ...svg.querySelectorAll(`[data-zone="${zone}"]`),
-          ].map((el) => {
-            const box = el.getBoundingClientRect();
-            return Math.floor(Math.min(box.width, box.height));
-          });
-          return { zone, under, target: Math.max(...targets) };
-        }),
-      { marks, width, height, near: NEAR },
-    );
-    expect(seen.filter((z) => z.under[4] !== z.zone)).toEqual([]);
-    expect(seen.filter((z) => z.under.some((u) => u !== z.zone))).toEqual([]);
-    expect(seen.filter((z) => z.target < TAP)).toEqual([]);
   });

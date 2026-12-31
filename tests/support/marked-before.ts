@@ -1,4 +1,5 @@
 import type pg from "pg";
+import type { Mark } from "../../src/lib/damage";
 import { pastGuard } from "./past-guard";
 
 /** Marks as a reception saved before DANOS3 holds them: `kind`, one for each part, any of the four of then. */
@@ -8,11 +9,11 @@ export type OldMark = {
   note?: string;
 };
 
-/** Leaves a reception with those marks on a drawing, past the guard that writes today's. */
+/** Leaves a reception with those marks on a drawing, or with several damages each as DANOS3 wrote them, past the guard that writes today's. */
 export const markedBefore = (
   db: pg.Pool,
   id: string,
-  damages: OldMark[],
+  damages: (OldMark | Mark)[],
   drawing = "car",
 ) =>
   pastGuard(db, "receptions", "USER", (c) =>

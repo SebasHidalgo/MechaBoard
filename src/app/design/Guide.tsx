@@ -38,13 +38,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Toaster, toast } from "@/components/ui/toast";
 import { Wordmark } from "@/components/ui/wordmark";
 import { CONTRAST_PAIRS, contrastRatio } from "@/lib/contrast";
-import {
-  DRAWINGS,
-  type Drawing,
-  fromCorners,
-  kindsOf,
-  type Mark,
-} from "@/lib/damage";
+import { DRAWINGS, type Drawing, kindsOf, type Mark } from "@/lib/damage";
 import { board } from "@/lib/sample";
 import { STALE_VERSION } from "@/lib/stale-action";
 import { ORDER_STATES } from "@/lib/tokens";
@@ -1121,28 +1115,17 @@ export function Guide({ today }: { today: string }) {
         </ul>
         <Sub>Dibujos para marcar daños</Sub>
         <Note>
-          El automóvil, el SUV, el panel y el pickup, desde sus cuatro esquinas:
-          dos vistas y «Ver el otro lado» en un teléfono, las cuatro desde 1024
-          px. Los demás tipos, desplegados: el techo al centro, el frente
-          arriba, atrás abajo y un costado a cada lado. Cada uno lleva tres
-          marcas de ejemplo.
+          Los diez, desde sus cuatro esquinas: dos vistas y «Ver el otro lado»
+          en un teléfono, las cuatro desde 1024 px. Cada uno lleva tres marcas
+          de ejemplo.
         </Note>
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-x-8 gap-y-10 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-y-10">
           {DRAWING_NAMES.map(([drawing, name]) => (
-            <figure
-              key={drawing}
-              className={cn(fromCorners(drawing) && "col-span-full max-w-3xl")}
-            >
+            <figure key={drawing} className="max-w-3xl">
               <figcaption className="mb-3 text-app-heading font-bold">
                 {name}
               </figcaption>
-              <div
-                data-drawing={drawing}
-                className={cn(
-                  "max-sm:-mx-4",
-                  !fromCorners(drawing) && "sm:max-w-[20.5rem]",
-                )}
-              >
+              <div data-drawing={drawing} className="max-sm:-mx-4">
                 <SampleDrawing drawing={drawing} />
               </div>
             </figure>

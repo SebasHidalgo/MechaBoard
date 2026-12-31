@@ -22,6 +22,9 @@ type Team = Awaited<ReturnType<typeof teamShop>>;
 let shop: Team;
 let other: Team;
 
+// The damages that production's code gives every part of the six it has unfolded.
+const PRODUCTION: readonly string[] = ["scratch", "dent", "broken", "other"];
+
 const ctx = (t: Team, role: Role) => ({
   person: t.ctx[role].profileId,
   shop: t.shopId,
@@ -162,6 +165,69 @@ describe("a draft's damages", () => {
             `${zone} ${id}`,
           ).toBe("23514");
     }
+  });
+
+  // One type of each drawing; what production still writes is the test below.
+  const TYPES: Record<Drawing, string> = {
+    car: "automobile",
+    suv: "suv",
+    van: "microbus",
+    pickup: "pickup",
+    truck: "heavy_truck",
+    tractor: "tractor_unit",
+    bus: "midibus",
+    motorcycle: "moped",
+    quad: "quad",
+    other: "special_equipment",
+  };
+  it.each(Object.keys(TYPES) as Drawing[])(
+    "take every part of the %s with all of its own damages, and no other's",
+    async (drawing) => {
+      const d = await draft(TYPES[drawing]);
+      const all = DRAWINGS[drawing].map((zone) => ({
+        zone,
+        kinds: [...kindsOf(drawing, zone)],
+      }));
+      expect(await mark(d.id, all)).toEqual([
+        { damage_drawing: drawing, damages: all },
+      ]);
+      const ids = DAMAGE_KINDS.map((k) => k.id);
+      const { rows } = await owner.query(
+        `SELECT z AS zone, array_agg(k ORDER BY array_position($2::text[], k)) AS kinds
+         FROM unnest(app.damage_zones($1)) AS z, unnest($2::text[]) AS k
+         WHERE app.damages_ok($1, jsonb_build_array(jsonb_build_object('zone', z, 'kinds', jsonb_build_array(k))), NULL)
+         GROUP BY z`,
+        [drawing, ids],
+      );
+      const cornered = ["car", "suv", "van", "pickup"].includes(drawing);
+      const taken = new Map(rows.map((r) => [r.zone, r.kinds]));
+      for (const { zone, kinds } of all)
+        expect(taken.get(zone), zone).toEqual(
+          ids.filter(
+            (k) => kinds.includes(k) || (!cornered && PRODUCTION.includes(k)),
+          ),
+        );
+      await mark(d.id, []);
+      for (const bad of [
+        { zone: "front", kinds: ["flat"] },
+        { zone: "rear", kinds: ["dent", "worn"] },
+        { zone: "wing", kinds: ["dent"] },
+      ])
+        expect(await mark(d.id, [bad]), bad.zone).toBe("23514");
+    },
+  );
+
+  // danos4-followup takes this out, with the damages it lets through (docs/deploy.md, §5.1).
+  it("still take from the code in production its four of before, on the six drawings it has unfolded", async () => {
+    const d = await draft("heavy_truck");
+    const written = [
+      { zone: "windshield", kinds: ["scratch", "dent", "broken", "other"] },
+      { zone: "cargo", kinds: ["other"], note: "Lona rota" },
+      { zone: "left_front_wheel", kinds: ["dent"] },
+    ];
+    expect(await mark(d.id, written)).toEqual([
+      { damage_drawing: "truck", damages: written },
+    ]);
   });
 
   // Marks saved before DANOS3 (`kind`, one each) are kept as they are; the server writes them back as `kinds`.

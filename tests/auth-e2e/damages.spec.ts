@@ -31,10 +31,6 @@ const noneBox = (page: Page) =>
   page.getByRole("checkbox", { name: "Sin daños visibles" });
 const noneChip = (page: Page) =>
   page.locator("label").filter({ hasText: /^Sin daños visibles$/ });
-// A thumb's room on a 360 px phone, in CSS px.
-const THUMB = 48;
-// A class of its own, not another's variant of it (active:fill-…).
-const filled = (fill: string) => new RegExp(`(^|\\s)${fill}(\\s|$)`);
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 test.afterAll(() => db.end());
 const { team, written, draft, saved } = arranged(db);
@@ -48,20 +44,18 @@ async function as(browser: Browser, who: Person, viewport = PHONE) {
   return page;
 }
 
-// The drawings from their four corners: two at a time on a phone.
-const ANGLED: readonly string[] = ["car", "suv", "van", "pickup"];
 // Each drawing's vehicle type, and two of its own zones.
 const DRAWN = [
   ["automobile", "car", "trunk", "left_front_door"],
   ["suv", "suv", "tailgate", "right_mirror"],
   ["van", "van", "roof", "left_rear_door"],
   ["pickup", "pickup", "bed", "left_bed_side"],
-  ["heavy_truck", "truck", "cargo", "right_cargo_side"],
-  ["tractor_unit", "tractor", "chassis", "left_front_fender"],
-  ["bus", "bus", "rear_glass", "left_middle_side"],
-  ["motorcycle", "motorcycle", "tank", "exhaust"],
-  ["quad", "quad", "seat", "left_front_wheel"],
-  ["special_equipment", "other", "top", "right_side"],
+  ["heavy_truck", "truck", "cargo_doors", "right_cargo_side"],
+  ["tractor_unit", "tractor", "left_fuel_tank", "chassis"],
+  ["bus", "bus", "front_door", "left_middle_side"],
+  ["motorcycle", "motorcycle", "tank", "seat"],
+  ["quad", "quad", "right_side", "front_rack"],
+  ["special_equipment", "other", "top", "lights"],
 ] as const;
 
 // One test per drawing, the team and its sign-in shared: a hang fails within its own two minutes, with its trace.
@@ -98,12 +92,9 @@ test.describe.serial("each type's drawing, on a phone", () => {
             all.map((el) => (el as SVGElement).dataset.zone!),
           );
       const seen = new Set(await shown());
-      // From its corners, a vehicle's other two views show the rest.
-      if (ANGLED.includes(drawing)) {
-        expect(seen.size).toBeLessThan(zones.length);
-        await otherSide(page).click();
-        for (const zone of await shown()) seen.add(zone);
-      } else await expect(otherSide(page)).toHaveCount(0);
+      // The other two views show the rest.
+      await otherSide(page).click();
+      for (const zone of await shown()) seen.add(zone);
       expect([...seen].sort()).toEqual([...zones].sort());
       await expect(page.locator("svg [data-marked]")).toHaveCount(0);
 
@@ -345,7 +336,7 @@ test("the step is required: «Seguir» with nothing marked stays, said as the st
   expect(await saved(e.id)).toMatchObject({ step: 5, damages: [] });
 });
 
-test.describe.serial("a 360 px phone", () => {
+test.describe.serial("each drawing by the screen's width", () => {
   let t: Awaited<ReturnType<typeof team>>;
   let signedIn: Page;
   let page: Page;
@@ -360,40 +351,57 @@ test.describe.serial("a 360 px phone", () => {
   test.afterEach(() => page?.close());
   test.afterAll(() => signedIn?.context().close());
   for (const [type, drawing] of DRAWN)
-    test(`the ${drawing} drawing takes the screen's whole width, and every zone has a thumb's room`, async () => {
+    test(`the ${drawing} drawing: each pair of its views on a phone and on a tablet, the four from 1024 px, each as wide as a 360 px phone or more`, async () => {
       const d = await draft(t, type);
       await page.goto(stepUrl(d.id));
       await expect(running(page)).toBeVisible();
-      const box = await page.locator("[data-drawing]").boundingBox();
-      expect(Math.abs(box!.width - 360)).toBeLessThanOrEqual(0.5);
-      // From its corners each view takes that width whole: tests/e2e/vehicle-drawing.spec.ts measures each part there.
-      if (ANGLED.includes(drawing)) {
-        const views = page.locator("[data-corner]:visible svg");
-        await expect(views).toHaveCount(2);
-        for (const view of await views.all())
-          expect((await view.boundingBox())!.width).toBeCloseTo(360, 0);
-        return;
-      }
-      // One target, a shape or its halo, not the span of a zone's shapes.
-      const seen = await page.locator("[data-drawing] svg").evaluate(
-        (svg, zones) =>
-          zones.map((zone) => {
-            const targets = [
-              ...svg.querySelectorAll(`[data-zone="${zone}"]`),
-            ].map((el) => {
-              const box = el.getBoundingClientRect();
-              return Math.floor(Math.min(box.width, box.height));
-            });
-            return { zone, target: Math.max(...targets) };
-          }),
-        [...DRAWINGS[drawing]],
-      );
-      expect(seen).toHaveLength(DRAWINGS[drawing].length);
-      expect(seen.filter((z) => z.target < THUMB)).toEqual([]);
+      // tests/e2e/vehicle-drawing.spec.ts measures each part's room at that width.
+      const views = page.locator("[data-corner]:visible");
+      const fits = async (width: number, corners: string[]) => {
+        await page.setViewportSize({ width, height: 800 });
+        await expect
+          .poll(
+            () =>
+              views.evaluateAll((all) =>
+                all.map((el) => (el as HTMLElement).dataset.corner),
+              ),
+            { message: `${width}` },
+          )
+          .toEqual(corners);
+        const boxes = await views.evaluateAll((all) =>
+          all.map((el) => el.querySelector("svg")!.getBoundingClientRect()),
+        );
+        for (const box of boxes)
+          expect(box.width, `${width}`).toBeGreaterThanOrEqual(359.5);
+        expect(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+          ),
+          `${width}`,
+        ).toBe(true);
+        // Said only where a part does fade.
+        const faded = await views.locator("[data-far]").count();
+        await expect(
+          page
+            .getByText("Las partes apagadas se marcan en «Ver el otro lado».")
+            .filter({ visible: true }),
+          `${width}`,
+        ).toHaveCount(faded && corners.length === 2 ? 1 : 0);
+      };
+      const [first, second] = [
+        ["front_left", "back_right"],
+        ["front_right", "back_left"],
+      ];
+      for (const width of [360, 390, 768]) await fits(width, first);
+      await otherSide(page).click();
+      for (const width of [768, 390, 360]) await fits(width, second);
+      for (const width of [1024, 1440])
+        await fits(width, [...first, ...second]);
+      await expect(otherSide(page)).toHaveCount(0);
     });
 });
 
-test("with a mouse on a computer, a small part's hit area tints the part's own shapes, and leaving the drawing takes the tint away", async ({
+test("with a mouse on a computer, a small part's room tints the part itself and nothing else, and leaving the drawing takes the tint away", async ({
   browser,
 }) => {
   const t = await team("raton");
@@ -401,22 +409,33 @@ test("with a mouse on a computer, a small part's hit area tints the part's own s
   const page = await as(browser, t.owner, { width: 1440, height: 900 });
   await page.goto(stepUrl(d.id));
   await expect(running(page)).toBeVisible();
-  const hit = page.locator('svg path[data-hit][data-zone="left_mirror"]');
-  const shapes = page.locator(
-    'svg path[data-zone="left_mirror"]:not([data-hit])',
-  );
-  const count = await shapes.count();
-  expect(count).toBeGreaterThan(1);
-  const all = (fill: string) => Array<RegExp>(count).fill(filled(fill));
-  await expect(shapes).toHaveClass(all("fill-surface-raised"));
-
-  // The mirror's room for a thumb, not the mirror: every view's mirror is tinted, and no other zone.
-  await hit.hover();
-  await expect(shapes).toHaveClass(all("fill-surface-sunken"));
-  await expect(drawn(page, "roof")).toHaveClass(filled("fill-surface-raised"));
+  const view = page.locator('[data-corner="front_left"]');
+  const tinted = view.locator("svg path.fill-surface-sunken");
+  await expect(tinted).toHaveCount(0);
+  // The mirror's room for a thumb, by its corner: the mirror is not under the mouse.
+  await view
+    .locator('[data-room][data-zone="left_mirror"]')
+    .hover({ position: { x: 2, y: 2 } });
+  await expect(tinted).not.toHaveCount(0);
+  const outside = await view.evaluate((el) => {
+    const mirror = el
+      .querySelector('[data-zone="left_mirror"]:not([data-room])')!
+      .getBoundingClientRect();
+    return [...el.querySelectorAll("path.fill-surface-sunken")].filter((p) => {
+      const box = p.getBoundingClientRect();
+      const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+      return (
+        x < mirror.left ||
+        x > mirror.right ||
+        y < mirror.top ||
+        y > mirror.bottom
+      );
+    }).length;
+  });
+  expect(outside).toBe(0);
   // Off the drawing, on the step's title.
   await page.getByRole("heading", { level: 2, name: "Daños visibles" }).hover();
-  await expect(shapes).toHaveClass(all("fill-surface-raised"));
+  await expect(tinted).toHaveCount(0);
   await expect(page.locator("svg [data-marked]")).toHaveCount(0);
 });
 

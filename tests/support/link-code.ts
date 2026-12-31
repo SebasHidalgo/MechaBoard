@@ -44,8 +44,9 @@ export const linkHash = (path: string) =>
 export async function linked(
   { written, draft }: ReturnType<typeof arranged>,
   t: Team,
+  type?: string,
 ) {
-  const d = await draft(t);
+  const d = await draft(t, type);
   const email = `dora.pantalla.${stamp()}@example.com`;
   await written(
     t.owner,

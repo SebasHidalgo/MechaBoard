@@ -33,7 +33,6 @@ import {
   damagesText,
   type Drawing,
   DRAWINGS,
-  fromCorners,
   isDamageField,
   kindField,
   kindLabel,
@@ -317,7 +316,6 @@ export function DamageFields({
 
   // Seguir with nothing marked: the drawing and «Sin daños visibles» are marked a moment (docs/forms.md).
   const missing = !!errors[STEP_PROBLEM];
-  const beside = !fromCorners(drawing);
   return (
     // Under an open sheet the page gets room to scroll: its last parts rise over it too.
     <div ref={root} className={cn("grid gap-6", open && !wide && "pb-[50svh]")}>
@@ -325,11 +323,7 @@ export function DamageFields({
       <input type="hidden" name="drawing" value={drawing} />
       <div
         data-step-missing={missing || undefined}
-        className={cn(
-          "grid grid-cols-[minmax(0,1fr)] gap-6",
-          beside &&
-            "sm:grid-cols-[minmax(0,20.5rem)_minmax(0,1fr)] sm:items-start",
-        )}
+        className="grid grid-cols-[minmax(0,1fr)] gap-6"
       >
         <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
           <p id={id("nota")} className="grid text-app-label text-ink-muted">
@@ -346,12 +340,11 @@ export function DamageFields({
               </span>
             )}
           </p>
-          {/* On a phone the drawing takes the screen's whole width, and from its corners its card's on a computer: room for a thumb on its small parts. */}
+          {/* On a phone the drawing takes the screen's whole width, and its card's on a computer: room for a thumb on its small parts. */}
           <div
             data-drawing
             className={cn(
-              "-mx-4 sm:mx-0",
-              !beside && "lg:-mx-7",
+              "-mx-4 sm:mx-0 lg:-mx-7",
               none && "cursor-not-allowed opacity-50",
             )}
           >

@@ -71,23 +71,47 @@ describe("the drawings", () => {
     expect(zoneLabel("right_mirror")).toBe("Espejo derecho");
   });
 
-  it("have the lights and the side windows as parts of their own, on the four in style C", () => {
-    for (const drawing of ["car", "suv", "van", "pickup"] as const)
-      for (const side of ["left", "right"])
-        for (const part of [
-          "headlight",
-          "taillight",
-          "front_window",
-          "rear_window",
-        ])
-          expect(DRAWINGS[drawing], drawing).toContain(`${side}_${part}`);
+  // docs/f2.md, F2-G: what a person at the counter names on each one.
+  it("have the lights as parts of their own, on every one", () => {
+    const pairs = (...parts: string[]) =>
+      ["left", "right"].flatMap((s) => parts.map((p) => `${s}_${p}`));
+    const own: Record<Drawing, string[]> = {
+      car: pairs("headlight", "taillight", "front_window", "rear_window"),
+      suv: pairs("headlight", "taillight", "front_window", "rear_window"),
+      van: pairs("headlight", "taillight", "front_window", "rear_window"),
+      pickup: pairs("headlight", "taillight", "front_window", "rear_window"),
+      truck: [
+        "cargo_doors",
+        ...pairs("headlight", "taillight", "front_window"),
+      ],
+      tractor: pairs("fuel_tank", "headlight", "taillight", "front_window"),
+      bus: [
+        "front_door",
+        "rear_door",
+        ...pairs("headlight", "taillight", "front_window", "rear_window"),
+      ],
+      motorcycle: ["headlight", "taillight", ...pairs("fairing")],
+      quad: [
+        "front_rack",
+        "rear_rack",
+        ...pairs("front_fender", "rear_fender", "headlight", "taillight"),
+      ],
+      other: ["glass", "lights", ...pairs("front_wheel", "rear_wheel")],
+    };
+    for (const [drawing, zones] of Object.entries(own))
+      expect(DRAWINGS[drawing as Drawing], drawing).toEqual(
+        expect.arrayContaining(zones),
+      );
     expect(zoneLabel("left_headlight")).toBe("Faro izquierdo");
     expect(zoneLabel("right_taillight")).toBe("Stop derecho");
     expect(zoneLabel("left_front_window")).toBe("Vidrio delantero izquierdo");
-    expect(DRAWINGS.truck).not.toContain("left_headlight");
+    // A motorcycle has one of each, and a bus its doors on one side.
+    expect(zoneLabel("headlight")).toBe("Faro");
+    expect(zoneLabel("taillight")).toBe("Stop");
+    expect(zoneLabel("front_door")).toBe("Puerta delantera");
   });
 
-  // What a reception marked before DANOS3 stays on its drawing: parts are only added (docs/f2.md, F2-G).
+  // What a reception marked before a drawing's change stays on it: parts are only added (docs/f2.md, F2-G).
   it("keep every part they had before", () => {
     const side = [
       "front_fender",
@@ -128,11 +152,53 @@ describe("the drawings", () => {
           ),
         ]),
       );
+    // The six of DANOS4, as they were unfolded.
+    const wheels = ["front_wheel", "rear_wheel"];
+    const unfolded: [Drawing, string[], string[]][] = [
+      [
+        "truck",
+        ["front", "windshield", "roof", "cargo", "rear"],
+        ["front_door", "cargo_side", "mirror", ...wheels],
+      ],
+      [
+        "tractor",
+        ["front", "hood", "windshield", "roof", "chassis", "rear"],
+        ["front_fender", "front_door", "chassis_side", "mirror", ...wheels],
+      ],
+      [
+        "bus",
+        ["front", "windshield", "roof", "rear_glass", "rear"],
+        ["front_side", "middle_side", "rear_side", "mirror", ...wheels],
+      ],
+      [
+        "motorcycle",
+        [
+          "front",
+          "handlebar",
+          "tank",
+          "seat",
+          "rear",
+          "front_wheel",
+          "rear_wheel",
+          "exhaust",
+        ],
+        ["side", "mirror"],
+      ],
+      ["quad", ["front", "handlebar", "seat", "rear"], ["side", ...wheels]],
+      ["other", ["front", "top", "rear"], ["side"]],
+    ];
+    for (const [drawing, whole, parts] of unfolded)
+      expect(DRAWINGS[drawing], drawing).toEqual(
+        expect.arrayContaining([
+          ...whole,
+          ...["left", "right"].flatMap((s) => parts.map((p) => `${s}_${p}`)),
+        ]),
+      );
   });
 });
 
 describe("what a part holds besides its name", () => {
-  it("is said where the name leaves it out, on the four in style C", () => {
+  it("is said where the name leaves it out", () => {
     expect(zoneHint("car", "trunk")).toBe(
       "La tapa completa, por arriba y por atrás.",
     );
@@ -151,14 +217,24 @@ describe("what a part holds besides its name", () => {
     expect(zoneHint("car", "hood")).toBeUndefined();
   });
 
-  it("is never said on the six that wait for theirs", () => {
-    for (const drawing of ["truck", "bus", "motorcycle", "other"] as const)
-      for (const zone of DRAWINGS[drawing])
-        expect(zoneHint(drawing, zone)).toBeUndefined();
+  it("says what a small part was joined to", () => {
+    // Turn signals, too small for a thumb, go with what holds them.
+    for (const [drawing, zone] of [
+      ["motorcycle", "front"],
+      ["motorcycle", "rear"],
+    ] as const)
+      expect(zoneHint(drawing, zone), `${drawing} ${zone}`).toContain(
+        "direccional",
+      );
+    expect(zoneHint("truck", "cargo")).toContain("cajón");
+    expect(zoneHint("bus", "rear_door")).toContain("si tiene");
+    expect(zoneHint("other", "lights")).toContain("trabajo");
+    // A quad's nose has no grille to speak of.
+    expect(zoneHint("quad", "front")).not.toBe(zoneHint("car", "front"));
   });
 
   it("names only parts the drawing has", () => {
-    const said = (["car", "suv", "van", "pickup"] as const).flatMap((d) =>
+    const said = (Object.keys(DRAWINGS) as Drawing[]).flatMap((d) =>
       DRAWINGS[d].filter((zone) => zoneHint(d, zone)).map((z) => `${d} ${z}`),
     );
     for (const wanted of [
@@ -188,7 +264,11 @@ describe("the kinds of damage", () => {
     "Aro rayado",
     "Aro golpeado",
   ];
-  // docs/f2.md, F2-G: every part of the four in style C, on one row.
+  const FRAME = ["Golpe", "Óxido", "Quebrado", "Gastada"];
+  const BARS = ["Rayón", "Torcido", "Óxido", "Quebrado"];
+  const SEAT = ["Rasgado", "Manchado", "Suelto"];
+  const EXHAUST = ["Rayón", "Golpe", "Óxido", "Suelto"];
+  // docs/f2.md, F2-G: every part, on one row; one a drawing has of another kind, by its drawing.
   const TABLE: Record<string, string[]> = {
     front: BUMPER,
     rear: BUMPER,
@@ -206,37 +286,48 @@ describe("the kinds of damage", () => {
     rear_glass: GLASS,
     front_window: GLASS,
     rear_window: GLASS,
+    glass: GLASS,
     headlight: LIGHT,
     taillight: LIGHT,
+    lights: LIGHT,
     mirror: MIRROR,
     front_wheel: WHEEL,
     rear_wheel: WHEEL,
+    cargo: BODY,
+    cargo_doors: BODY,
+    cargo_side: BODY,
+    chassis: FRAME,
+    chassis_side: BODY,
+    fuel_tank: BODY,
+    front_side: BODY,
+    middle_side: BODY,
+    rear_side: BODY,
+    "bus front_door": BUMPER,
+    "bus rear_door": BUMPER,
+    handlebar: BARS,
+    tank: BODY,
+    seat: SEAT,
+    exhaust: EXHAUST,
+    "motorcycle side": BUMPER,
+    "motorcycle fairing": MIRROR,
+    "quad side": BUMPER,
+    "quad front_fender": MIRROR,
+    "quad rear_fender": MIRROR,
+    front_rack: BARS,
+    rear_rack: BARS,
+    "other side": BODY,
+    "other top": BODY,
   };
 
-  it("are the part's own, on the four in style C", () => {
-    for (const drawing of ["car", "suv", "van", "pickup"] as const)
+  it("are the part's own, on every drawing, and «Otro» on none", () => {
+    for (const drawing of Object.keys(DRAWINGS) as Drawing[])
       for (const zone of DRAWINGS[drawing]) {
         const part = zone.replace(/^(left|right)_/, "");
-        expect(said(drawing, zone), `${drawing} ${zone}`).toEqual(TABLE[part]);
+        const row = TABLE[`${drawing} ${part}`] ?? TABLE[part];
+        expect(row, `${drawing} ${zone}`).toBeDefined();
+        expect(said(drawing, zone), `${drawing} ${zone}`).toEqual(row);
+        expect(row).not.toContain("Otro");
       }
-  });
-
-  it("are the four of before on the drawings that wait for theirs", () => {
-    for (const drawing of [
-      "truck",
-      "tractor",
-      "bus",
-      "motorcycle",
-      "quad",
-      "other",
-    ] as const)
-      for (const zone of DRAWINGS[drawing])
-        expect(said(drawing, zone), `${drawing} ${zone}`).toEqual([
-          "Rayón",
-          "Golpe",
-          "Quebrado",
-          "Otro",
-        ]);
   });
 
   it("keep one a mark already had, though its part no longer offers it, and offer it nowhere else", () => {
@@ -249,6 +340,18 @@ describe("the kinds of damage", () => {
     ]);
     expect(offered("car", "hood", was).map(kindLabel)).toEqual(BODY);
     expect(offered("car", "roof", null).map(kindLabel)).toEqual(BODY);
+    // As a truck's and a motorcycle's did until DANOS4.
+    for (const [drawing, zone, row] of [
+      ["truck", "cargo", BODY],
+      ["motorcycle", "seat", SEAT],
+    ] as const) {
+      const old = [{ zone, kinds: ["other"] as DamageKind[] }];
+      expect(offered(drawing, zone, old).map(kindLabel)).toEqual([
+        ...row,
+        "Otro",
+      ]);
+      expect(offered(drawing, zone, null).map(kindLabel)).toEqual(row);
+    }
   });
 
   it("are said together, as a person says them", () => {

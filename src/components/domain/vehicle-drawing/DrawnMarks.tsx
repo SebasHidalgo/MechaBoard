@@ -1,24 +1,21 @@
-import { type Drawing, fromCorners, type Mark } from "@/lib/damage";
+import type { Drawing, Mark } from "@/lib/damage";
 import { cn } from "@/lib/utils";
 import { CornerView, Title } from "./CornerView";
 import { needed } from "./placing";
 import type { Views } from "./types";
-import { FLAT, UnfoldedView } from "./UnfoldedView";
 
 // A drawing to read, drawn on the server: the page downloads no drawing, and none of it waits for one.
-const CORNERS = {
+const VIEWS: Record<Drawing, () => Promise<{ default: Views }>> = {
   car: () => import("./views/car"),
   suv: () => import("./views/suv"),
   van: () => import("./views/van"),
   pickup: () => import("./views/pickup"),
-};
-const FLATS = {
-  truck: () => import("./flat/truck"),
-  tractor: () => import("./flat/tractor"),
-  bus: () => import("./flat/bus"),
-  motorcycle: () => import("./flat/motorcycle"),
-  quad: () => import("./flat/quad"),
-  other: () => import("./flat/other"),
+  truck: () => import("./views/truck"),
+  tractor: () => import("./views/tractor"),
+  bus: () => import("./views/bus"),
+  motorcycle: () => import("./views/motorcycle"),
+  quad: () => import("./views/quad"),
+  other: () => import("./views/other"),
 };
 
 /** Only the views where the marks are near, with their numbers. */
@@ -62,31 +59,11 @@ export async function DrawnMarks({
   marks: readonly Mark[];
   children: React.ReactNode;
 }) {
-  const angled = fromCorners(drawing);
   return (
     <div className="@container">
-      <div
-        className={cn(
-          "grid grid-cols-[minmax(0,1fr)] items-start gap-5",
-          angled
-            ? "@xl:grid-cols-[20rem_minmax(0,1fr)]"
-            : "@md:grid-cols-[13rem_minmax(0,1fr)]",
-        )}
-      >
-        <div className={cn("mx-auto w-full", angled ? "max-w-md" : "max-w-52")}>
-          {angled ? (
-            <Cornered
-              views={(await CORNERS[drawing]()).default}
-              marks={marks}
-            />
-          ) : (
-            <div className={FLAT}>
-              <UnfoldedView
-                g={(await FLATS[drawing]()).default}
-                marks={marks}
-              />
-            </div>
-          )}
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 @xl:grid-cols-[20rem_minmax(0,1fr)]">
+        <div className="mx-auto w-full max-w-md">
+          <Cornered views={(await VIEWS[drawing]()).default} marks={marks} />
         </div>
         {children}
       </div>

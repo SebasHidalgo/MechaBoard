@@ -5,7 +5,6 @@ import { Component, type ComponentType } from "react";
 import { type Drawing, DRAWINGS, type Mark } from "@/lib/damage";
 import { corners } from "./Corners";
 import type { DrawingProps, Pick } from "./picking";
-import { unfolded } from "./Unfolded";
 
 // A vehicle's drawing in step 5 (docs/f2.md, R8): each one is a file of its own, and only the one shown is loaded.
 const DRAWN: Record<Drawing, ComponentType<DrawingProps>> = {
@@ -13,12 +12,12 @@ const DRAWN: Record<Drawing, ComponentType<DrawingProps>> = {
   suv: dynamic(() => import("./views/suv").then(corners)),
   van: dynamic(() => import("./views/van").then(corners)),
   pickup: dynamic(() => import("./views/pickup").then(corners)),
-  truck: dynamic(() => import("./flat/truck").then(unfolded)),
-  tractor: dynamic(() => import("./flat/tractor").then(unfolded)),
-  bus: dynamic(() => import("./flat/bus").then(unfolded)),
-  motorcycle: dynamic(() => import("./flat/motorcycle").then(unfolded)),
-  quad: dynamic(() => import("./flat/quad").then(unfolded)),
-  other: dynamic(() => import("./flat/other").then(unfolded)),
+  truck: dynamic(() => import("./views/truck").then(corners)),
+  tractor: dynamic(() => import("./views/tractor").then(corners)),
+  bus: dynamic(() => import("./views/bus").then(corners)),
+  motorcycle: dynamic(() => import("./views/motorcycle").then(corners)),
+  quad: dynamic(() => import("./views/quad").then(corners)),
+  other: dynamic(() => import("./views/other").then(corners)),
 };
 
 // A drawing whose file did not come leaves the step standing: its list marks too.

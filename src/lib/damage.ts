@@ -6,10 +6,13 @@ import type { VehicleType } from "./customers";
 export const DAMAGE_KINDS = [
   { id: "scratch", label: "Rayón" },
   { id: "dent", label: "Golpe" },
+  { id: "bent", label: "Torcido" },
   { id: "rust", label: "Óxido" },
   { id: "chipped", label: "Astillado" },
   { id: "broken", label: "Quebrado" },
   { id: "dull", label: "Opaco" },
+  { id: "torn", label: "Rasgado" },
+  { id: "stained", label: "Manchado" },
   { id: "loose", label: "Suelto" },
   { id: "missing", label: "Falta" },
   { id: "flat", label: "Desinflada" },
@@ -44,7 +47,8 @@ const sides = (...parts: string[]) =>
   SIDES.flatMap((s) => parts.map((p) => `${s}_${p}`));
 const DOORS = ["front_fender", "front_door", "rear_door"];
 const WHEELS = ["front_wheel", "rear_wheel", "mirror"];
-const GLASS = ["headlight", "taillight", "front_window", "rear_window"];
+const LIGHTS = ["headlight", "taillight"];
+const GLASS = [...LIGHTS, "front_window", "rear_window"];
 
 /** Each drawing's zones, front to back, then the left side, then the right: the form's order. */
 export const DRAWINGS = {
@@ -93,8 +97,9 @@ export const DRAWINGS = {
     "windshield",
     "roof",
     "cargo",
+    "cargo_doors",
     "rear",
-    ...sides("front_door", "cargo_side", ...WHEELS),
+    ...sides("front_door", "cargo_side", ...WHEELS, ...LIGHTS, "front_window"),
   ],
   tractor: [
     "front",
@@ -103,7 +108,15 @@ export const DRAWINGS = {
     "roof",
     "chassis",
     "rear",
-    ...sides("front_fender", "front_door", "chassis_side", ...WHEELS),
+    ...sides(
+      "front_fender",
+      "front_door",
+      "fuel_tank",
+      "chassis_side",
+      ...WHEELS,
+      ...LIGHTS,
+      "front_window",
+    ),
   ],
   bus: [
     "front",
@@ -111,27 +124,47 @@ export const DRAWINGS = {
     "roof",
     "rear_glass",
     "rear",
-    ...sides("front_side", "middle_side", "rear_side", ...WHEELS),
+    "front_door",
+    "rear_door",
+    ...sides("front_side", "middle_side", "rear_side", ...WHEELS, ...GLASS),
   ],
   motorcycle: [
     "front",
+    "headlight",
     "handlebar",
     "tank",
     "seat",
     "rear",
+    "taillight",
     "front_wheel",
     "rear_wheel",
     "exhaust",
-    ...sides("side", "mirror"),
+    ...sides("fairing", "side", "mirror"),
   ],
   quad: [
     "front",
+    "front_rack",
     "handlebar",
     "seat",
+    "rear_rack",
+    "rear",
+    ...sides(
+      "front_fender",
+      "side",
+      "rear_fender",
+      "front_wheel",
+      "rear_wheel",
+      ...LIGHTS,
+    ),
+  ],
+  other: [
+    "front",
+    "glass",
+    "top",
+    "lights",
     "rear",
     ...sides("side", "front_wheel", "rear_wheel"),
   ],
-  other: ["front", "top", "rear", ...sides("side")],
 } as const satisfies Record<string, readonly string[]>;
 export type Drawing = keyof typeof DRAWINGS;
 
@@ -155,7 +188,7 @@ const DRAWING_OF: Record<VehicleType, Drawing> = {
 /** The drawing a vehicle's type is marked on (the database's app.damage_drawing). */
 export const drawingOf = (type: VehicleType) => DRAWING_OF[type];
 
-// The damages by kind of part (DANOS3), and the four of before for the drawings that wait for theirs.
+// The damages by kind of part (docs/f2.md, "Parts and damages").
 const ROWS = {
   body: ["scratch", "dent", "rust"],
   bumper: ["scratch", "dent", "broken"],
@@ -163,8 +196,12 @@ const ROWS = {
   light: ["broken", "dull"],
   mirror: ["scratch", "broken", "loose", "missing"],
   wheel: ["flat", "blown", "worn", "rim_scratch", "rim_dent"],
-  before: ["scratch", "dent", "broken", "other"],
+  frame: ["dent", "rust", "broken", "worn"],
+  bars: ["scratch", "bent", "rust", "broken"],
+  seat: ["torn", "stained", "loose"],
+  exhaust: ["scratch", "dent", "rust", "loose"],
 } as const satisfies Record<string, readonly DamageKind[]>;
+// A part's row, or its row on one drawing; every other part is bodywork.
 const ROW_OF: Record<string, keyof typeof ROWS> = {
   front: "bumper",
   rear: "bumper",
@@ -177,23 +214,31 @@ const ROW_OF: Record<string, keyof typeof ROWS> = {
   mirror: "mirror",
   front_wheel: "wheel",
   rear_wheel: "wheel",
+  glass: "glass",
+  lights: "light",
+  chassis: "frame",
+  handlebar: "bars",
+  front_rack: "bars",
+  rear_rack: "bars",
+  seat: "seat",
+  exhaust: "exhaust",
+  "bus front_door": "bumper",
+  "bus rear_door": "bumper",
+  "motorcycle side": "bumper",
+  "motorcycle fairing": "mirror",
+  "quad side": "bumper",
+  "quad front_fender": "mirror",
+  "quad rear_fender": "mirror",
 };
-const CORNERED = ["car", "suv", "van", "pickup"] as const;
-/** Whether a drawing shows its vehicle from its four corners, each part with damages of its own; the others are still unfolded. */
-export const fromCorners = (
-  drawing: Drawing,
-): drawing is (typeof CORNERED)[number] =>
-  (CORNERED as readonly Drawing[]).includes(drawing);
+const partOf = (zone: string) => zone.replace(/^(left|right)_/, "");
+/** What a table says of a drawing's part, or of that part on any. */
+const saidOf = <T>(table: Record<string, T>, drawing: Drawing, zone: string) =>
+  table[`${drawing} ${partOf(zone)}`] ?? table[partOf(zone)];
 /** The damages a drawing's part can have (the database's app.damage_kinds). */
 export const kindsOf = (
   drawing: Drawing,
   zone: string,
-): readonly DamageKind[] =>
-  ROWS[
-    fromCorners(drawing)
-      ? (ROW_OF[zone.replace(/^(left|right)_/, "")] ?? "body")
-      : "before"
-  ];
+): readonly DamageKind[] => ROWS[saidOf(ROW_OF, drawing, zone) ?? "body"];
 /** The same, and any its mark already had: one of before stays until it is taken out, and is offered nowhere else. */
 export const offered = (drawing: Drawing, zone: string, was: Damages) =>
   kindsIn([
@@ -211,13 +256,22 @@ const WHOLE: Record<string, string> = {
   tailgate: "Compuerta",
   bed: "Cajón",
   cargo: "Carga o furgón",
+  cargo_doors: "Puertas de la carga",
   chassis: "Chasis y quinta rueda",
   top: "Parte de arriba",
+  glass: "Vidrios",
+  lights: "Luces",
   rear: "Parte de atrás",
   handlebar: "Manubrio y tablero",
   tank: "Tanque",
   seat: "Asiento",
   exhaust: "Escape",
+  front_rack: "Parrilla delantera",
+  rear_rack: "Parrilla trasera",
+  headlight: "Faro",
+  taillight: "Stop",
+  front_door: "Puerta delantera",
+  rear_door: "Puerta trasera",
   front_wheel: "Llanta delantera",
   rear_wheel: "Llanta trasera",
 };
@@ -233,6 +287,8 @@ const BY_SIDE: Record<
   bed_side: ["Costado", false, " del cajón"],
   cargo_side: ["Costado", false, " de la carga"],
   chassis_side: ["Costado", false, " del chasis"],
+  fuel_tank: ["Tanque de combustible"],
+  fairing: ["Carenaje"],
   front_side: ["Costado", false, ", adelante"],
   middle_side: ["Costado", false, ", al centro"],
   rear_side: ["Costado", false, ", atrás"],
@@ -257,7 +313,7 @@ export function zoneLabel(zone: string) {
   return `${name} ${which}${feminine ? "a" : "o"}${after}`;
 }
 
-// What a part takes in, where its name alone leaves a doubt; the drawings of before name all of theirs.
+// What a part takes in, where its name alone leaves a doubt; the small ones joined to it too.
 const HOLDS: Record<string, string> = {
   front: "Con la parrilla y el búmper.",
   trunk: "La tapa completa, por arriba y por atrás.",
@@ -266,11 +322,30 @@ const HOLDS: Record<string, string> = {
   "pickup roof": "Con la parte de atrás de la cabina.",
   "suv rear_window": "Todos los de ese lado, detrás del delantero.",
   "van rear_window": "Todos los de ese lado, detrás del delantero.",
+  "truck roof": "El de la cabina.",
+  "truck rear": "El búmper, debajo de la carga.",
+  cargo: "El techo y el frente del furgón, o el cajón por dentro.",
+  cargo_doors: "Las de atrás del furgón, o la compuerta del cajón.",
+  "tractor roof": "Con la parte de atrás de la cabina.",
+  "tractor rear": "El final del chasis.",
+  "bus rear_window": "Todos los de ese lado, detrás del delantero.",
+  "bus rear_door": "La del centro o la de atrás, si tiene.",
+  "motorcycle front": "El guardabarros, la horquilla y las direccionales.",
+  "motorcycle rear": "La cola, la placa y las direccionales.",
+  "motorcycle side": "El motor y las tapas.",
+  "quad front": "La trompa y el búmper.",
+  "quad rear": "La cola y el búmper.",
+  "quad side": "El motor, las tapas y el estribo.",
+  "other rear": "Con el búmper y la compuerta.",
+  "other top": "El techo, la tapa y la plataforma.",
+  "other side": "Con las puertas y las tapas.",
+  "other front_wheel": "O la oruga, adelante.",
+  "other rear_wheel": "O la oruga, atrás.",
+  glass: "Todos, con el parabrisas.",
+  lights: "Las de adelante, las de atrás y las de trabajo.",
 };
-export function zoneHint(drawing: Drawing, zone: string): string | undefined {
-  const part = zone.replace(/^(left|right)_/, "");
-  if (fromCorners(drawing)) return HOLDS[`${drawing} ${part}`] ?? HOLDS[part];
-}
+export const zoneHint = (drawing: Drawing, zone: string): string | undefined =>
+  saidOf(HOLDS, drawing, zone);
 
 /** A part's damage as its checkbox; without one, the part's damages together (what a refusal names). */
 export const kindField = (zone: string, kind?: DamageKind) =>
