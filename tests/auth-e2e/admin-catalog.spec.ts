@@ -334,8 +334,15 @@ test("what the shops typed is added, matched or set aside, undone while not publ
     "No cambia nada en los talleres: los vehículos conservan lo que escribieron.",
   );
   await shots(page, "catalogo-decidido");
+  // With no connection first: its message goes with the answer that lands, though the address comes back the same (DANOS4).
+  const lost = toast(page, "alert", /^No hay conexión/);
+  await page.context().setOffline(true);
+  await button(page, "Deshacer la respuesta").click();
+  await expect(lost).toBeVisible();
+  await page.context().setOffline(false);
   await button(page, "Deshacer la respuesta").click();
   await expect(toast(page, "status", "Respuesta deshecha.")).toBeVisible();
+  await expect(lost).toHaveCount(0);
   await expect(button(page, "Dejar de lado")).toBeVisible();
 
   // Its trail, beside the invitations'.

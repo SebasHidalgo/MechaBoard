@@ -159,11 +159,7 @@ describe("the page a toast was said on", () => {
   it.each([
     ["another path", "/app/clientes/1", "/app/clientes/2"],
     ["another step", step, "/app/recibir?recepcion=1&paso=3"],
-    [
-      "an answer the address carries",
-      `${step}&dueno=1`,
-      `${step}&aviso=dueno-cambiado`,
-    ],
+    ["an answer the address carries", step, `${step}&aviso=dueno-cambiado`],
     ["an owner chosen", `${step}&q=luis`, `${step}&dueno=1`],
     ["a new customer cancelled", `${step}&nuevo=1&q=luis`, `${step}&q=luis`],
     [

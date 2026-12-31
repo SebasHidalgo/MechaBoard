@@ -316,8 +316,10 @@ function useOnce(answer: unknown[]) {
 function forget(params: readonly string[]) {
   const url = new URL(window.location.href);
   for (const p of params) url.searchParams.delete(p);
-  if (url.href !== window.location.href)
-    window.history.replaceState(null, "", url);
+  if (url.href === window.location.href) return;
+  // A new answer: what was said before it goes, though the address is then the same.
+  store.leave(pageOf(window.location));
+  window.history.replaceState(null, "", url);
 }
 
 function settled(seed: HTMLElement | null) {
