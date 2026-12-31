@@ -74,6 +74,9 @@ function Chosen({
     setTold(true);
   };
   const names = [...new Set([active, focused ?? hovered])];
+  const faded = PAIRS[side ?? 0].some((corner) =>
+    Object.values(views[corner].zones).some(({ far, thin }) => far && !thin),
+  );
   const acting: Omit<Acting, "named"> = {
     lit: [active, pressed],
     focused,
@@ -127,10 +130,18 @@ function Chosen({
         }),
       )}
       <div className="my-3 flex items-center justify-between gap-3 px-4 [grid-area:swap] sm:px-0 lg:hidden noscript:hidden">
-        <p className="text-app-meta leading-tight text-balance text-ink-muted sm:text-app-label">
-          Las partes apagadas se marcan en «Ver el otro lado».
-        </p>
-        <Button type="button" variant="outline" disabled={!live} onClick={swap}>
+        {faded && (
+          <p className="text-app-meta leading-tight text-balance text-ink-muted sm:text-app-label">
+            Las partes apagadas se marcan en «Ver el otro lado».
+          </p>
+        )}
+        <Button
+          type="button"
+          variant="outline"
+          disabled={!live}
+          onClick={swap}
+          className="ml-auto"
+        >
           <ArrowsLeftRight aria-hidden="true" weight="bold" />
           Ver el otro lado
         </Button>

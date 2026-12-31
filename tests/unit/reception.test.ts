@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   conflictHref,
+  EARLIER,
+  ERASED_OWNER,
   kmOf,
   kmGrouped,
   kmShown,
   missingOf,
+  noLongerSo,
   ownerChangeHref,
   ownerReturn,
   receptionFieldErrors,
@@ -20,6 +23,7 @@ import {
   prevStep,
   readingShown,
   receptionHref,
+  stopOf,
   toggleShortcut,
 } from "@/lib/reception";
 
@@ -273,6 +277,24 @@ describe("a draft's steps left incomplete (R8, F2-H3)", () => {
     expect(
       missingOf({ ...done, step: 7, photosNoneReason: "Sin batería." }),
     ).toEqual([]);
+  });
+  it("stop a later step at the first of them, in the refusal's own words, and an erased owner before any (DANOS4)", () => {
+    const d = { ...done, owner: { erased: false } };
+    expect(stopOf(d, 6)).toBeNull();
+    const left = { ...d, reported: null, damages: null };
+    expect(stopOf(left, 3)).toBeNull();
+    expect(stopOf(left, 4)).toBe(EARLIER[3].said);
+    expect(stopOf({ ...left, reported: "Frenos." }, 6)).toBe(EARLIER[5].said);
+    expect(stopOf({ ...left, owner: { erased: true } }, 6)).toBe(ERASED_OWNER);
+    expect(stopOf({ ...d, step: 1 }, 3)).toBe(EARLIER[2].said);
+  });
+  it("say their refusal only while it is so; any other refusal is said whatever stops the step (DANOS4)", () => {
+    for (const said of [ERASED_OWNER, EARLIER[2].said, EARLIER[7].said]) {
+      expect(noLongerSo(said, said)).toBe(false);
+      expect(noLongerSo(said, null)).toBe(true);
+      expect(noLongerSo(said, EARLIER[4].said)).toBe(true);
+    }
+    expect(noLongerSo("No hay conexión.", null)).toBe(false);
   });
   it("name step 7 passed without its five photos and without «none» (F2-I)", () => {
     expect(missingOf({ ...done, step: 7, guided: 4 })).toEqual([

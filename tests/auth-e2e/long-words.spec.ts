@@ -8,6 +8,7 @@ import { receiveAsOwner } from "../support/received";
 import { expect, test } from "../support/test";
 import { cut } from "../support/uncut";
 import { juridica, plateOf } from "../support/unique";
+import { pastGuard } from "../support/past-guard";
 
 // Every text a person writes, as one long word with no spaces, wraps inside its box on every screen that shows it (F2-K2): nothing cut off, nothing past the screen.
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
@@ -89,13 +90,12 @@ test("a long word with no spaces wraps on every screen of the shop, and on the c
   ];
   for (const r of [received, voided])
     await receiveAsOwner(db, "id = $1", [r.id]);
-  await db.query("ALTER TABLE receptions DISABLE TRIGGER receptions_guard");
-  try {
-    await db.query("UPDATE receptions SET accepted_by = $2 WHERE id = $1", [
+  await pastGuard(db, "receptions", ["receptions_guard"], async (c) => {
+    await c.query("UPDATE receptions SET accepted_by = $2 WHERE id = $1", [
       received.id,
       long("Acepta", 120),
     ]);
-    await db.query(
+    await c.query(
       "UPDATE receptions SET reported = $2, damages = $3 WHERE id = $1",
       [
         pending,
@@ -106,13 +106,11 @@ test("a long word with no spaces wraps on every screen of the shop, and on the c
       ],
     );
     // Only a member voids: written here as the screen leaves it.
-    await db.query(
+    await c.query(
       "UPDATE receptions SET status = 'voided', void_reason = $2, voided_at = now(), voided_by = $3 WHERE id = $1",
       [voided.id, long("Motivo", 300), t.owner.id],
     );
-  } finally {
-    await db.query("ALTER TABLE receptions ENABLE TRIGGER receptions_guard");
-  }
+  });
   const company = await arrange.written(
     t.owner,
     "INSERT INTO customers (shop_id, kind, name, phone, contact_name, contact_phone, id_type, id_number) VALUES ($1, 'company', $2, '+50622334455', $3, '+50688776655', 'cedula_juridica', $4) RETURNING id",

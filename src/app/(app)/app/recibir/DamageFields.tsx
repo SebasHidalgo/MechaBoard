@@ -33,11 +33,11 @@ import {
   damagesText,
   type Drawing,
   DRAWINGS,
-  fromCorners,
   isDamageField,
   kindField,
   kindLabel,
   kindsLabel,
+  loneNotes,
   type Mark,
   NO_DAMAGE,
   noteField,
@@ -77,16 +77,8 @@ function typedIn(root: ParentNode | null) {
 export const damagesIn = (form: HTMLFormElement | null) =>
   damagesText(typedDamages(typedIn(form)));
 /** Whether a part has a note and no damage yet: unsaved, and no mark. */
-export function notedAlone(form: HTMLFormElement | null) {
-  const typed = typedIn(form);
-  const marked = typedDamages(typed)?.map((m) => noteField(m.zone)) ?? [];
-  return Object.keys(typed).some(
-    (name) =>
-      name.startsWith(noteField("")) &&
-      typed[name].trim() &&
-      !marked.includes(name),
-  );
-}
+export const notedAlone = (form: HTMLFormElement | null) =>
+  Object.keys(loneNotes(typedIn(form))).length > 0;
 
 /** Marks written into a step's fields: what was marked in a draft that went (F2-F3); the ones with a damage of before, which this one's parts no longer offer, stay out whole and come back in words. */
 export function putDamages(form: HTMLFormElement | null, text: string) {
@@ -220,9 +212,11 @@ export function DamageFields({
   const last = useRef<string | null>(null);
   const sheet = useRef<HTMLDivElement>(null);
   const { pending } = useFormStatus();
-  // The list opened before the scripts stays open with them, until the person closes it.
+  // The list opened before the scripts stays open with them, until the person closes it; a note with no damage shows only there.
   const list = useRef<HTMLDetailsElement>(null);
-  const [listed, setListed] = useState(false);
+  const [listed, setListed] = useState(
+    () => Object.keys(loneNotes(fields)).length > 0,
+  );
   useLayoutEffect(() => {
     if (list.current?.open) setListed(true);
   }, []);
@@ -324,7 +318,6 @@ export function DamageFields({
 
   // Seguir with nothing marked: the drawing and «Sin daños visibles» are marked a moment (docs/forms.md).
   const missing = !!errors[STEP_PROBLEM];
-  const beside = !fromCorners(drawing);
   return (
     // Under an open sheet the page gets room to scroll: its last parts rise over it too.
     <div ref={root} className={cn("grid gap-6", open && !wide && "pb-[50svh]")}>
@@ -332,11 +325,7 @@ export function DamageFields({
       <input type="hidden" name="drawing" value={drawing} />
       <div
         data-step-missing={missing || undefined}
-        className={cn(
-          "grid grid-cols-[minmax(0,1fr)] gap-6",
-          beside &&
-            "sm:grid-cols-[minmax(0,20.5rem)_minmax(0,1fr)] sm:items-start",
-        )}
+        className="grid grid-cols-[minmax(0,1fr)] gap-6"
       >
         <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
           <p id={id("nota")} className="grid text-app-label text-ink-muted">
@@ -353,12 +342,11 @@ export function DamageFields({
               </span>
             )}
           </p>
-          {/* On a phone the drawing takes the screen's whole width, and from its corners its card's on a computer: room for a thumb on its small parts. */}
+          {/* On a phone the drawing takes the screen's whole width, and its card's on a computer: room for a thumb on its small parts. */}
           <div
             data-drawing
             className={cn(
-              "-mx-4 sm:mx-0",
-              !beside && "lg:-mx-7",
+              "-mx-4 sm:mx-0 lg:-mx-7",
               none && "cursor-not-allowed opacity-50",
             )}
           >

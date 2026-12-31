@@ -16,6 +16,7 @@ import { shots } from "../support/shots";
 import { expect, test } from "../support/test";
 import { toast } from "../support/toasts";
 import { landline as landlineNumber, stamp, testIp } from "../support/unique";
+import { pastGuard } from "../support/past-guard";
 
 // The customer's link (docs/f2.md, R10, F2-J, F2-J4): made and sent from the reception's page, opened signed out after a code by email, revoked, replaced; what it shows and never shows.
 const NO_SCRIPTS = "**/_next/static/chunks/**/*.js";
@@ -152,29 +153,18 @@ async function received(
   return { t, id: d.id, customer, phone, email };
 }
 // A date received before F2-J3, which only the database's owner can write now: its line at the reception's time, as the migration wrote it.
-async function datedBefore(id: string) {
-  const c = await db.connect();
-  try {
-    await c.query("BEGIN");
-    await c.query("ALTER TABLE receptions DISABLE TRIGGER receptions_guard");
+const datedBefore = (id: string) =>
+  pastGuard(db, "receptions", ["receptions_guard"], async (c) => {
     await c.query(
       "UPDATE receptions SET promised_at = now() + interval '1 day' WHERE id = $1",
       [id],
     );
-    await c.query("ALTER TABLE receptions ENABLE TRIGGER receptions_guard");
     const { rows } = await c.query<{ at: Date }>(
       "UPDATE reception_estimates e SET created_at = r.received_at FROM receptions r WHERE r.id = e.reception_id AND r.id = $1 RETURNING e.created_at AS at",
       [id],
     );
-    await c.query("COMMIT");
     return rows[0].at;
-  } catch (e) {
-    await c.query("ROLLBACK").catch(() => {});
-    throw e;
-  } finally {
-    c.release();
-  }
-}
+  });
 // Voided by the owner through «Anular recepción», as a person does (F2-H2).
 async function voided(page: Page, id: string) {
   await page.goto(`/app/recepciones/${id}`);

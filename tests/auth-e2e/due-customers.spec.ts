@@ -7,6 +7,7 @@ import { receiveAsOwner } from "../support/received";
 import { expect, test } from "../support/test";
 import { toast } from "../support/toasts";
 import { mobile } from "../support/unique";
+import { pastGuard } from "../support/past-guard";
 
 // A customer's data ends with time (docs/f2.md, R15, F2-K2): the Dueño's list in Inicio, «Conservar» and «Borrar ahora».
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
@@ -32,21 +33,8 @@ async function due(t: Team, name: string, noticed = 5) {
   return rows[0].id;
 }
 /** The database's clock writes these dates: the table's triggers rest for this one row. */
-async function dated(table: string, sql: string, params: unknown[]) {
-  const client = await db.connect();
-  try {
-    await client.query("BEGIN");
-    await client.query(`ALTER TABLE ${table} DISABLE TRIGGER USER`);
-    await client.query(sql, params);
-    await client.query(`ALTER TABLE ${table} ENABLE TRIGGER USER`);
-    await client.query("COMMIT");
-  } catch (e) {
-    await client.query("ROLLBACK").catch(() => {});
-    throw e;
-  } finally {
-    client.release();
-  }
-}
+const dated = (table: string, sql: string, params: unknown[]) =>
+  pastGuard(db, table, "USER", (c) => c.query(sql, params));
 const list = (page: Page) =>
   page.getByRole("region", { name: "Clientes que no vuelven hace 5 años" });
 const row = (page: Page, name: string) =>

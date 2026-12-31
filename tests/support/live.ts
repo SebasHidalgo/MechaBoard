@@ -1,4 +1,11 @@
-import type { Page, Route } from "@playwright/test";
+import { setTimeout } from "node:timers/promises";
+import {
+  expect,
+  type BrowserContext,
+  type Page,
+  type Route,
+  type WebSocket,
+} from "@playwright/test";
 import type pg from "pg";
 
 // Realtime kept out of a page, as when it is down: the page shows only what it read, so what is tested is the server's refusal.
@@ -6,6 +13,58 @@ export const withoutLive = (page: Page) =>
   page.routeWebSocket(/\/realtime\/v1\/websocket/, (ws) =>
     ws.close({ code: 1006 }),
   );
+
+const joined = new WeakMap<Page, Map<WebSocket, Set<string>>>();
+/** Follows what each page of a context hears, from before its first address; `hears` waits for it. */
+export const followLive = (context: BrowserContext) =>
+  context.on("page", (page) => {
+    const sockets = new Map<WebSocket, Set<string>>();
+    joined.set(page, sockets);
+    // Another document: what the last one heard is gone with it.
+    page.on("request", (r) => {
+      if (r.isNavigationRequest()) sockets.clear();
+    });
+    page.on("websocket", (ws) => {
+      if (!ws.url().includes("/realtime/v1/websocket")) return;
+      const topics = new Set<string>();
+      sockets.set(ws, topics);
+      ws.on("close", () => sockets.delete(ws));
+      // Realtime's frames: [join, ref, topic, event, payload].
+      const read = (payload: string | Buffer, sent: boolean) => {
+        if (typeof payload !== "string") return;
+        const [join, ref, topic, event, body] = JSON.parse(payload);
+        if (sent && event === "phx_leave") topics.delete(topic);
+        else if (event === "phx_reply" && join === ref && body.status === "ok")
+          topics.add(topic);
+      };
+      ws.on("framesent", (f) => read(f.payload, true));
+      ws.on("framereceived", (f) => read(f.payload, false));
+    });
+  });
+/** The page is connected and hears this topic: a change made now reaches it at once. However long Realtime takes, the test's own time is the limit. */
+export const hears = (page: Page, topic: string) =>
+  expect
+    .poll(
+      () =>
+        [...joined.get(page)!.values()].some((topics) =>
+          [...topics].some((t) => t.endsWith(topic)),
+        ),
+      { message: `the page hears ${topic}`, timeout: 0 },
+    )
+    .toBe(true);
+
+/** The page's first connection to Realtime takes `ms`, as on a busy machine: longer than any assertion waits. */
+export async function slowToJoin(page: Page, ms = 6_000) {
+  let ready: Promise<unknown> | undefined;
+  await page.routeWebSocket(/\/realtime\/v1\/websocket/, (ws) => {
+    const server = ws.connectToServer();
+    const open = ready ? Promise.resolve() : (ready = setTimeout(ms));
+    ws.onMessage(async (m) => {
+      await open;
+      server.send(m);
+    });
+  });
+}
 
 /** A signal on the person's own topic: every shop page they have open fetches again (docs/realtime.md). */
 export const nudge = (db: pg.Pool, person: string) =>

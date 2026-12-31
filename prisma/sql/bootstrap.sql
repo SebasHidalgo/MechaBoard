@@ -2,7 +2,7 @@
 BEGIN;
 
 -- 0. Deploy forward only: where a newer version ran, this one stops first (bootstrap-versions.txt).
-SELECT set_config('app.bootstrap_version', '20270110190000', true);
+SELECT set_config('app.bootstrap_version', '20270110200000', true);
 CREATE SCHEMA IF NOT EXISTS app;
 CREATE TABLE IF NOT EXISTS app.bootstrap_runs (
   version text PRIMARY KEY,
@@ -3253,38 +3253,56 @@ CREATE OR REPLACE FUNCTION app.damage_zones(drawing text) RETURNS text[]
     ('pickup', ARRAY['front', 'hood', 'windshield', 'roof', 'rear_glass', 'bed', 'tailgate', 'rear'],
                ARRAY['front_fender', 'front_door', 'rear_door', 'bed_side', 'front_wheel', 'rear_wheel', 'mirror',
                      'headlight', 'taillight', 'front_window', 'rear_window']),
-    ('truck', ARRAY['front', 'windshield', 'roof', 'cargo', 'rear'],
-              ARRAY['front_door', 'cargo_side', 'front_wheel', 'rear_wheel', 'mirror']),
+    ('truck', ARRAY['front', 'windshield', 'roof', 'cargo', 'rear', 'rear_bumper'],
+              ARRAY['front_door', 'cargo_side', 'front_wheel', 'rear_wheel', 'mirror',
+                    'headlight', 'taillight', 'front_window']),
     ('tractor', ARRAY['front', 'hood', 'windshield', 'roof', 'chassis', 'rear'],
-                ARRAY['front_fender', 'front_door', 'chassis_side', 'front_wheel', 'rear_wheel', 'mirror']),
-    ('bus', ARRAY['front', 'windshield', 'roof', 'rear_glass', 'rear'],
-            ARRAY['front_side', 'middle_side', 'rear_side', 'front_wheel', 'rear_wheel', 'mirror']),
-    ('motorcycle', ARRAY['front', 'handlebar', 'tank', 'seat', 'rear', 'front_wheel', 'rear_wheel', 'exhaust'],
-                   ARRAY['side', 'mirror']),
-    ('quad', ARRAY['front', 'handlebar', 'seat', 'rear'], ARRAY['side', 'front_wheel', 'rear_wheel']),
-    ('other', ARRAY['front', 'top', 'rear'], ARRAY['side'])
+                ARRAY['front_fender', 'front_door', 'fuel_tank', 'chassis_side', 'front_wheel', 'rear_wheel', 'mirror',
+                      'headlight', 'taillight', 'front_window']),
+    ('bus', ARRAY['front', 'windshield', 'roof', 'rear_glass', 'rear', 'front_door', 'rear_door'],
+            ARRAY['front_side', 'middle_side', 'rear_side', 'front_wheel', 'rear_wheel', 'mirror',
+                  'headlight', 'taillight', 'front_window', 'rear_window']),
+    ('motorcycle', ARRAY['front', 'headlight', 'handlebar', 'tank', 'seat', 'rear', 'taillight',
+                         'front_wheel', 'rear_wheel', 'exhaust'],
+                   ARRAY['fairing', 'side', 'mirror']),
+    ('quad', ARRAY['front', 'front_rack', 'handlebar', 'seat', 'rear_rack', 'rear'],
+             ARRAY['front_fender', 'side', 'rear_fender', 'front_wheel', 'rear_wheel', 'headlight', 'taillight']),
+    ('other', ARRAY['front', 'glass', 'top', 'lights', 'rear'], ARRAY['side', 'front_wheel', 'rear_wheel'])
   ) AS d (id, whole, side)
   WHERE d.id = drawing
   $$;
--- The damages a drawing's part can have (DANOS3): by its kind of part on the four in style C, the four of before on the others; null for a part it lacks.
+-- The damages a drawing's part can have (DANOS3, DANOS4): by its kind of part, bodywork where none is said; null for a part it lacks.
 CREATE OR REPLACE FUNCTION app.damage_kinds(drawing text, zone text) RETURNS text[]
   LANGUAGE sql IMMUTABLE SET search_path = ''
   AS $$
   SELECT CASE
     WHEN NOT coalesce(zone = ANY (app.damage_zones(drawing)), false) THEN NULL
-    WHEN drawing NOT IN ('car', 'suv', 'van', 'pickup') THEN ARRAY['scratch', 'dent', 'broken', 'other']
+    WHEN (drawing, zone) IN (('truck', 'rear'), ('tractor', 'rear')) THEN ARRAY['scratch', 'dent', 'rust']
+    WHEN (drawing, regexp_replace(zone, '^(left|right)_', '')) IN
+         (('bus', 'front_door'), ('bus', 'rear_door'), ('motorcycle', 'side'), ('quad', 'side')) THEN ARRAY['scratch', 'dent', 'broken']
+    WHEN (drawing, regexp_replace(zone, '^(left|right)_', '')) IN
+         (('motorcycle', 'fairing'), ('quad', 'front_fender'), ('quad', 'rear_fender')) THEN ARRAY['scratch', 'broken', 'loose', 'missing']
     ELSE CASE regexp_replace(zone, '^(left|right)_', '')
       WHEN 'front' THEN ARRAY['scratch', 'dent', 'broken']
       WHEN 'rear' THEN ARRAY['scratch', 'dent', 'broken']
+      WHEN 'rear_bumper' THEN ARRAY['scratch', 'dent', 'broken']
       WHEN 'windshield' THEN ARRAY['chipped', 'broken']
       WHEN 'rear_glass' THEN ARRAY['chipped', 'broken']
       WHEN 'front_window' THEN ARRAY['chipped', 'broken']
       WHEN 'rear_window' THEN ARRAY['chipped', 'broken']
+      WHEN 'glass' THEN ARRAY['chipped', 'broken']
       WHEN 'headlight' THEN ARRAY['broken', 'dull']
       WHEN 'taillight' THEN ARRAY['broken', 'dull']
+      WHEN 'lights' THEN ARRAY['broken', 'dull']
       WHEN 'mirror' THEN ARRAY['scratch', 'broken', 'loose', 'missing']
       WHEN 'front_wheel' THEN ARRAY['flat', 'blown', 'worn', 'rim_scratch', 'rim_dent']
       WHEN 'rear_wheel' THEN ARRAY['flat', 'blown', 'worn', 'rim_scratch', 'rim_dent']
+      WHEN 'chassis' THEN ARRAY['dent', 'rust', 'broken', 'worn']
+      WHEN 'handlebar' THEN ARRAY['scratch', 'bent', 'rust', 'broken']
+      WHEN 'front_rack' THEN ARRAY['scratch', 'bent', 'rust', 'broken']
+      WHEN 'rear_rack' THEN ARRAY['scratch', 'bent', 'rust', 'broken']
+      WHEN 'seat' THEN ARRAY['torn', 'stained', 'loose']
+      WHEN 'exhaust' THEN ARRAY['scratch', 'dent', 'rust', 'loose']
       ELSE ARRAY['scratch', 'dent', 'rust']
     END
   END
@@ -3317,7 +3335,9 @@ CREATE OR REPLACE FUNCTION app.damages_ok(drawing text, damages jsonb, was jsonb
                    WHEN m - ARRAY['zone', 'kinds', 'note'] <> '{}'::jsonb OR jsonb_typeof(m -> 'kinds') <> 'array' THEN false
                    ELSE (SELECT count(*) > 0 AND count(*) = count(DISTINCT k)
                                 AND bool_and(jsonb_typeof(k) = 'string' AND coalesce(
-                                  (k #>> '{}') = ANY (app.damage_kinds(drawing, m ->> 'zone') || app.marked_kinds(was, m ->> 'zone')), false))
+                                  (k #>> '{}') = ANY (app.damage_kinds(drawing, m ->> 'zone') || app.marked_kinds(was, m ->> 'zone')
+                                    -- The four of before, as production's code still writes them on the six it has unfolded: danos4-followup takes them out.
+                                    || CASE WHEN drawing NOT IN ('car', 'suv', 'van', 'pickup') THEN ARRAY['scratch', 'dent', 'broken', 'other'] END), false))
                          FROM jsonb_array_elements(m -> 'kinds') AS l (k))
                  END), true)
           FROM jsonb_array_elements(damages) AS e (m))

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createToastStore } from "@/lib/toast-store";
+import { createToastStore, pageOf } from "@/lib/toast-store";
 
 // Answers as toasts (docs/design-system.md, "Messages"): who closes them, and when.
 let store: ReturnType<typeof createToastStore>;
@@ -103,5 +103,77 @@ describe("one toast per answer", () => {
     const id = store.push({ variant: "error", text: "Algo falló." });
     store.dismiss(id);
     expect(seen).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("what did not work", () => {
+  it("goes with the page it was said on, whoever said it", () => {
+    store.push({ variant: "warning", text: "No se quitó" }, "/app/a?paso=7");
+    store.push({ variant: "error", text: "No se pudo", id: "a" }, "/app/a");
+    store.leave("/app/a?paso=7");
+    expect(store.list().map((t) => t.text)).toEqual(["No se quitó"]);
+    store.leave("/app/a?paso=8");
+    expect(store.list()).toEqual([]);
+  });
+
+  it("is said again on another page as that page's own", () => {
+    store.push({ variant: "error", text: "No se pudo", id: "a" }, "/app/a");
+    store.push({ variant: "error", text: "No se pudo", id: "a" }, "/app/b");
+    store.leave("/app/b");
+    expect(store.list()).toHaveLength(1);
+  });
+
+  it("is all that goes: what worked closes by itself, on any page", () => {
+    store.push({ variant: "success", text: "Se guardó" }, "/app/a");
+    store.push({ variant: "info", text: "Su rol cambió" }, "/app/a");
+    store.leave("/app/b");
+    expect(store.list()).toHaveLength(2);
+  });
+
+  it("stays when it is about the app, once for every form that hears it, in place of that form's own", () => {
+    const stale = {
+      variant: "warning" as const,
+      text: "Hay una versión nueva",
+      action: { label: "Recargar", run: () => {} },
+    };
+    store.push({ variant: "error", text: "No se pudo", id: "a" }, "/app/a");
+    store.push({ ...stale, id: "a" }, "/app/a");
+    store.leave("/app/b");
+    store.push({ ...stale, id: "b" }, "/app/b");
+    store.push(stale, "/app/b");
+    store.leave("/app/c");
+    expect(texts()).toEqual(["Hay una versión nueva"]);
+  });
+});
+
+describe("the page a toast was said on", () => {
+  const at = (href: string) => pageOf(new URL(href, "http://taller.test"));
+  const step = "/app/recibir?recepcion=1&paso=2";
+
+  it("is the same while a search is typed on it", () => {
+    expect(at(`${step}&cambiar=1&q=luis`)).toBe(at(`${step}&cambiar=1`));
+    expect(at(`${step}&q=1-2345&buscar=1`)).toBe(at(step));
+    expect(at("/app/clientes?q=mora")).toBe(at("/app/clientes"));
+  });
+
+  it.each([
+    ["another path", "/app/clientes/1", "/app/clientes/2"],
+    ["another step", step, "/app/recibir?recepcion=1&paso=3"],
+    ["an answer the address carries", step, `${step}&aviso=dueno-cambiado`],
+    ["an owner chosen", `${step}&q=luis`, `${step}&dueno=1`],
+    ["a new customer cancelled", `${step}&nuevo=1&q=luis`, `${step}&q=luis`],
+    [
+      "a new vehicle cancelled",
+      "/app/recibir?placa=A&agregar=1",
+      "/app/recibir?placa=A",
+    ],
+    ["another plate", "/app/recibir?placa=A", "/app/recibir?placa=B"],
+    [
+      "another make",
+      "/admin/catalogo/nombres?marca=a",
+      "/admin/catalogo/nombres?marca=b",
+    ],
+  ])("is another with %s", (_, before, after) => {
+    expect(at(after)).not.toBe(at(before));
   });
 });

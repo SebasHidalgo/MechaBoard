@@ -25,22 +25,24 @@ type Typed = Record<string, string>;
 const Kept = createContext<{
   answer: Answer;
   saved: () => void;
+  changed: () => void;
   dirty: () => boolean;
   saveFirst: (save: SaveFirst | null) => void;
   waiting: boolean;
   from?: Typed;
   typed?: Typed;
-  again: (typed?: Typed) => void;
+  again: (typed?: Typed, send?: boolean) => void;
 }>({
   answer: null,
   saved: () => {},
+  changed: () => {},
   dirty: () => false,
   saveFirst: () => {},
   waiting: false,
   again: () => {},
 });
 
-/** The answer the page carried here (src/server/actions/carry.ts) until the person leaves, `saved` for an answer in place, `dirty` for a way out that is not a link, and `saveFirst` for a form the leave prompt can save. Someone else's save (docs/forms.md): `waiting` while it can't be drawn over what is typed, `from` the older save a draft was typed over, `again` to draw the newest, with `typed` over it and sent. */
+/** The answer the page carried here (src/server/actions/carry.ts) until the person leaves, `saved` for an answer in place, `changed` for fields drawn otherwise by one, `dirty` for a way out that is not a link, and `saveFirst` for a form the leave prompt can save. Someone else's save (docs/forms.md): `waiting` while it can't be drawn over what is typed, `from` the older save a draft was typed over, `again` to draw the newest, with `typed` over it, sent at once unless `send` is false. */
 export const useKept = () => useContext(Kept);
 
 // A form's values carried to another address of the same flow (`carry`), until it shows again or the flow is left.
@@ -237,7 +239,8 @@ export function KeptForm({
     touched: false,
     holds: false,
     saved: () => {},
-    again: (typed?: Typed) => void typed,
+    changed: () => {},
+    again: (typed?: Typed, send?: boolean) => void [typed, send],
   });
   const [typed, setTyped] = useState<Typed>();
   const [from, setFrom] = useState<Typed>();
@@ -297,8 +300,12 @@ export function KeptForm({
   const [savesFirst, setSavesFirst] = useState(false);
   // The same functions all along: a form's effect that names one never runs again for a newer save.
   const doSaved = useCallback(() => live.current.saved(), []);
+  const doChanged = useCallback(() => live.current.changed(), []);
   const isDirty = useCallback(() => live.current.dirty, []);
-  const again = useCallback((over?: Typed) => live.current.again(over), []);
+  const again = useCallback(
+    (over?: Typed, send?: boolean) => live.current.again(over, send),
+    [],
+  );
   const setSaveFirst = useCallback((save: SaveFirst | null) => {
     saveFirst.current = save;
     setSavesFirst(save !== null);
@@ -307,6 +314,7 @@ export function KeptForm({
     () => ({
       answer: round === 0 ? answer : null,
       saved: doSaved,
+      changed: doChanged,
       dirty: isDirty,
       saveFirst: setSaveFirst,
       waiting,
@@ -321,6 +329,7 @@ export function KeptForm({
       from,
       typed,
       doSaved,
+      doChanged,
       isDirty,
       setSaveFirst,
       again,
@@ -385,6 +394,7 @@ export function KeptForm({
         );
       }, 250);
     };
+    live.current.changed = () => changed();
     live.current.saved = () => {
       base = print(form);
       live.current.dirty = false;
@@ -393,8 +403,8 @@ export function KeptForm({
       storage.set(key, null);
       adopt();
     };
-    live.current.again = (over) => {
-      next.current = over ? "send" : "focus";
+    live.current.again = (over, send = !!over) => {
+      next.current = send ? "send" : "focus";
       redraw(over);
     };
     const me = { form, dirty: () => ask && live.current.dirty };

@@ -1,33 +1,36 @@
-import { readFileSync } from "node:fs";
 import { expect, type Page } from "@playwright/test";
+import bus from "../../src/components/domain/vehicle-drawing/views/bus";
 import car from "../../src/components/domain/vehicle-drawing/views/car";
+import motorcycle from "../../src/components/domain/vehicle-drawing/views/motorcycle";
+import other from "../../src/components/domain/vehicle-drawing/views/other";
 import pickup from "../../src/components/domain/vehicle-drawing/views/pickup";
+import quad from "../../src/components/domain/vehicle-drawing/views/quad";
 import suv from "../../src/components/domain/vehicle-drawing/views/suv";
+import tractor from "../../src/components/domain/vehicle-drawing/views/tractor";
+import truck from "../../src/components/domain/vehicle-drawing/views/truck";
 import van from "../../src/components/domain/vehicle-drawing/views/van";
 
 // Which of a page's scripts holds which vehicle's drawing (DANOS3).
 
-// Something only one drawing's file holds.
-const FLAT = ["truck", "tractor", "bus", "motorcycle", "quad", "other"];
-export const DRAWN_BY: Record<string, string> = {
-  ...Object.fromEntries(
-    Object.entries({ car, suv, van, pickup }).map(([name, views]) => [
-      name,
-      views.front_left.zones.roof.d.slice(0, 80),
-    ]),
-  ),
-  ...Object.fromEntries(
-    FLAT.map((name) => {
-      const source = readFileSync(
-        `src/components/domain/vehicle-drawing/flat/${name}.ts`,
-        "utf8",
-      );
-      const paths = source.match(/"[-@\d][^"\n]{24,}"/g)!;
-      const longest = paths.sort((a, b) => b.length - a.length)[0];
-      return [name, longest.slice(1, -1)];
-    }),
-  ),
+const VIEWS = {
+  bus,
+  car,
+  motorcycle,
+  other,
+  pickup,
+  quad,
+  suv,
+  tractor,
+  truck,
+  van,
 };
+// Something only one drawing's file holds: its front's outline.
+export const DRAWN_BY: Record<string, string> = Object.fromEntries(
+  Object.entries(VIEWS).map(([name, views]) => [
+    name,
+    views.front_left.zones.front.d.slice(0, 80),
+  ]),
+);
 export const inside = (text: string) =>
   Object.keys(DRAWN_BY).filter((name) => text.includes(DRAWN_BY[name]));
 

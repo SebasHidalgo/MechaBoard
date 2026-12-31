@@ -6,7 +6,7 @@ import {
   running,
   type EditForm,
 } from "../support/edit-forms";
-import { liveFetches } from "../support/live";
+import { followLive, hears, liveFetches } from "../support/live";
 import { holdPlaces } from "../support/places";
 import { shopDb, type Team } from "../support/team";
 import { expect, test } from "../support/test";
@@ -65,6 +65,123 @@ for (const f of EDIT_FORMS)
     await expect(notice).toHaveCount(0);
     expect(await it.now()).toMatchObject(f.saved.theirs);
   });
+
+for (const f of EDIT_FORMS)
+  test(`${f.name}: a save that had no connection, then «Usar lo de …» or «Guardar lo mío»: its message goes, nothing is left to try again (DANOS4)`, async ({
+    browser,
+  }) => {
+    context = await browser.newContext({ storageState: signed[f.me] });
+    followLive(context);
+    page = await context.newPage();
+    const lost = toast(page, "alert", /^No hay conexión/);
+    for (const way of [/^Usar lo de /, "Guardar lo mío"]) {
+      const it = await f.arrange(db, t);
+      await page.goto(it.href);
+      await running(page);
+      await hears(page, f.topic(t));
+      await f.field(page).fill(f.mine);
+      await it.theirs();
+      const see = page.getByRole("button", { name: "Ver cambios" });
+      await expect(see).toBeVisible();
+      await context.setOffline(true);
+      await page.getByRole("button", { name: f.save, exact: true }).click();
+      await expect(lost).toBeVisible();
+      await context.setOffline(false);
+      await see.click();
+      await page
+        .getByRole("dialog", { name: f.title(t) })
+        .getByRole("button", { name: way })
+        .click();
+      if (way === "Guardar lo mío")
+        await expect.poll(it.now).toMatchObject(f.saved.mine);
+      else await expect(f.field(page)).toHaveValue(f.theirsShown);
+      await expect(lost).toHaveCount(0);
+    }
+  });
+
+for (const f of EDIT_FORMS)
+  test(`${f.name}: a save that had no connection, then one that lands: only the good answer is said, on whatever page it opens (DANOS4)`, async ({
+    browser,
+  }) => {
+    context = await browser.newContext({ storageState: signed[f.me] });
+    page = await context.newPage();
+    const lost = toast(page, "alert", /^No hay conexión/);
+    const save = page.getByRole("button", { name: f.save, exact: true });
+    await page.goto((await f.arrange(db, t)).href);
+    await running(page);
+    await f.field(page).fill(f.mine);
+    await context.setOffline(true);
+    await save.click();
+    await expect(lost).toBeVisible();
+    await context.setOffline(false);
+    await save.click();
+    await expect(toast(page, "status", / guardad[oa]s?\.$/)).toBeVisible();
+    await expect(lost).toHaveCount(0);
+  });
+
+test("«Cambiar dueño» on step 2: what had no connection goes with the new customer's form, saved or not, and once the owner is changed (DANOS4)", async ({
+  browser,
+}) => {
+  context = await browser.newContext({ storageState: signed.reception });
+  page = await context.newPage();
+  const lost = toast(page, "alert", /^No hay conexión/);
+  // No connection, said once; then it is back.
+  const cut = async (press: () => Promise<void>) => {
+    await context!.setOffline(true);
+    await press();
+    await expect(lost).toBeVisible();
+    await context!.setOffline(false);
+  };
+  const car = await db.vehicle(
+    t,
+    await db.customer(t, "Marta Ñ Antes"),
+    plateOf("GD"),
+  );
+  const draft = await db.written(
+    t.reception,
+    "INSERT INTO receptions (shop_id, vehicle_id) VALUES ($1, $2) RETURNING id",
+    [t.shopId, car],
+  );
+  await page.goto(`/app/recibir?recepcion=${draft}&paso=2&cambiar=1`);
+  await running(page);
+  const customer = page.locator("[data-new-owner]");
+  const save = () =>
+    customer.getByRole("button", { name: "Guardar cliente" }).click();
+  const written = async (name: string) => {
+    await page.getByRole("button", { name: "Cliente nuevo" }).click();
+    for (const [box, value] of [
+      ["Nombre completo", name],
+      ["Teléfono", mobile()],
+    ])
+      await customer
+        .getByRole("textbox", { name: box, exact: true })
+        .fill(value);
+  };
+  await written(`Ana Ñ ${stamp()}`);
+  await cut(save);
+  await customer.getByRole("button", { name: "Cancelar" }).click();
+  await page
+    .getByRole("dialog", { name: "¿Dejar este cliente sin guardar?" })
+    .getByRole("button", { name: "Dejarlo" })
+    .click();
+  await expect(customer).toHaveCount(0);
+  await expect(lost).toHaveCount(0);
+
+  const beto = `Beto Ñ ${stamp()}`;
+  await written(beto);
+  await cut(save);
+  await save();
+  await expect(customer).toHaveCount(0);
+  await expect(page.getByRole("main")).toContainText(beto);
+  await expect(lost).toHaveCount(0);
+
+  const change = () =>
+    page.getByRole("button", { name: "Cambiar dueño" }).click();
+  await cut(change);
+  await change();
+  await expect(toast(page, "status", "Dueño cambiado.")).toBeVisible();
+  await expect(lost).toHaveCount(0);
+});
 
 for (const where of ["la página del vehículo", "el paso 2"] as const)
   test(`«Cambiar dueño» in ${where}: the owner changed while choosing the new one is said, and moves nothing; the choice as it was`, async ({

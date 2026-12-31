@@ -22,7 +22,7 @@ import { AnswerToast, ToastGone, toast } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
 import { asSent } from "@/lib/as-sent";
 import type { Drawing } from "@/lib/damage";
-import { baseIn } from "@/lib/form-changes";
+import { BASE, baseIn } from "@/lib/form-changes";
 import {
   LEAVE,
   MOVE,
@@ -58,7 +58,10 @@ import {
   StepFields,
 } from "./StepFields";
 import { holdTyped, sentTyped, takeTyped } from "./carried";
+import { useNoLongerSo } from "./use-no-longer-so";
 import { write } from "./write";
+
+const JUDGED = `${BASE}judged`;
 
 const broughtOn = (form: HTMLFormElement | null) => {
   const f = form?.elements.namedItem(BROUGHT);
@@ -145,6 +148,7 @@ export function StepForm({
   back,
   lastKm,
   lastReported,
+  stop,
   drawing,
   damagesLeft,
   photos,
@@ -165,6 +169,8 @@ export function StepForm({
   // The vehicle's last reading and report, with their dates as the page wrote them.
   lastKm: { km: number; at: string } | null;
   lastReported: { text: string; at: string } | null;
+  // What stops the step now, whatever its fields hold (stopOf).
+  stop: string | null;
   // Step 5's drawing, by the vehicle's type, and the saved marks it has no zone for.
   drawing: Drawing;
   damagesLeft: number;
@@ -209,9 +215,10 @@ export function StepForm({
   }, [state, kept, router]);
   const fields = useRef<HTMLFieldSetElement>(null);
   // Typed over an older save than the page's: a draft back from a reload, or a field refused before the scripts (docs/forms.md, "Someone else's save").
+  const [from] = useState(
+    () => kept.from ?? (state?.ok === false ? state.values : undefined) ?? {},
+  );
   const [older] = useState(() => {
-    const from =
-      kept.from ?? (state?.ok === false ? state.values : undefined) ?? {};
     const was = baseIn<StepValues>(from, STEP_FIELDS[step]);
     return was && !sameStep(step, was, initial)
       ? { revision: Number(from.revision), initial: { ...NO_VALUES, ...was } }
@@ -238,7 +245,17 @@ export function StepForm({
   // «Guardar lo mío»: the revision it saves over, sent with replace and stay.
   const [replacing, setReplacing] = useState<number | null>(null);
   // Refused for itself over that save: each part offers what it leaves, while these fields stay.
-  const [judged, setJudged] = useState<{ over: unknown; damages: string }>();
+  const [judged, setJudged] = useState<
+    { over: unknown; damages: string } | undefined
+  >(
+    older && JUDGED in from
+      ? { over: older, damages: from[JUDGED] }
+      : undefined,
+  );
+  // The damages taken off leave the draft a reload brings back too.
+  useEffect(() => {
+    if (judged) kept.changed();
+  }, [judged, kept]);
   const [drawn, setDrawn] = useState(0);
   // The drawing the step opened with: another since is the vehicle's type changed under the person.
   const [opened] = useState(drawing);
@@ -343,7 +360,10 @@ export function StepForm({
   const unread = revision !== base.revision && revision !== waiting?.revision;
   const asked = changed && !unread && !!waiting && !!comparing;
   // Let go, a field's problem has nothing to say; another's (someone else saved, no connection) still does.
-  const moot = !standing && state?.ok === false && !!state.fieldErrors;
+  const noLongerSo = useNoLongerSo(state, stop);
+  const moot =
+    // An earlier step answered since, or the owner changed: by someone else, or here.
+    noLongerSo || (state?.ok === false && !standing && !!state.fieldErrors);
   const live = useHydrated();
   const refused =
     state !== answer ||
@@ -442,15 +462,19 @@ export function StepForm({
       <input type="hidden" name="receptionId" value={receptionId} />
       <input type="hidden" name="step" value={step} />
       <input type="hidden" name="revision" value={replacing ?? base.revision} />
-      {/* The step as drawn: without scripts, the server tells another step's save from a conflict. */}
+      {/* The step as drawn, or as the comparison shows it: the server tells another step's save from a conflict. */}
       {STEP_FIELDS[step].map((f) => (
         <input
           key={f}
           type="hidden"
-          name={`base_${f}`}
-          value={base.initial[f]}
+          name={`${BASE}${f}`}
+          value={(replacing !== null && waiting ? waiting : base).initial[f]}
         />
       ))}
+      {/* What the parts offer goes with a draft a reload brings back. */}
+      {judged?.over === base && (
+        <input type="hidden" name={JUDGED} value={judged.damages} />
+      )}
       {replacing !== null && (
         <>
           <input type="hidden" name="replace" value="1" />

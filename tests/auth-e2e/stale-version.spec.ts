@@ -58,6 +58,15 @@ test("a confirmation after a deploy: a toast that stays, with Recargar", async (
   await expect(
     page.getByRole("heading", { name: "No pudimos mostrar esta página" }),
   ).toHaveCount(0);
+  // It is about the app, not that page: it stays on the next one (DANOS4).
+  await page.keyboard.press("Escape");
+  await page
+    .getByRole("navigation", { name: "Secciones" })
+    .getByRole("link", { name: "Inicio", exact: true })
+    .first()
+    .click();
+  await expect(page).toHaveURL(/\/app$/);
+  await expect(warning).toBeVisible();
   // "Recargar" reads on one line, on a phone too.
   const reload = warning.getByRole("button", { name: "Recargar" });
   expect((await reload.boundingBox())!.height).toBeLessThanOrEqual(48);

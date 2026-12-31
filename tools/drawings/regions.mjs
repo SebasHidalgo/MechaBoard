@@ -186,7 +186,7 @@ function squares(ids, W, H, count) {
   return best;
 }
 
-/** Each part's visible region in a view drawn by `scene()`, and the thumb each one takes once some of them are given more room. */
+/** Each part's visible region in a drawn view, and the thumb each one takes once some of them are given more room. */
 export function regions(patches, width, height) {
   const [W, H] = [width, height].map((v) => Math.round(v * FINE));
   const zones = [];

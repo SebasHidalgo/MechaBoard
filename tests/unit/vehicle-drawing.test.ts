@@ -1,21 +1,21 @@
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import bus from "@/components/domain/vehicle-drawing/flat/bus";
-import motorcycle from "@/components/domain/vehicle-drawing/flat/motorcycle";
-import other from "@/components/domain/vehicle-drawing/flat/other";
-import quad from "@/components/domain/vehicle-drawing/flat/quad";
-import tractor from "@/components/domain/vehicle-drawing/flat/tractor";
-import truck from "@/components/domain/vehicle-drawing/flat/truck";
 import {
   isNear,
   needed,
-  placed,
   spread,
   tagged,
 } from "@/components/domain/vehicle-drawing/placing";
 import type { Views } from "@/components/domain/vehicle-drawing/types";
+import bus from "@/components/domain/vehicle-drawing/views/bus";
 import car from "@/components/domain/vehicle-drawing/views/car";
+import motorcycle from "@/components/domain/vehicle-drawing/views/motorcycle";
+import other from "@/components/domain/vehicle-drawing/views/other";
 import pickup from "@/components/domain/vehicle-drawing/views/pickup";
+import quad from "@/components/domain/vehicle-drawing/views/quad";
 import suv from "@/components/domain/vehicle-drawing/views/suv";
+import tractor from "@/components/domain/vehicle-drawing/views/tractor";
+import truck from "@/components/domain/vehicle-drawing/views/truck";
 import van from "@/components/domain/vehicle-drawing/views/van";
 import { DRAWINGS, type Mark } from "@/lib/damage";
 import {
@@ -37,7 +37,33 @@ const CORNERS: Record<keyof typeof VEHICLES, Views> = {
   suv,
   van,
   pickup,
+  truck,
+  tractor,
+  bus,
+  motorcycle,
+  quad,
+  other,
 };
+
+describe("step 5's drawings", () => {
+  it("are all from the four corners, and nothing of the unfolded ones is left", () => {
+    const folder = "src/components/domain/vehicle-drawing";
+    expect(Object.keys(CORNERS).sort()).toEqual(Object.keys(DRAWINGS).sort());
+    expect(readdirSync(`${folder}/views`).sort()).toEqual(
+      Object.keys(DRAWINGS)
+        .map((name) => `${name}.ts`)
+        .sort(),
+    );
+    const left = readdirSync("src", { recursive: true, encoding: "utf8" })
+      .filter((file) => /\.tsx?$/.test(file) && !/[\\/]views[\\/]/.test(file))
+      .filter((file) =>
+        /unfolded|desplegad|vehicle-drawing\/flat|fromCorners/i.test(
+          readFileSync(`src/${file}`, "utf8"),
+        ),
+      );
+    expect(left).toEqual([]);
+  });
+});
 
 describe.each(Object.keys(CORNERS) as (keyof typeof VEHICLES)[])(
   "the %s, from its four corners",
@@ -90,6 +116,23 @@ describe.each(Object.keys(CORNERS) as (keyof typeof VEHICLES)[])(
     });
   },
 );
+
+// Where the unfolded drawings had their number (docs/f2.md, DANOS4): an old mark never lands on another piece.
+describe("the back of a truck and of a tractor unit", () => {
+  const low = (four: Views, zone: string) =>
+    [four.back_left, four.back_right].map((v) => v.zones[zone].at?.[1] ?? 0);
+
+  it("is still its cargo doors, over the bumper, and its cab's, over the chassis", () => {
+    for (const [four, below] of [
+      [truck, "rear_bumper"],
+      [tractor, "chassis"],
+    ] as const)
+      low(four, "rear").forEach((y, i) => {
+        expect(y).toBeGreaterThan(0);
+        expect(y, below).toBeLessThan(low(four, below)[i] - 20);
+      });
+  });
+});
 
 describe("the views a mark needs", () => {
   it("is the fewest where every marked part is near, front and left first", () => {
@@ -164,62 +207,3 @@ describe("the numbers of a small view", () => {
     expect(spread(one, 50, car.back_left)).toEqual(one);
   });
 });
-
-describe.each(Object.entries({ truck, tractor, bus, motorcycle, quad, other }))(
-  "the %s, unfolded",
-  (drawing, g) => {
-    const parts = DRAWINGS[drawing as "truck"];
-
-    it("has its zones, no more and no fewer", () => {
-      expect([...new Set(g.zones.map((z) => z.zone))].sort()).toEqual(
-        [...parts].sort(),
-      );
-    });
-
-    it("puts every mark inside the picture, clear of its edge", () => {
-      const out = g.zones.filter(
-        ({ at: [x, y] }) =>
-          x < 12 || y < 12 || x > g.width - 12 || y > g.height - 12,
-      );
-      expect(out.map((z) => `${z.zone} at ${z.at.join(",")}`)).toEqual([]);
-    });
-
-    it("draws every shape, and cuts each to an outline it has", () => {
-      const paths = [
-        ...g.zones.flatMap((z) => (z.hit === undefined ? [z.d] : [z.d, z.hit])),
-        ...g.clips,
-        ...g.tint,
-        ...g.lines,
-      ];
-      expect(paths.filter((d) => !drawn(d))).toEqual([]);
-      expect(g.clips.length).toBeGreaterThan(0);
-      for (const { clip } of g.zones)
-        if (clip !== undefined) expect(g.clips[clip]).toBeDefined();
-    });
-
-    it("names the four ways round, inside the picture", () => {
-      expect(g.labels.map((l) => l.text)).toEqual([
-        "Frente",
-        "Atrás",
-        "Izquierda",
-        "Derecha",
-      ]);
-      for (const { at } of g.labels) {
-        expect(at[0]).toBeGreaterThan(28);
-        expect(at[0]).toBeLessThan(g.width - 28);
-        expect(at[1]).toBeGreaterThanOrEqual(12);
-        expect(at[1]).toBeLessThan(g.height);
-      }
-    });
-
-    it("says where a zone's button goes, as a share of the picture", () => {
-      for (const zone of parts) {
-        const [x, y] = g.zones.find((z) => z.zone === zone)!.at;
-        expect(placed(g, [x, y])).toEqual({
-          left: `${(x / g.width) * 100}%`,
-          top: `${(y / g.height) * 100}%`,
-        });
-      }
-    });
-  },
-);

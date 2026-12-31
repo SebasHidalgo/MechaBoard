@@ -31,6 +31,7 @@ import { useEmailTwin } from "../clientes/email-twin";
 import { ActionBar } from "./ActionBar";
 import { receiveReceptionAction } from "./actions";
 import { sentTyped } from "./carried";
+import { useNoLongerSo } from "./use-no-longer-so";
 
 const SHOWN = ["via", "agreed", "acceptedBy", "email"];
 // Each way's own part, shown by the choice, the same before the scripts.
@@ -50,6 +51,7 @@ export function AcceptanceForm({
   email,
   backHref,
   waits,
+  stop,
   summary,
 }: {
   shopId: string;
@@ -66,6 +68,8 @@ export function AcceptanceForm({
   backHref: string;
   // The notice's id while a required step lacks its answer: «Recibir» waits, and says why (R8, F2-H3).
   waits?: string;
+  // What stops it now (stopOf): a refusal about it goes once it is no longer so.
+  stop: string | null;
   // What was recorded, the server's.
   summary: React.ReactNode;
 }) {
@@ -94,7 +98,8 @@ export function AcceptanceForm({
       setStale(cause);
     }
   }, [reviewed]);
-  const refused = refusalToast(state, SHOWN);
+  const noLongerSo = useNoLongerSo(state, stop);
+  const refused = noLongerSo ? null : refusalToast(state, SHOWN);
   const emailTwin = useEmailTwin(shopId);
 
   const said = (name: string) =>

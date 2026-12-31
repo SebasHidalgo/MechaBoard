@@ -9,7 +9,14 @@ import { signIn } from "../support/auth";
 import { choose } from "../support/select";
 import { shopDb, type Person, type Team } from "../support/team";
 import { expect, test } from "../support/test";
-import { liveFetches, presence } from "../support/live";
+import {
+  followLive,
+  hears,
+  liveFetches,
+  presence,
+  slowToJoin,
+} from "../support/live";
+import { pastGuard } from "../support/past-guard";
 import { holdPlaces } from "../support/places";
 import { toast } from "../support/toasts";
 import { ANSWERED, RECEIVED, TO_CUSTOMER } from "../support/received";
@@ -55,6 +62,7 @@ async function as(
   viewport = { width: 1440, height: 900 },
 ) {
   const context = await browser.newContext({ viewport });
+  followLive(context);
   opened.push(context);
   const page = await context.newPage();
   await signIn(page, who.email);
@@ -113,6 +121,8 @@ test("«En curso» and «¿Es este?» follow what another person starts, saves a
   await home.goto("/app");
   await expect(inProgress(home)).toContainText("Ninguna.");
 
+  for (const page of [owner, home]) await hears(page, ":receptions");
+
   // Lucía starts it: the owner's «En curso» gets the row, marked, and «¿Es este?» says it is open.
   await lucia.goto(`/app/recibir?placa=${p}`);
   await lucia.getByRole("button", { name: "Sí, es este" }).click();
@@ -158,6 +168,7 @@ test("a customer's edit reaches their page, the list and their vehicle's page", 
   await expect(
     owner.getByRole("heading", { level: 1, name: "Marta Ñ Antes" }),
   ).toBeVisible();
+  await hears(owner, ":customers");
   await lucia.goto(`/app/clientes/${marta}/editar`);
   await lucia
     .getByRole("textbox", { name: "Nombre completo" })
@@ -171,6 +182,7 @@ test("a customer's edit reaches their page, the list and their vehicle's page", 
   // The vehicle's page names its owner as they are now.
   await owner.goto(`/app/vehiculos/${car}`);
   await expect(owner.getByRole("main")).toContainText("Marta Ñ Después");
+  await hears(owner, ":customers");
   await written(
     t.reception,
     "UPDATE customers SET name = 'Marta Ñ Tercera' WHERE id = $1 RETURNING id",
@@ -180,6 +192,7 @@ test("a customer's edit reaches their page, the list and their vehicle's page", 
 
   // A new customer appears in the list, in its place, marked.
   await owner.goto("/app/clientes");
+  await hears(owner, ":customers");
   const added = await customer(t, "Ana Ñ Nueva");
   const fresh = owner.locator(`li[data-live-key="${added}"]`);
   await expect(fresh).toContainText("Ana Ñ Nueva");
@@ -215,6 +228,7 @@ test("a customer edited by someone else while their form is open: nothing change
   await notes.fill("Prefiere la tarde");
   const typed = await read();
   expect(typed[3]).toBe("cedula_fisica");
+  await hears(page, ":customers");
   await change("Marta Ñ Otra", null, "AB123456");
   // The page heard it: its heading is drawn from what is saved.
   await expect(page.locator("main")).toContainText("Marta Ñ Otra");
@@ -228,6 +242,7 @@ test("a customer edited by someone else while their form is open: nothing change
   await phone.focus();
   const before = await read();
   expect(before[0]).toBe("Marta Ñ Otra");
+  await hears(page, ":customers");
   await change("Marta Ñ Tercera", second);
   await expect(page.locator("main")).toContainText("Marta Ñ Tercera");
   expect(await read()).toEqual(before);
@@ -264,6 +279,7 @@ test("a draft brought back by a reload is typed too: someone else's save never t
     .toBe(true);
   await page.reload();
   await expect(notes).toHaveValue("Prefiere la tarde");
+  await hears(page, ":customers");
   await written(
     t.owner,
     "UPDATE customers SET notes = 'Paga por SINPE' WHERE id = $1 RETURNING id",
@@ -301,6 +317,7 @@ test("«Nuevo vehículo»: a second tap on a save whose answer was lost is the s
   await send.click();
   await expect(toast(page, "alert", /conexión/)).toBeVisible();
   expect(lost).toBe(1);
+  await hears(page, ":customers");
   await written(
     t.owner,
     "UPDATE customers SET name = 'Marta Ñ Cambiada' WHERE id = $1 RETURNING id",
@@ -326,8 +343,10 @@ test("two people on one reception, on phones: who else is there, a step updated 
   await owner.goto(stepUrl(id, 3));
   // Hydrated: the words' own room, and the channel that hears the other person.
   await expect(owner.getByText("Descartar recepción")).toBeVisible();
+  await hears(owner, `:reception:${id}`);
   const moved = await holdPlaces(owner);
   await lucia.goto(stepUrl(id, 3));
+  await hears(lucia, `:reception:${id}`);
 
   // Presence: each sees the other, and on which step; its coming moves nothing (DANOS3).
   await expect(presence(owner)).toHaveText(
@@ -354,6 +373,7 @@ test("two people on one reception, on phones: who else is there, a step updated 
   // A third person: the first name and how many more, whole on a phone; each one's step is read out.
   const admin = await as(browser, t.admin, PHONE);
   await admin.goto(stepUrl(id, 3));
+  await hears(admin, `:reception:${id}`);
   await expect(presence(owner)).toContainText("y 1 más", { timeout: 15_000 });
   await expect(presence(owner)).toContainText(
     `${t.admin.name} (en el paso 3, Qué reporta el cliente)`,
@@ -432,9 +452,11 @@ test("a reception discarded or received while someone types: what they typed sta
   const lucia = await as(browser, t.reception);
 
   // Discarded under Lucía's typing: the page stays, says why, and keeps the text, read-only.
+  await slowToJoin(lucia);
   await lucia.goto(stepUrl(first, 3));
   await running(lucia);
   await words(lucia).fill("Chilla al frenar en bajada.");
+  await hears(lucia, `:reception:${first}`);
   await owner.goto(stepUrl(first, 3));
   await owner.getByRole("button", { name: "Descartar recepción" }).click();
   await owner
@@ -478,6 +500,7 @@ test("a reception discarded or received while someone types: what they typed sta
   await lucia.goto(stepUrl(second, 3));
   await running(lucia);
   await words(lucia).fill("Ahora también vibra.");
+  await hears(lucia, `:reception:${second}`);
   await written(
     t.owner,
     `UPDATE receptions SET ${TO_CUSTOMER}, ${ANSWERED} WHERE id = $1 RETURNING id`,
@@ -505,13 +528,12 @@ test("a reception discarded or received while someone types: what they typed sta
   const third = await draft(t, car);
   await lucia.goto(stepUrl(third, 3));
   await running(lucia);
+  await hears(lucia, `:reception:${third}`);
   await written(t.owner, "DELETE FROM receptions WHERE id = $1 RETURNING id", [
     third,
   ]);
-  // The address carries the notice until it shows; gone before the page joined, Realtime refuses after about 5 s.
-  await expect(lucia).toHaveURL(/\/app\/recibir(\?aviso=recepcion-no-esta)?$/, {
-    timeout: 15_000,
-  });
+  // The address carries the notice until it shows.
+  await expect(lucia).toHaveURL(/\/app\/recibir(\?aviso=recepcion-no-esta)?$/);
   await expect(
     toast(lucia, "alert", /^Esa recepción ya no está/),
   ).toBeVisible();
@@ -620,6 +642,7 @@ test("a change made while the connection was down appears once it is back", asyn
   await expect(
     owner.getByRole("heading", { level: 1, name: "Marta Ñ Sin Red" }),
   ).toBeVisible();
+  await hears(owner, ":customers");
   // The connection is up: an edit arrives live.
   await written(
     t.reception,
@@ -668,6 +691,8 @@ test("a role changed, then a removal, reach the person's open screen and the tea
     .getByRole("list", { name: "Personas" })
     .getByRole("listitem")
     .filter({ hasText: t.reception.name });
+  await hears(lucia, `person:${t.reception.id}`);
+  await hears(admin, ":team");
   await choose(row, `Rol de ${t.reception.name}`, "Mecánico");
   await owner
     .getByRole("dialog")
@@ -720,6 +745,7 @@ test("leaving while a live update is fetched: another address, then signing out,
   });
 
   await owner.goto("/app/clientes");
+  await hears(owner, ":customers");
   let started = fetching();
   await customer(t, "Ana Ñ Salida");
   await started;
@@ -731,6 +757,7 @@ test("leaving while a live update is fetched: another address, then signing out,
   ).toBeVisible();
 
   await owner.goto("/app/clientes");
+  await hears(owner, ":customers");
   started = fetching();
   await customer(t, "Beto Ñ Salida");
   await started;
@@ -749,6 +776,7 @@ test("after a deploy, a live update asks for a reload once, and fetches nothing 
   await expect(
     owner.getByRole("heading", { level: 1, name: "Clientes" }),
   ).toBeVisible();
+  await hears(owner, ":customers");
   let posted = 0;
   await owner.route("**/*", (route) => {
     const r = route.request();
@@ -794,6 +822,7 @@ test("a link followed while a live update is fetched opens at once", async ({
   await expect(
     owner.getByRole("heading", { level: 1, name: "Clientes" }),
   ).toBeVisible();
+  await hears(owner, ":customers");
   await customer(t, "Ana Ñ Enlace");
   await started;
   await owner.getByRole("link", { name: "Ajustes" }).first().click();
@@ -822,6 +851,7 @@ test("a confirmation open while the team changes: the page waits for it, and the
   const lucia = people(owner).filter({ hasText: t.reception.name });
   const admin = people(owner).filter({ hasText: t.admin.name });
   await expect(lucia).toContainText("Recepción");
+  for (const page of [owner, watcher]) await hears(page, ":team");
 
   // Held while «Quitar» is open: another page shows the change, this one once it closes.
   await admin
@@ -915,10 +945,12 @@ test("two people on step 8: who else is there; one receives, the other lands on 
   await owner.goto("/app");
   await expect(inProgress(owner)).toContainText(shown(p));
   await expect(recibir(owner)).toHaveAccessibleName("Recibir, 1 en curso");
+  await hears(owner, ":receptions");
   const lucia = await as(browser, t.reception, PHONE);
   const admin = await as(browser, t.admin, PHONE);
   await lucia.goto(stepUrl(id, 8));
   await admin.goto(stepUrl(id, 8));
+  for (const page of [lucia, admin]) await hears(page, `:reception:${id}`);
   await expect(presence(admin)).toHaveText(
     "Lucía entrega también está en esta recepción, en el paso 8, Revisión y aceptación.",
   );
@@ -956,6 +988,8 @@ test("a step saved while step 8 is open takes the box off and says why; a page t
   await lucia.goto(stepUrl(id, 8));
   await tick(lucia);
   await expect(agreedBox(lucia)).toBeChecked();
+  for (const topic of [`:reception:${id}`, ":customers"])
+    await hears(lucia, topic);
 
   // Heard live: what is recorded now shows, and the box waits for the customer to review it.
   await written(
@@ -1018,6 +1052,48 @@ test("a step saved while step 8 is open takes the box off and says why; a page t
   await expect(lucia).toHaveURL(new RegExp(`/app/recepciones/${id}`));
 });
 
+test("a «Seguir» refused for an earlier step: its message goes once someone else answers that step (DANOS4)", async ({
+  browser,
+}) => {
+  const t = await team("responde");
+  const id = await atReceiving(
+    t,
+    await vehicle(t, await customer(t, "Rita Ñ Responde")),
+  );
+  // Left without its answer, as a move leaves it.
+  await pastGuard(db, "receptions", ["receptions_guard"], (c) =>
+    c.query("UPDATE receptions SET reported = NULL WHERE id = $1", [id]),
+  );
+  const lucia = await as(browser, t.reception, PHONE);
+  await lucia.goto(stepUrl(id, 4));
+  await hears(lucia, `:reception:${id}`);
+  await lucia.getByRole("button", { name: "Seguir", exact: true }).click();
+  const message = toast(
+    lucia,
+    "alert",
+    "Primero anote lo que reporta el cliente, en el paso 3.",
+  );
+  await expect(message).toBeVisible();
+  // Its vehicle edited, and the page drawn again: still to do, so it stays.
+  await hears(lucia, ":customers");
+  const token = lucia.locator('#paso-actual input[name="formToken"]');
+  const before = await token.inputValue();
+  await written(
+    t.admin,
+    "UPDATE vehicles SET year = 2001 WHERE id = (SELECT vehicle_id FROM receptions WHERE id = $1) RETURNING id",
+    [id],
+  );
+  await expect(token).not.toHaveValue(before);
+  await expect(message).toBeVisible();
+  await written(
+    t.admin,
+    "UPDATE receptions SET reported = 'Frenos.' WHERE id = $1 RETURNING id",
+    [id],
+  );
+  await expect(message).toHaveCount(0);
+  await expect(lucia).toHaveURL(atStep(id, 4));
+});
+
 test("a received reception's page: a mechanic reads it without contacts, and it follows its customer's erasure (F2-H)", async ({
   browser,
 }) => {
@@ -1056,6 +1132,7 @@ test("a received reception's page: a mechanic reads it without contacts, and it 
   await owner.waitForTimeout(5_000);
   expect(fetched()).toBe(0);
 
+  await hears(owner, ":customers");
   // Erased elsewhere: the open page loses the name without a reload.
   await written(
     t.owner,
@@ -1092,6 +1169,7 @@ test("a received reception's open page shows a correction, then a voiding, witho
   ).toBeVisible();
   await admin.evaluate(() => Object.assign(window, { notReloaded: true }));
 
+  await hears(admin, ":customers");
   // Reception corrects what the customer reports, on a phone: the admin's page lists it.
   const lucia = await as(browser, t.reception, PHONE);
   await lucia.goto(`/app/recepciones/${id}/corregir?paso=3`);
@@ -1111,6 +1189,7 @@ test("a received reception's open page shows a correction, then a voiding, witho
     lucia.getByRole("link", { name: /^Corregir/ }).first(),
   ).toBeVisible();
   await lucia.evaluate(() => Object.assign(window, { notReloaded: true }));
+  await hears(lucia, ":customers");
   const owner = await as(browser, t.owner);
   await owner.goto(`/app/recepciones/${id}/anular`);
   await owner.getByLabel("Por qué la anula").fill("Se recibió por error.");
@@ -1151,6 +1230,7 @@ test("a correction typed on a page left open keeps the revision it showed throug
     .fill("La corrigió la dueña.");
   await owner.getByRole("button", { name: "Guardar corrección" }).click();
   await expect(owner).toHaveURL(new RegExp(`/app/recepciones/${id}`));
+  await hears(admin, ":receptions");
   await draft(t, await vehicle(t, ana));
   await expect(recibir(admin)).toHaveAccessibleName("Recibir, 1 en curso");
 

@@ -3,13 +3,30 @@ import { writeFileSync } from "node:fs";
 import { argv } from "node:process";
 import { pathToFileURL } from "node:url";
 import { horizon, painter } from "./body.mjs";
+import { bus } from "./bus.mjs";
 import { car } from "./car.mjs";
+import { motorcycle } from "./motorcycle.mjs";
+import { other } from "./other.mjs";
 import { pickup } from "./pickup.mjs";
+import { quad } from "./quad.mjs";
 import { regions } from "./regions.mjs";
 import { suv } from "./suv.mjs";
+import { tractor } from "./tractor.mjs";
+import { truck } from "./truck.mjs";
 import { van } from "./van.mjs";
 
-export const VEHICLES = { car, suv, van, pickup };
+export const VEHICLES = {
+  car,
+  suv,
+  van,
+  pickup,
+  truck,
+  tractor,
+  bus,
+  motorcycle,
+  quad,
+  other,
+};
 
 /** A camera round the vehicle at a height, with a little perspective: `turn` degrees from the nose toward its left. */
 function camera({ turn, lift, far, target }) {
@@ -38,11 +55,13 @@ function camera({ turn, lift, far, target }) {
 }
 // The four corners, each seen by a camera of its own: nothing is one view turned over.
 const CORNERS = {
-  front_left: { end: "front", side: 1, turn: 52 },
-  back_right: { end: "back", side: -1, turn: 232 },
-  front_right: { end: "front", side: -1, turn: -52 },
-  back_left: { end: "back", side: 1, turn: 128 },
+  front_left: { end: "front", side: 1 },
+  back_right: { end: "back", side: -1 },
+  front_right: { end: "front", side: -1 },
+  back_left: { end: "back", side: 1 },
 };
+// How far each camera stands from the vehicle's nose or tail; a long one says its own, so its ends keep room for a thumb.
+const TURN = 52;
 // In units of one CSS pixel on a phone 360 px wide.
 const WIDTH = 360;
 export const THUMB = 44;
@@ -57,8 +76,14 @@ const APART = 25;
 const round = (v) => Math.round(v * 10) / 10;
 const within = (v, most) => Math.min(most, Math.max(0, v));
 
-function draw(vehicle, { end, side, turn }) {
-  const cam = camera({ turn, lift: 21, far: 900, target: vehicle.target });
+function draw(vehicle, { end, side }) {
+  const { turn = TURN, target } = vehicle;
+  const cam = camera({
+    turn: side * (end === "front" ? turn : 180 - turn),
+    lift: 21,
+    far: 900,
+    target,
+  });
   const see = Object.fromEntries(
     Object.entries(vehicle.see).map(([chart, [at, reach]]) => [
       chart,
@@ -125,22 +150,24 @@ export function views(vehicle) {
     Math.max(...all.map(({ parts }) => parts[zone]?.side ?? 0));
   return Object.fromEntries(
     all.map(({ name, end, side, turned, height, patches, parts, reach }) => {
-      const near = Object.keys(parts).filter(
-        (z) => parts[z].side >= Math.min(LEAST, largest(z)),
-      );
       // A pair's part by where the camera stands: this side's, or the far one's.
       const plain = (zone) => {
         const [, which, part] = /^(left|right)_(.+)$/.exec(zone) ?? [];
         if (!part) return zone;
         return `${(which === "left") === side > 0 ? "near" : "far"}_${part}`;
       };
+      // A room is for the near or the far one of a pair, or for one side alone, where the two are not alike.
       const set = vehicle.rooms[end];
+      const placed = (z) => set[z] ?? set[plain(z)];
+      const near = Object.keys(parts).filter(
+        (z) => placed(z) || parts[z].side >= Math.min(LEAST, largest(z)),
+      );
       const rooms = Object.fromEntries(
         near
-          .filter((z) => parts[z].side < THUMB || set[plain(z)])
+          .filter((z) => parts[z].side < THUMB || placed(z))
           .sort((a, b) => parts[b].side - parts[a].side)
           .map((z) => {
-            const to = set[plain(z)];
+            const to = placed(z);
             const [x, y] = to
               ? [turned ? WIDTH - to[0] : to[0], to[1]]
               : parts[z].middle;
@@ -235,6 +262,7 @@ if (pathToFileURL(argv[1]).href === import.meta.url)
         `${name}: ${small.map(([z, side]) => `${z} ${side.toFixed(1)} px`).join(", ")}`,
       );
     const data = JSON.stringify(slim(drawn));
+    if (/NaN|Infinity/.test(data)) throw new Error(`${name}: a broken path`);
     writeFileSync(
       new URL(
         `../../src/components/domain/vehicle-drawing/views/${name}.ts`,

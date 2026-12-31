@@ -29,6 +29,12 @@ export const table =
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 const POWER = 2.6;
 
+/** A flat face from its four corners, in order: each of its two coordinates goes from 0 to 100. */
+export const face =
+  (a, b, c, d) =>
+  ([s, t]) =>
+    mix(mix(a, b, s / 100), mix(d, c, s / 100), t / 100);
+
 /** A body from its shape; what each measure is: docs/design-system.md, "The vehicle's drawing". */
 export function body(shape) {
   const { len, half, end, nose, tail, flat, tuck, belt, lean } = shape;
@@ -136,7 +142,7 @@ export function body(shape) {
       ]),
     ),
     wheel:
-      (side, hub, y = half - 4.5) =>
+      (side, hub, y) =>
       ([dx, dz]) => [hub + dx, side * y, shape.wheel.hub + dz],
     // Flat planes, for a bed: its floor and rails, its side walls, and the boards across it.
     floor:
@@ -178,6 +184,9 @@ export const sym = (half) => {
     .filter((t) => !/^0,/.test(t));
   return `${half} ${flipped(other.reverse().join(" "))}`;
 };
+/** A straight-sided shape between two corners. */
+export const rect = (x0, y0, x1, y1) =>
+  `${x0},${y0}! ${x1},${y0}! ${x1},${y1}! ${x0},${y1}!`;
 export const both = (spec) => [spec, flipped(spec)];
 export const circle = (r, cx = 0, cz = 0) => `@${cx},${cz},${r},0,360`;
 /** A closed one's own outline, for a line round it. */
@@ -251,14 +260,17 @@ export function painter(b, { cam, see, side: near, px, seen }) {
     });
   }
   // Points already on the picture, joined by the outline round them.
-  const solid = (loops, r) =>
-    path(hull(loops.flat().map(cam), r * px), (p) => p);
+  const solid = (loops, r) => {
+    const at = loops.flat().map(cam);
+    seen?.push(...at);
+    return path(hull(at, r * px), (p) => p);
+  };
   const wheelZone = (side, front) =>
     `${sideName(side)}_${front ? "front" : "rear"}_wheel`;
   const { hub: HUB, tyre, arch, rim = tyre - 9.4, spoke = 5 } = shape.wheel;
   const parts = {
     shadow(spec) {
-      const { len } = shape;
+      const { len, long = len } = shape;
       patch(
         lift.ground,
         null,
@@ -266,7 +278,7 @@ export function painter(b, { cam, see, side: near, px, seen }) {
         [
           {
             tone: "ground",
-            d: `-90,-190! ${len + 90},-190! ${len + 90},190! -90,190!`,
+            d: `-90,-190! ${long + 90},-190! ${long + 90},190! -90,190!`,
           },
         ],
         { bare: true },
@@ -274,6 +286,10 @@ export function painter(b, { cam, see, side: near, px, seen }) {
     },
     wheel(side, hub, face = true) {
       const zone = wheelZone(side, hub === shape.hubs[0]);
+      parts.roll(zone, side, hub, shape.half - 4.5, 20.5, face);
+    },
+    /** A wheel anywhere across: where its outer side stands, and how wide it is. */
+    roll(zone, side, hub, outer, width, face = true) {
       const ring = (y) =>
         Array.from({ length: 28 }, (_, i) =>
           lift.wheel(
@@ -285,15 +301,14 @@ export function painter(b, { cam, see, side: near, px, seen }) {
             tyre * Math.sin((i * Math.PI) / 14),
           ]),
         );
-      const outer = shape.half - 4.5;
-      const all = solid([ring(outer), ring(outer - 20.5)], 0.6 / px);
+      const all = solid([ring(outer), ring(outer - width)], 0.6 / px);
       patches.push({
         clip: all,
         edge: null,
         items: [{ zone, base: "tyre", d: all }],
       });
       if (!face) return;
-      patch(lift.wheel(side, hub), null, circle(tyre), [
+      patch(lift.wheel(side, hub, outer), null, circle(tyre), [
         { zone, base: "tyre", d: circle(tyre) },
         { line: "shine", d: circle(rim + 4.9) },
         { tone: "rim", d: circle(rim) },
@@ -311,6 +326,11 @@ export function painter(b, { cam, see, side: near, px, seen }) {
         // The dark round a wheel is that wheel's, for a finger.
         gap: wheelZone(side, hub === shape.hubs[0]),
       });
+    },
+    /** A solid from some of its points, all of it one part. */
+    block(zone, base, loops, soft = 3) {
+      const d = solid(loops, soft);
+      patches.push({ clip: d, edge: "edge", items: [{ zone, base, d }] });
     },
     /** `arm`, `shell` and its `glass`: boxes by length and height, at a distance from the middle. */
     mirror(side, glass) {
@@ -350,12 +370,12 @@ export function painter(b, { cam, see, side: near, px, seen }) {
       const d = sym(spec);
       patch(across(chart), null, d, [{ zone, base: "body", d }, ...items], o);
     },
-    /** The roof: its rails by length, the front edge and the back one from the middle out. */
-    canopy(xs, before, after, items) {
+    /** The roof, or a hood as wide: its rails by length, the front edge and the back one from the middle out. */
+    canopy(xs, before, after, items, name = "roof") {
       const half = [
         ...before.map(([y, x, turn]) => ({ p: [y, x], corner: turn })),
         ...xs.map((x, i) => ({
-          p: [b.railY("roof")(x) + 0.3, x],
+          p: [b.railY(name)(x) + 0.3, x],
           corner: !i || i === xs.length - 1,
         })),
         ...after.map(([y, x, turn]) => ({ p: [y, x], corner: turn })),
@@ -368,10 +388,10 @@ export function painter(b, { cam, see, side: near, px, seen }) {
           .map((n) => ({ ...n, p: [-n.p[0], n.p[1]] })),
       ];
       patch(
-        across("roof"),
+        across(name),
         null,
         d,
-        [{ zone: "roof", base: "body", d }, ...items],
+        [{ zone: name, base: "body", d }, ...items],
         {
           edge: "edge",
         },
