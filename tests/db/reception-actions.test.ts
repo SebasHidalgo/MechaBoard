@@ -1222,7 +1222,6 @@ describe("the damages' step (F2-G)", () => {
     ]);
   });
 
-  // The database still takes these from production's code until danos4-followup: the server does not.
   it.each([
     ["heavy_truck", "truck", "cargo", "other", "rust"],
     ["tractor_unit", "tractor", "chassis", "scratch", "worn"],

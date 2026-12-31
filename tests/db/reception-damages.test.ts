@@ -22,9 +22,6 @@ type Team = Awaited<ReturnType<typeof teamShop>>;
 let shop: Team;
 let other: Team;
 
-// The damages that production's code gives every part of the six it has unfolded.
-const PRODUCTION: readonly string[] = ["scratch", "dent", "broken", "other"];
-
 const ctx = (t: Team, role: Role) => ({
   person: t.ctx[role].profileId,
   shop: t.shopId,
@@ -167,7 +164,7 @@ describe("a draft's damages", () => {
     }
   });
 
-  // One type of each drawing; what production still writes is the test below.
+  // One type of each drawing.
   const TYPES: Record<Drawing, string> = {
     car: "automobile",
     suv: "suv",
@@ -199,13 +196,10 @@ describe("a draft's damages", () => {
          GROUP BY z`,
         [drawing, ids],
       );
-      const cornered = ["car", "suv", "van", "pickup"].includes(drawing);
       const taken = new Map(rows.map((r) => [r.zone, r.kinds]));
       for (const { zone, kinds } of all)
         expect(taken.get(zone), zone).toEqual(
-          ids.filter(
-            (k) => kinds.includes(k) || (!cornered && PRODUCTION.includes(k)),
-          ),
+          ids.filter((k) => kinds.includes(k)),
         );
       await mark(d.id, []);
       for (const bad of [
@@ -217,52 +211,62 @@ describe("a draft's damages", () => {
     },
   );
 
-  // danos4-followup takes this out, with the damages it lets through (docs/deploy.md, §5.1).
-  it("still take from the code in production its four of before, on the six drawings it has unfolded", async () => {
+  it("take the four of before on the six drawings of DANOS4 only where the part offers them", async () => {
     const d = await draft("heavy_truck");
-    const written = [
-      { zone: "windshield", kinds: ["scratch", "dent", "broken", "other"] },
+    for (const bad of [
+      { zone: "windshield", kinds: ["dent"] },
       { zone: "cargo", kinds: ["other"], note: "Lona rota" },
       { zone: "left_front_wheel", kinds: ["dent"] },
-    ];
-    expect(await mark(d.id, written)).toEqual([
-      { damage_drawing: "truck", damages: written },
+    ])
+      expect(await mark(d.id, [bad]), bad.zone).toBe("23514");
+    const own = [{ zone: "cargo", kinds: ["scratch", "dent"] }];
+    expect(await mark(d.id, own)).toEqual([
+      { damage_drawing: "truck", damages: own },
     ]);
   });
 
   // Marks saved before DANOS3 (`kind`, one each) are kept as they are; the server writes them back as `kinds`.
-  it("keep a damage their part no longer offers while the mark has it, and give it to no other part", async () => {
-    const d = await draft();
-    const old: OldMark[] = [
-      { zone: "roof", kind: "other", note: "Hundido" },
-      { zone: "left_front_door", kind: "broken" },
-    ];
-    await markedBefore(owner, d.id, old);
-    // Another step's save leaves them alone.
-    expect(
-      await mark(d.id, null, "reception", shop, "reported = 'Ruido'"),
-    ).toEqual([{ damage_drawing: "car", damages: old }]);
-    const now = [
-      { zone: "roof", kinds: ["scratch", "other"], note: "Hundido" },
-      { zone: "left_front_door", kinds: ["broken"] },
-    ];
-    expect(await mark(d.id, now)).toEqual([
-      { damage_drawing: "car", damages: now },
-    ]);
-    expect(await mark(d.id, [...now, { zone: "hood", kinds: ["other"] }])).toBe(
-      "23514",
-    );
-    expect(
-      await mark(d.id, [now[0], { zone: "left_front_door", kinds: ["other"] }]),
-    ).toBe("23514");
-    // Taken out, it does not come back.
-    expect(
-      await mark(d.id, [{ zone: "roof", kinds: ["scratch"] }]),
-    ).toHaveLength(1);
-    expect(await mark(d.id, [{ zone: "roof", kinds: ["other"] }])).toBe(
-      "23514",
-    );
-  });
+  it.each([
+    ["car", "automobile"],
+    ["truck", "heavy_truck"],
+  ])(
+    "keep, on the %s, a damage their part no longer offers while the mark has it, and give it to no other part",
+    async (drawing, type) => {
+      const d = await draft(type);
+      const old: OldMark[] = [
+        { zone: "roof", kind: "other", note: "Hundido" },
+        { zone: "left_front_door", kind: "broken" },
+      ];
+      await markedBefore(owner, d.id, old, drawing);
+      // Another step's save leaves them alone.
+      expect(
+        await mark(d.id, null, "reception", shop, "reported = 'Ruido'"),
+      ).toEqual([{ damage_drawing: drawing, damages: old }]);
+      const now = [
+        { zone: "roof", kinds: ["scratch", "other"], note: "Hundido" },
+        { zone: "left_front_door", kinds: ["broken"] },
+      ];
+      expect(await mark(d.id, now)).toEqual([
+        { damage_drawing: drawing, damages: now },
+      ]);
+      expect(
+        await mark(d.id, [...now, { zone: "front", kinds: ["other"] }]),
+      ).toBe("23514");
+      expect(
+        await mark(d.id, [
+          now[0],
+          { zone: "left_front_door", kinds: ["other"] },
+        ]),
+      ).toBe("23514");
+      // Taken out, it does not come back.
+      expect(
+        await mark(d.id, [{ zone: "roof", kinds: ["scratch"] }]),
+      ).toHaveLength(1);
+      expect(await mark(d.id, [{ zone: "roof", kinds: ["other"] }])).toBe(
+        "23514",
+      );
+    },
+  );
 
   it("are marked on the database's drawing: no role names it, and it follows the vehicle's type while the marks fit it", async () => {
     const d = await draft();

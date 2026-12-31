@@ -2,7 +2,7 @@
 BEGIN;
 
 -- 0. Deploy forward only: where a newer version ran, this one stops first (bootstrap-versions.txt).
-SELECT set_config('app.bootstrap_version', '20270110200000', true);
+SELECT set_config('app.bootstrap_version', '20270110210000', true);
 CREATE SCHEMA IF NOT EXISTS app;
 CREATE TABLE IF NOT EXISTS app.bootstrap_runs (
   version text PRIMARY KEY,
@@ -3335,9 +3335,7 @@ CREATE OR REPLACE FUNCTION app.damages_ok(drawing text, damages jsonb, was jsonb
                    WHEN m - ARRAY['zone', 'kinds', 'note'] <> '{}'::jsonb OR jsonb_typeof(m -> 'kinds') <> 'array' THEN false
                    ELSE (SELECT count(*) > 0 AND count(*) = count(DISTINCT k)
                                 AND bool_and(jsonb_typeof(k) = 'string' AND coalesce(
-                                  (k #>> '{}') = ANY (app.damage_kinds(drawing, m ->> 'zone') || app.marked_kinds(was, m ->> 'zone')
-                                    -- The four of before, as production's code still writes them on the six it has unfolded: danos4-followup takes them out.
-                                    || CASE WHEN drawing NOT IN ('car', 'suv', 'van', 'pickup') THEN ARRAY['scratch', 'dent', 'broken', 'other'] END), false))
+                                  (k #>> '{}') = ANY (app.damage_kinds(drawing, m ->> 'zone') || app.marked_kinds(was, m ->> 'zone')), false))
                          FROM jsonb_array_elements(m -> 'kinds') AS l (k))
                  END), true)
           FROM jsonb_array_elements(damages) AS e (m))
