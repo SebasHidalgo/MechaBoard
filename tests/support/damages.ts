@@ -211,9 +211,23 @@ export async function showing(page: Page, zone: string) {
   await otherSide(page).click();
   await expect(drawn(page, zone)).toBeVisible();
 }
+/** The drawing where it stays: the side that slid in is in its place, and the page scrolls no more (a raw click waits for neither). */
+export const atRest = (page: Page) =>
+  page.evaluate(async () => {
+    const slides = [...document.querySelectorAll("[data-corner]")].flatMap(
+      (view) => view.getAnimations(),
+    );
+    await Promise.allSettled(slides.map((slide) => slide.finished));
+    const frame = () => new Promise(requestAnimationFrame);
+    for (let was = NaN; was !== scrollY;) {
+      was = scrollY;
+      for (let i = 0; i < 3; i++) await frame();
+    }
+  });
 /** A tap on the drawing where the zone's mark goes: the zone's button stands at that very point. */
 export async function tap(page: Page, zone: string) {
   await showing(page, zone);
+  await atRest(page);
   const at = page.locator(`[data-part="${zone}"]`);
   await at.evaluate((el) => el.scrollIntoView({ block: "center" }));
   const box = await at.boundingBox();

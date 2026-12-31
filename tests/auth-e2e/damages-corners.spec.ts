@@ -4,6 +4,7 @@ import { zoneLabel } from "../../src/lib/damage";
 import { signIn } from "../support/auth";
 import {
   arranged,
+  atRest,
   drawn,
   marked,
   next,
@@ -47,6 +48,7 @@ const tiles = (page: Page) =>
 const rows = (page: Page) => marked(page).getByRole("listitem");
 /** A tap where the open part is now, over the editor: nothing scrolls. */
 async function tapOpen(page: Page, zone: string) {
+  await atRest(page);
   const box = (await page.locator(`[data-part="${zone}"]`).boundingBox())!;
   await page.mouse.click(box.x + 1, box.y + 1);
 }
@@ -460,6 +462,25 @@ test("a part's pop-up is whole on the screen: opened from its row with the drawi
   // What does not fit scrolls inside it, down to «Listo».
   await page.getByRole("button", { name: "Listo" }).click();
   await expect(editor(page, "hood")).toHaveCount(0);
+});
+
+test("the side «Ver el otro lado» brings is tapped once it stands still: its first frame, 2 rem off, may last on a busy phone", async ({
+  browser,
+}) => {
+  const t = await team("quieta");
+  const d = await draft(t);
+  const page = await as(browser, t.reception);
+  await page.goto(stepUrl(d.id));
+  await expect(running(page)).toBeVisible();
+  // Held on its first frame a second, as CI's phone held it.
+  const held = await page.addStyleTag({
+    content: "[data-corner] { animation-play-state: paused !important }",
+  });
+  await held.evaluate((style) => {
+    setTimeout(() => style.parentNode?.removeChild(style), 1000);
+  });
+  await tap(page, "left_rear_wheel");
+  await expect(editor(page, "left_rear_wheel")).toBeVisible();
 });
 
 test("a part closed as it opens leaves nothing over the drawing: the next tap opens its own", async ({
