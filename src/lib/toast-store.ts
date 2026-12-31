@@ -10,7 +10,8 @@ export type ToastSpec = {
   action?: { label: string; run: () => void };
 };
 
-export type Toast = ToastSpec & { id: string; key: number };
+// `at`: the address it was said on, for one that stays until it is closed.
+export type Toast = ToastSpec & { id: string; key: number; at?: string };
 
 const AUTO_CLOSE_MS = 5000;
 export const autoCloses = (variant: ToastVariant) =>
@@ -51,20 +52,28 @@ export function createToastStore() {
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
-    push(spec: ToastSpec) {
+    push(spec: ToastSpec, at?: string) {
       const id = spec.id ?? spec.text;
-      const next: Toast = { ...spec, id, key: ++keys };
-      const at = toasts.findIndex((t) => t.id === id);
-      toasts =
-        at === -1
-          ? [...toasts, next]
-          : toasts.map((t, i) => (i === at ? next : t));
+      const next: Toast = {
+        ...spec,
+        id,
+        key: ++keys,
+        ...(!autoCloses(spec.variant) && { at }),
+      };
+      toasts = toasts.some((t) => t.id === id)
+        ? toasts.map((t) => (t.id === id ? next : t))
+        : [...toasts, next];
       stop(id);
       if (autoCloses(spec.variant)) start(id, AUTO_CLOSE_MS);
       emit();
       return id;
     },
     dismiss,
+    /** What did not work goes with the page it was said on, however the person leaves it. */
+    leave(here: string) {
+      for (const { id, at } of toasts)
+        if (at !== undefined && at !== here) dismiss(id);
+    },
     pause(id: string) {
       const timer = timers.get(id);
       if (!timer?.handle) return;

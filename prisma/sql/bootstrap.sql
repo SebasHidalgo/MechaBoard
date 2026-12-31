@@ -3253,7 +3253,7 @@ CREATE OR REPLACE FUNCTION app.damage_zones(drawing text) RETURNS text[]
     ('pickup', ARRAY['front', 'hood', 'windshield', 'roof', 'rear_glass', 'bed', 'tailgate', 'rear'],
                ARRAY['front_fender', 'front_door', 'rear_door', 'bed_side', 'front_wheel', 'rear_wheel', 'mirror',
                      'headlight', 'taillight', 'front_window', 'rear_window']),
-    ('truck', ARRAY['front', 'windshield', 'roof', 'cargo', 'cargo_doors', 'rear'],
+    ('truck', ARRAY['front', 'windshield', 'roof', 'cargo', 'rear', 'rear_bumper'],
               ARRAY['front_door', 'cargo_side', 'front_wheel', 'rear_wheel', 'mirror',
                     'headlight', 'taillight', 'front_window']),
     ('tractor', ARRAY['front', 'hood', 'windshield', 'roof', 'chassis', 'rear'],
@@ -3277,6 +3277,7 @@ CREATE OR REPLACE FUNCTION app.damage_kinds(drawing text, zone text) RETURNS tex
   AS $$
   SELECT CASE
     WHEN NOT coalesce(zone = ANY (app.damage_zones(drawing)), false) THEN NULL
+    WHEN (drawing, zone) IN (('truck', 'rear'), ('tractor', 'rear')) THEN ARRAY['scratch', 'dent', 'rust']
     WHEN (drawing, regexp_replace(zone, '^(left|right)_', '')) IN
          (('bus', 'front_door'), ('bus', 'rear_door'), ('motorcycle', 'side'), ('quad', 'side')) THEN ARRAY['scratch', 'dent', 'broken']
     WHEN (drawing, regexp_replace(zone, '^(left|right)_', '')) IN
@@ -3284,6 +3285,7 @@ CREATE OR REPLACE FUNCTION app.damage_kinds(drawing text, zone text) RETURNS tex
     ELSE CASE regexp_replace(zone, '^(left|right)_', '')
       WHEN 'front' THEN ARRAY['scratch', 'dent', 'broken']
       WHEN 'rear' THEN ARRAY['scratch', 'dent', 'broken']
+      WHEN 'rear_bumper' THEN ARRAY['scratch', 'dent', 'broken']
       WHEN 'windshield' THEN ARRAY['chipped', 'broken']
       WHEN 'rear_glass' THEN ARRAY['chipped', 'broken']
       WHEN 'front_window' THEN ARRAY['chipped', 'broken']

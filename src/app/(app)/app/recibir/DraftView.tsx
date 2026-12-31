@@ -602,6 +602,7 @@ async function Receive({
           email={d.owner.email}
           backHref={stepHref(d.id, prevStep(LAST_STEP))}
           waits={missing.length > 0 ? missingId(d.id) : undefined}
+          stop={stopOf(d, LAST_STEP)}
           summary={
             <Recorded
               shown={{ ...d, photos: await withThumbs(d.photos, ctx) }}

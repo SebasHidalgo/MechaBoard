@@ -249,7 +249,7 @@ export const EARLIER = {
 export const ERASED_OWNER =
   "El dueño de este vehículo fue borrado. Cámbielo en este paso antes de seguir.";
 /** Every refusal that is about the rest of the reception, not the step's own fields: it stops being true from elsewhere. */
-export const STOPS: readonly string[] = [
+const STOPS: readonly string[] = [
   ERASED_OWNER,
   ...Object.values(EARLIER).map((e) => e.said),
 ];
@@ -263,6 +263,10 @@ export function stopOf(
   const [first] = missingOf({ ...d, step: step - 1 });
   return first ? EARLIER[first.n].said : null;
 }
+
+/** Whether a refusal was about the rest of the reception, and that is no longer so. */
+export const noLongerSo = (said: string, stop: string | null) =>
+  STOPS.includes(said) && said !== stop;
 
 /** The required steps a draft saved without their answer (R8, F2-H3), and what each lacks; the steps not reached yet come in their turn. */
 export function missingOf(d: {

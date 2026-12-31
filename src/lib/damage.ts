@@ -97,8 +97,8 @@ export const DRAWINGS = {
     "windshield",
     "roof",
     "cargo",
-    "cargo_doors",
     "rear",
+    "rear_bumper",
     ...sides("front_door", "cargo_side", ...WHEELS, ...LIGHTS, "front_window"),
   ],
   tractor: [
@@ -205,6 +205,7 @@ const ROWS = {
 const ROW_OF: Record<string, keyof typeof ROWS> = {
   front: "bumper",
   rear: "bumper",
+  rear_bumper: "bumper",
   windshield: "glass",
   rear_glass: "glass",
   front_window: "glass",
@@ -222,6 +223,8 @@ const ROW_OF: Record<string, keyof typeof ROWS> = {
   rear_rack: "bars",
   seat: "seat",
   exhaust: "exhaust",
+  "truck rear": "body",
+  "tractor rear": "body",
   "bus front_door": "bumper",
   "bus rear_door": "bumper",
   "motorcycle side": "bumper",
@@ -256,12 +259,12 @@ const WHOLE: Record<string, string> = {
   tailgate: "Compuerta",
   bed: "Cajón",
   cargo: "Carga o furgón",
-  cargo_doors: "Puertas de la carga",
   chassis: "Chasis y quinta rueda",
   top: "Parte de arriba",
   glass: "Vidrios",
   lights: "Luces",
   rear: "Parte de atrás",
+  rear_bumper: "Búmper trasero",
   handlebar: "Manubrio y tablero",
   tank: "Tanque",
   seat: "Asiento",
@@ -323,11 +326,12 @@ const HOLDS: Record<string, string> = {
   "suv rear_window": "Todos los de ese lado, detrás del delantero.",
   "van rear_window": "Todos los de ese lado, detrás del delantero.",
   "truck roof": "El de la cabina.",
-  "truck rear": "El búmper, debajo de la carga.",
+  "truck rear": "Las puertas de la carga, o la compuerta del cajón.",
+  "truck rear_wheel": "Todas las de atrás, de ese lado.",
   cargo: "El techo y el frente del furgón, o el cajón por dentro.",
-  cargo_doors: "Las de atrás del furgón, o la compuerta del cajón.",
-  "tractor roof": "Con la parte de atrás de la cabina.",
-  "tractor rear": "El final del chasis.",
+  chassis: "Hasta el final, donde van los stops.",
+  "tractor rear": "La pared de atrás de la cabina.",
+  "tractor rear_wheel": "Todas las de atrás, de ese lado.",
   "bus rear_window": "Todos los de ese lado, detrás del delantero.",
   "bus rear_door": "La del centro o la de atrás, si tiene.",
   "motorcycle front": "El guardabarros, la horquilla y las direccionales.",
@@ -472,6 +476,21 @@ export function loneNotes(form: Record<string, string | undefined>) {
       return zone && note?.trim() && !marked.has(zone) ? [[name, note]] : [];
     }),
   );
+}
+
+/** Someone else's marks with the notes typed alone over them; null when none would change what they wrote. */
+export function notedOver(
+  marks: Damages,
+  form: Record<string, string | undefined>,
+): Damages {
+  const notes = loneNotes(form);
+  const noted = (marks ?? []).map((m) => ({
+    ...m,
+    ...(notes[noteField(m.zone)] && {
+      note: trimmed(notes[noteField(m.zone)]),
+    }),
+  }));
+  return noted.some((m, i) => m.note !== marks?.[i].note) ? noted : null;
 }
 
 /** The chosen damages that no part of the drawing offers over these marks, as their fields: one of before, taken out since. */

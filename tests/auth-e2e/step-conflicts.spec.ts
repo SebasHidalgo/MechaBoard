@@ -431,7 +431,7 @@ test("a refused «Seguir»'s message goes as the next one goes on: another step 
   await expect(message).toHaveCount(0);
 });
 
-test("a refused «Seguir»'s message goes with its step: by the list, by «Atrás», out of the reception; step 8's too (DANOS4)", async ({
+test("a refused «Seguir»'s message goes with its step: by the list, by «Atrás», out of the reception (DANOS4)", async ({
   browser,
 }) => {
   const d = await draft(t);
@@ -457,6 +457,48 @@ test("a refused «Seguir»'s message goes with its step: by the list, by «Atrá
     await expect(page).toHaveURL(to);
     await expect(message).toHaveCount(0);
   }
+});
+
+// The page knows nothing of it: Realtime is out, and only the server's answer says it.
+test("a step left without its answer since the page was drawn: «Seguir» says it, and so does «Guardar lo mío» with the comparison open (DANOS4)", async ({
+  browser,
+}) => {
+  const page = await as(browser);
+  const message = toast(page, "alert", REPORT_FIRST);
+  const d = await draft(t);
+  await page.goto(stepUrl(d.id, 4));
+  await running(page);
+  await unanswered(d.id);
+  await next(page).click();
+  await expect(message).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`recepcion=${d.id}&paso=4$`));
+
+  const { id } = await stale(page, 4);
+  await next(page).click();
+  await expect(dialog(page)).toBeVisible();
+  await expect(message).toHaveCount(0);
+  await unanswered(id);
+  await page.getByRole("button", { name: "Guardar lo mío" }).click();
+  await expect(message).toBeVisible();
+  expect((await saved(id)).odometer_km).toBe(95678);
+});
+
+test("this same step saved again with the comparison open: «Guardar lo mío» is refused and shows the newer version, and then saves over it (DANOS4)", async ({
+  browser,
+}) => {
+  const page = await as(browser);
+  const { id } = await stale(page, 3);
+  await next(page).click();
+  await expect(dialog(page)).toContainText("Lo de ella");
+  await theirs(id, "reported = 'Lo último de ella'");
+  const mine = page.getByRole("button", { name: "Guardar lo mío" });
+  await mine.click();
+  await expect(dialog(page)).toContainText("Lo último de ella");
+  expect((await saved(id)).reported).toBe("Lo último de ella");
+  await mine.click();
+  await expect(toast(page, "status", "Se guardó lo suyo.")).toBeVisible();
+  await expect(dialog(page)).toHaveCount(0);
+  expect((await saved(id)).reported).toBe("Lo mío");
 });
 
 for (const scripts of [true, false])

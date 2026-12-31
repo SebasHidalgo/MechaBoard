@@ -20,8 +20,10 @@ import {
   kindsLabel,
   kindsOf,
   loneNotes,
+  type Mark,
   NO_DAMAGE,
   noteField,
+  notedOver,
   notOffered,
   offered,
   storedDamages,
@@ -81,7 +83,7 @@ describe("the drawings", () => {
       van: pairs("headlight", "taillight", "front_window", "rear_window"),
       pickup: pairs("headlight", "taillight", "front_window", "rear_window"),
       truck: [
-        "cargo_doors",
+        "rear_bumper",
         ...pairs("headlight", "taillight", "front_window"),
       ],
       tractor: pairs("fuel_tank", "headlight", "taillight", "front_window"),
@@ -233,19 +235,76 @@ describe("what a part holds besides its name", () => {
     expect(zoneHint("quad", "front")).not.toBe(zoneHint("car", "front"));
   });
 
-  it("names only parts the drawing has", () => {
-    const said = (Object.keys(DRAWINGS) as Drawing[]).flatMap((d) =>
-      DRAWINGS[d].filter((zone) => zoneHint(d, zone)).map((z) => `${d} ${z}`),
-    );
-    for (const wanted of [
-      "van front",
-      "pickup roof",
-      "suv left_rear_window",
-      "van right_rear_window",
-      "car trunk",
-      "car rear",
-    ])
-      expect(said).toContain(wanted);
+  // docs/f2.md, "Parts and damages": each one's hint, a pair's said once.
+  it("are these, each on the drawings that need it, and no others", () => {
+    const FRONT = "Con la parrilla y el búmper.";
+    const REAR = "Con el búmper y el panel que lo rodea.";
+    const WINDOWS = "Todos los de ese lado, detrás del delantero.";
+    const DOUBLE = "Todas las de atrás, de ese lado.";
+    const HINTS: Record<Drawing, Record<string, string>> = {
+      car: {
+        front: FRONT,
+        trunk: "La tapa completa, por arriba y por atrás.",
+        rear: REAR,
+      },
+      suv: { front: FRONT, rear: REAR, rear_window: WINDOWS },
+      van: {
+        front: "Con la tapa del motor, la parrilla y el búmper.",
+        rear: REAR,
+        rear_window: WINDOWS,
+      },
+      pickup: {
+        front: FRONT,
+        roof: "Con la parte de atrás de la cabina.",
+        rear: REAR,
+      },
+      truck: {
+        front: FRONT,
+        roof: "El de la cabina.",
+        cargo: "El techo y el frente del furgón, o el cajón por dentro.",
+        rear: "Las puertas de la carga, o la compuerta del cajón.",
+        rear_wheel: DOUBLE,
+      },
+      tractor: {
+        front: FRONT,
+        chassis: "Hasta el final, donde van los stops.",
+        rear: "La pared de atrás de la cabina.",
+        rear_wheel: DOUBLE,
+      },
+      bus: {
+        front: FRONT,
+        rear: REAR,
+        rear_door: "La del centro o la de atrás, si tiene.",
+        rear_window: WINDOWS,
+      },
+      motorcycle: {
+        front: "El guardabarros, la horquilla y las direccionales.",
+        rear: "La cola, la placa y las direccionales.",
+        side: "El motor y las tapas.",
+      },
+      quad: {
+        front: "La trompa y el búmper.",
+        rear: "La cola y el búmper.",
+        side: "El motor, las tapas y el estribo.",
+      },
+      other: {
+        front: FRONT,
+        glass: "Todos, con el parabrisas.",
+        top: "El techo, la tapa y la plataforma.",
+        lights: "Las de adelante, las de atrás y las de trabajo.",
+        rear: "Con el búmper y la compuerta.",
+        side: "Con las puertas y las tapas.",
+        front_wheel: "O la oruga, adelante.",
+        rear_wheel: "O la oruga, atrás.",
+      },
+    };
+    for (const drawing of Object.keys(DRAWINGS) as Drawing[]) {
+      const said = DRAWINGS[drawing].flatMap((zone) => {
+        const hint = zoneHint(drawing, zone);
+        return hint ? [[zone.replace(/^(left|right)_/, ""), hint]] : [];
+      });
+      expect(Object.fromEntries(said), drawing).toEqual(HINTS[drawing]);
+    }
   });
 });
 
@@ -272,6 +331,9 @@ describe("the kinds of damage", () => {
   const TABLE: Record<string, string[]> = {
     front: BUMPER,
     rear: BUMPER,
+    rear_bumper: BUMPER,
+    "truck rear": BODY,
+    "tractor rear": BODY,
     hood: BODY,
     roof: BODY,
     trunk: BODY,
@@ -294,7 +356,6 @@ describe("the kinds of damage", () => {
     front_wheel: WHEEL,
     rear_wheel: WHEEL,
     cargo: BODY,
-    cargo_doors: BODY,
     cargo_side: BODY,
     chassis: FRAME,
     chassis_side: BODY,
@@ -657,6 +718,29 @@ describe("what a form holds beside its marks", () => {
         [NO_DAMAGE]: "1",
       }),
     ).toEqual({ note_trunk: " Junto al logo " });
+  });
+
+  // docs/forms.md, "Nothing typed is dropped": a note typed alone never takes another's place in silence.
+  it("is compared as their marks with the note over them, when it would take another's note's place", () => {
+    const theirs: Mark[] = [
+      { zone: "hood", kinds: ["dent"], note: "Lo de Ana" },
+      { zone: "roof", kinds: ["scratch"] },
+    ];
+    expect(
+      notedOver(theirs, { note_hood: " Lo mío ", note_trunk: "x" }),
+    ).toEqual([
+      { zone: "hood", kinds: ["dent"], note: "Lo mío" },
+      { zone: "roof", kinds: ["scratch"] },
+    ]);
+    expect(notedOver(theirs, { note_roof: "Lo mío" })?.[1]).toEqual({
+      zone: "roof",
+      kinds: ["scratch"],
+      note: "Lo mío",
+    });
+    // The same words, or a part they did not mark: nothing to choose there.
+    expect(notedOver(theirs, { note_hood: "Lo de Ana " })).toBeNull();
+    expect(notedOver(theirs, { note_trunk: "Lo mío" })).toBeNull();
+    expect(notedOver(null, { note_hood: "Lo mío" })).toBeNull();
   });
 
   it("is the damages of before that no part offers over the marks saved now", () => {

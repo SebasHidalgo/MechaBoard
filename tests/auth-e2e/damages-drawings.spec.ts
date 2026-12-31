@@ -48,7 +48,7 @@ const SIX: {
       { zone: "left_front_wheel", kinds: ["dent", "other"] },
     ],
     says: ["Carga o furgón: otro", "Llanta delantera izquierda: golpe y otro"],
-    now: { zone: "cargo_doors", kinds: ["rust"] },
+    now: { zone: "rear_bumper", kinds: ["broken"] },
   },
   {
     type: "tractor_unit",
@@ -197,11 +197,10 @@ test.describe.serial("each of the six drawings", () => {
         .click();
       await expect(running(page)).toBeVisible();
       await expect(marked(page).getByRole("listitem")).toHaveCount(2);
-      const had = [...("kind" in old[0] ? [old[0].kind] : []), ...old[1].kinds];
       for (const [i, zone] of zones.entries()) {
         await tap(page, zone);
         const labels = await tiles(page).allTextContents();
-        const kept = (i ? old[1].kinds : [had[0]]).map(kindLabel);
+        const kept = (i ? old[1].kinds : [old[0].kind]).map(kindLabel);
         expect(new Set(labels), zone).toEqual(
           new Set([...own(drawing, zone), ...kept]),
         );
@@ -218,7 +217,7 @@ test.describe.serial("each of the six drawings", () => {
       );
       await shown(page);
       const kept = [
-        { zone: zones[0], kinds: [had[0]], note: old[0].note },
+        { zone: zones[0], kinds: [old[0].kind], note: old[0].note },
         old[1],
         now,
       ];

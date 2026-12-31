@@ -17,6 +17,7 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
 import { createPortal } from "react-dom";
 import {
   autoCloses,
@@ -32,12 +33,14 @@ import { cn } from "@/lib/utils";
 
 // Answers to what a person asked for (docs/design-system.md, "Messages").
 const store = createToastStore();
+const address = () => location.pathname + location.search;
+const say = (spec: ToastSpec) => store.push(spec, address());
 
 type Options = Pick<ToastSpec, "id" | "action">;
 const show =
   (variant: ToastVariant) =>
   (text: string, options: Options = {}) =>
-    store.push({ variant, text, ...options });
+    say({ variant, text, ...options });
 
 export const toast = {
   success: show("success"),
@@ -175,6 +178,13 @@ function StoreToast({ toast: t }: { toast: Toast }) {
 
 const none: Toast[] = [];
 
+// Told of each address the person comes to.
+function WithItsPage() {
+  const now = `${usePathname()}?${useSearchParams()}`;
+  useEffect(() => store.leave(address()), [now]);
+  return null;
+}
+
 // Presses that began on a toast: a dialog checks here, since the toast may be gone by the click.
 const fromToasts = new WeakSet<Event>();
 export const isToastEvent = (e: Event) => fromToasts.has(e);
@@ -186,21 +196,26 @@ export function Toaster() {
   const region = useRef<HTMLElement>(null);
   useToastDock(region, toasts.at(-1)?.key);
   if (!hydrated) return null;
-  return createPortal(
-    // aria-live keeps it readable behind a modal (aria-hidden skips live regions).
-    <section
-      ref={region}
-      data-toaster
-      aria-label="Avisos"
-      aria-live="off"
-      className={REGION}
-      onPointerDownCapture={(e) => fromToasts.add(e.nativeEvent)}
-    >
-      {toasts.map((t) => (
-        <StoreToast key={t.key} toast={t} />
-      ))}
-    </section>,
-    document.body,
+  return (
+    <>
+      <WithItsPage />
+      {createPortal(
+        // aria-live keeps it readable behind a modal (aria-hidden skips live regions).
+        <section
+          ref={region}
+          data-toaster
+          aria-label="Avisos"
+          aria-live="off"
+          className={REGION}
+          onPointerDownCapture={(e) => fromToasts.add(e.nativeEvent)}
+        >
+          {toasts.map((t) => (
+            <StoreToast key={t.key} toast={t} />
+          ))}
+        </section>,
+        document.body,
+      )}
+    </>
   );
 }
 
@@ -270,16 +285,8 @@ export function AnswerToast({
     if (from) forget(from);
     // The server's toast, closed or timed out before the scripts arrived, stays gone.
     if (settled(seed.current)) return;
-    store.push({ variant, text, id, ...(reload && { action: RELOAD }) });
+    say({ variant, text, id, ...(reload && { action: RELOAD }) });
   }, [fresh, from, stamp, variant, text, id, reload]);
-  // What did not work goes with the page it was said on, however the person leaves it.
-  useEffect(() => {
-    if (autoCloses(variant)) return;
-    const here = address();
-    return () => {
-      if (address() !== here) store.dismiss(id ?? text);
-    };
-  }, [variant, text, id]);
   if (hydrated) return null;
   return <SeedToast ref={seed} variant={variant} text={text} />;
 }
@@ -305,7 +312,6 @@ function useOnce(answer: unknown[]) {
   };
 }
 
-const address = () => location.pathname + location.search;
 // The address drops an answer once it has shown: neither a reload nor Back shows it again.
 function forget(params: readonly string[]) {
   const url = new URL(window.location.href);

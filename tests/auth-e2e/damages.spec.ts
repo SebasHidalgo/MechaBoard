@@ -50,7 +50,7 @@ const DRAWN = [
   ["suv", "suv", "tailgate", "right_mirror"],
   ["van", "van", "roof", "left_rear_door"],
   ["pickup", "pickup", "bed", "left_bed_side"],
-  ["heavy_truck", "truck", "cargo_doors", "right_cargo_side"],
+  ["heavy_truck", "truck", "rear", "right_cargo_side"],
   ["tractor_unit", "tractor", "left_fuel_tank", "chassis"],
   ["bus", "bus", "front_door", "left_middle_side"],
   ["motorcycle", "motorcycle", "tank", "seat"],

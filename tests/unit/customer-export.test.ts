@@ -216,6 +216,24 @@ describe("a customer's data, to hand over", () => {
     ]);
   });
 
+  it("a reception keeps its marks of before in their own words, with a damage its part no longer offers", () => {
+    const before = {
+      ...reception,
+      type: "heavy_truck" as const,
+      damage_drawing: "truck",
+      damages: [
+        { zone: "cargo", kind: "other", note: "Lona rota" },
+        { zone: "rear", kinds: ["broken"] },
+      ],
+    };
+    const files = byName(
+      exportFiles({ ...data, receptions: [before] }, { shop, at, missing: [] }),
+    );
+    expect(JSON.parse(files["datos.json"]).recepciones[0].danos).toBe(
+      "Carga o furgón: otro (Lona rota)\nParte de atrás: quebrado",
+    );
+  });
+
   it("a photo that could not be read is said, and its file is not promised", () => {
     const files = byName(
       exportFiles(data, { shop, at, missing: ["s/r/b/photo.jpg"] }),

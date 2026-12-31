@@ -105,3 +105,28 @@ describe("one toast per answer", () => {
     expect(seen).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("what did not work", () => {
+  it("goes with the page it was said on, whoever said it", () => {
+    store.push({ variant: "warning", text: "No se quitó" }, "/app/a?paso=7");
+    store.push({ variant: "error", text: "No se pudo", id: "a" }, "/app/a");
+    store.leave("/app/a?paso=7");
+    expect(store.list().map((t) => t.text)).toEqual(["No se quitó"]);
+    store.leave("/app/a?paso=8");
+    expect(store.list()).toEqual([]);
+  });
+
+  it("is said again on another page as that page's own", () => {
+    store.push({ variant: "error", text: "No se pudo", id: "a" }, "/app/a");
+    store.push({ variant: "error", text: "No se pudo", id: "a" }, "/app/b");
+    store.leave("/app/b");
+    expect(store.list()).toHaveLength(1);
+  });
+
+  it("is all that goes: what worked closes by itself, on any page", () => {
+    store.push({ variant: "success", text: "Se guardó" }, "/app/a");
+    store.push({ variant: "info", text: "Su rol cambió" }, "/app/a");
+    store.leave("/app/b");
+    expect(store.list()).toHaveLength(2);
+  });
+});

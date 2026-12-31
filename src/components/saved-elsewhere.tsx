@@ -66,8 +66,8 @@ export function useSavedElsewhere<V extends FormValues>({
   pending: boolean;
   // The form's own toast: a choice between the two answers it.
   toastId: string;
-  // A form whose fields are not its values (a correction's marks): what it sends as values, and values as its fields, over what was sent.
-  values?: (sent: Sent) => V;
+  // A form whose fields are not its values (a correction's marks): what it sends as values, over what it was drawn from and what is saved now; and values as its fields, over what was sent.
+  values?: (sent: Sent, drawn: V, now: V) => V;
   fields?: (v: V, sent: Sent) => Record<string, string>;
   // Whether it holds something typed that is no value yet, and so still unsaved.
   loose?: () => boolean;
@@ -89,7 +89,12 @@ export function useSavedElsewhere<V extends FormValues>({
     const sent = state?.ok === false ? state.values : undefined;
     const older = sent && baseIn<V>(sent, names);
     if (!older || !changedSince(parts, older, now.values)) return null;
-    const both = compareForms(parts, older, now.values, values(sent));
+    const both = compareForms(
+      parts,
+      older,
+      now.values,
+      values(sent, older, now.values),
+    );
     // Both wrote the same: nothing to choose, nothing said.
     if (!both.rows.length && !both.also.length) return null;
     return { state, other: otherOf(now.by, me), ...both };
@@ -110,7 +115,12 @@ export function useSavedElsewhere<V extends FormValues>({
   const title = (by: typeof other) =>
     `${by.name} guardó ${what} mientras usted escribía`;
   const versus = (typed: Sent) =>
-    compareForms(parts, at.values, now.values, values(typed));
+    compareForms(
+      parts,
+      at.values,
+      now.values,
+      values(typed, at.values, now.values),
+    );
   const typedNow = (): Sent =>
     Object.fromEntries(
       [...new FormData(form.current ?? undefined)].map(([name, v]) => [
@@ -218,7 +228,14 @@ export function useSavedElsewhere<V extends FormValues>({
                 "[type=submit]:not([hidden], [aria-hidden=true])",
               )
             }
-            onTheirs={() => again()}
+            // Nothing of this person's to choose against theirs: what is no value yet stays.
+            onTheirs={() =>
+              again(
+                !compared.rows.length && loose()
+                  ? fields(compared.merged, mine ?? {})
+                  : undefined,
+              )
+            }
             onMine={() => again(fields(compared.merged, mine ?? {}))}
           />
         )}

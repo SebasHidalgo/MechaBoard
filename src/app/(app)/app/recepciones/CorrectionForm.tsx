@@ -13,11 +13,14 @@ import {
   damagesFrom,
   type Drawing,
   kindField,
+  damagesText,
   loneNotes,
+  notedOver,
   notOffered,
 } from "@/lib/damage";
 import { STEP_PROBLEM } from "@/lib/reception";
 import {
+  sameStep,
   STEP_FIELDS,
   stepParts,
   type StepValues,
@@ -80,7 +83,15 @@ export function CorrectionForm({
     state,
     pending,
     toastId: "correccion",
-    values: meant,
+    // Only a note typed alone, over a part they marked: a choice between the two notes.
+    values: (typed, was, theirs) => {
+      const mine = meant(typed);
+      const noted =
+        step === 5 &&
+        sameStep(step, mine, was) &&
+        notedOver(damagesFrom(theirs.damages), typed);
+      return noted ? { ...mine, damages: damagesText(noted) } : mine;
+    },
     fields: (v, typed) => ({ ...asFields(v), ...loneNotes(typed) }),
     loose: () => notedAlone(form.current),
   });

@@ -117,6 +117,23 @@ describe.each(Object.keys(CORNERS) as (keyof typeof VEHICLES)[])(
   },
 );
 
+// Where the unfolded drawings had their number (docs/f2.md, DANOS4): an old mark never lands on another piece.
+describe("the back of a truck and of a tractor unit", () => {
+  const low = (four: Views, zone: string) =>
+    [four.back_left, four.back_right].map((v) => v.zones[zone].at?.[1] ?? 0);
+
+  it("is still its cargo doors, over the bumper, and its cab's, over the chassis", () => {
+    for (const [four, below] of [
+      [truck, "rear_bumper"],
+      [tractor, "chassis"],
+    ] as const)
+      low(four, "rear").forEach((y, i) => {
+        expect(y).toBeGreaterThan(0);
+        expect(y, below).toBeLessThan(low(four, below)[i] - 20);
+      });
+  });
+});
+
 describe("the views a mark needs", () => {
   it("is the fewest where every marked part is near, front and left first", () => {
     expect(needed(car, ["left_front_door"])).toEqual(["front_left"]);

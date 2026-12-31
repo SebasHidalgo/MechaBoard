@@ -142,7 +142,7 @@ export function body(shape) {
       ]),
     ),
     wheel:
-      (side, hub, y = half - 4.5) =>
+      (side, hub, y) =>
       ([dx, dz]) => [hub + dx, side * y, shape.wheel.hub + dz],
     // Flat planes, for a bed: its floor and rails, its side walls, and the boards across it.
     floor:

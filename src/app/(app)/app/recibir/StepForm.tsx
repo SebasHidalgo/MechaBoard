@@ -26,10 +26,10 @@ import { BASE, baseIn } from "@/lib/form-changes";
 import {
   LEAVE,
   MOVE,
+  noLongerSo,
   STEP_FORM,
   STEP_PROBLEM,
   stepHref,
-  STOPS,
 } from "@/lib/reception";
 import { staleSafe } from "@/lib/stale-action";
 import {
@@ -364,7 +364,7 @@ export function StepForm({
     state?.ok === false &&
     ((!standing && !!state.fieldErrors) ||
       // An earlier step answered since, or the owner changed: by someone else, or here.
-      (STOPS.includes(state.error) && state.error !== stop));
+      noLongerSo(state.error, stop));
   const live = useHydrated();
   const refused =
     state !== answer ||

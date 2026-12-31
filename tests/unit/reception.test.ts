@@ -7,6 +7,7 @@ import {
   kmGrouped,
   kmShown,
   missingOf,
+  noLongerSo,
   ownerChangeHref,
   ownerReturn,
   receptionFieldErrors,
@@ -22,7 +23,6 @@ import {
   prevStep,
   readingShown,
   receptionHref,
-  STOPS,
   stopOf,
   toggleShortcut,
 } from "@/lib/reception";
@@ -287,8 +287,14 @@ describe("a draft's steps left incomplete (R8, F2-H3)", () => {
     expect(stopOf({ ...left, reported: "Frenos." }, 6)).toBe(EARLIER[5].said);
     expect(stopOf({ ...left, owner: { erased: true } }, 6)).toBe(ERASED_OWNER);
     expect(stopOf({ ...d, step: 1 }, 3)).toBe(EARLIER[2].said);
-    for (const said of [ERASED_OWNER, EARLIER[2].said, EARLIER[7].said])
-      expect(STOPS).toContain(said);
+  });
+  it("say their refusal only while it is so; any other refusal is said whatever stops the step (DANOS4)", () => {
+    for (const said of [ERASED_OWNER, EARLIER[2].said, EARLIER[7].said]) {
+      expect(noLongerSo(said, said)).toBe(false);
+      expect(noLongerSo(said, null)).toBe(true);
+      expect(noLongerSo(said, EARLIER[4].said)).toBe(true);
+    }
+    expect(noLongerSo("No hay conexión.", null)).toBe(false);
   });
   it("name step 7 passed without its five photos and without «none» (F2-I)", () => {
     expect(missingOf({ ...done, step: 7, guided: 4 })).toEqual([

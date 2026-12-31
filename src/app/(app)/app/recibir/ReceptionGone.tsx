@@ -57,6 +57,8 @@ export function ReceptionGone({
     return !kept || sameStep(step, t.values, t.saved) ? null : { ...t, step };
   });
   const received = `${receptionHref(receptionId)}?aviso=recepcion-recibida`;
+  // This page says what happened: the step's last refusal is about nothing here.
+  useEffect(() => toast.dismiss("recepcion"), []);
   // Nothing typed: Recibir says it is gone, or the received reception shows itself.
   useEffect(() => {
     if (!typed) router.replace(how === "received" ? received : GONE_PAGE);

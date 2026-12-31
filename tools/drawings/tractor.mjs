@@ -211,7 +211,6 @@ const parts = ({ patch, across, pair, parts: kit }) => ({
       ],
     );
   },
-  /** The cab's back goes with its roof, as a pickup's. */
   back() {
     const d = sym(
       `0,276 50,275 ${cab.sideY(CAB, 266)},266,8 102,158 102,108! 0,108`,
@@ -221,7 +220,7 @@ const parts = ({ patch, across, pair, parts: kit }) => ({
       null,
       d,
       [
-        { zone: "roof", base: "body", d },
+        { zone: "rear", base: "body", d },
         { tone: "soft", d: rect(-110, 100, 110, 150) },
         { tone: "deep", d: "-46,226,5 46,226,5 46,184,5 -46,184,5" },
         { tone: "shine", d: "-20,186! -4,186! 12,224! -4,224!" },
@@ -374,15 +373,15 @@ const parts = ({ patch, across, pair, parts: kit }) => ({
       );
     }
   },
-  // Its lights look back: from the front, only the bar.
-  rear(end) {
+  // The chassis's end, whose lights look back: from the front, only the bar.
+  tail(end) {
     const d = rect(-98, 66, 98, 96);
     patch(
       lift.board(END),
       null,
       d,
       [
-        { zone: "rear", base: "body", d },
+        { zone: "chassis", base: "body", d },
         { tone: "soft", d: rect(-98, 66, 98, 76) },
         ...(end === "back"
           ? [
@@ -412,7 +411,6 @@ export const tractor = {
       near_fuel_tank: [216, 180],
     },
     back: {
-      rear: [30, 186],
       near_taillight: [76, 228],
       near_rear_wheel: [124, 222],
       near_chassis_side: [226, 160],
@@ -430,7 +428,7 @@ export const tractor = {
     ["wheel", -s, REAR[1], false],
     ["wheel", -s, REAR[0], false],
     ["wheel", -s, FRONT, false],
-    ["rear", "front"],
+    ["tail", "front"],
     ["rail", s],
     ["deck"],
     ["wheel", s, REAR[1]],
@@ -466,6 +464,6 @@ export const tractor = {
     ["deck"],
     ["wheel", s, REAR[0]],
     ["wheel", s, REAR[1]],
-    ["rear", "back"],
+    ["tail", "back"],
   ],
 };

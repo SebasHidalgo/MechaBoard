@@ -1,7 +1,12 @@
 import type { Page } from "@playwright/test";
 import pg from "pg";
 import { choose } from "../support/select";
-import { countToasts, neverAgain, onceFromAddress } from "../support/toasts";
+import {
+  countToasts,
+  neverAgain,
+  onceFromAddress,
+  toast,
+} from "../support/toasts";
 import {
   createAccount,
   named,
@@ -56,6 +61,21 @@ test.describe.serial("a shop's toasts show once", () => {
       back: settings,
       here: /\/app\/ajustes$/,
     });
+  });
+
+  test("a refusal carried in the address: it stays, and goes with its page (DANOS4)", async () => {
+    await page.goto("/app/recibir?aviso=vehiculo-no-esta");
+    const refusal = toast(
+      page,
+      "alert",
+      "Ese vehículo ya no está en el taller.",
+    );
+    await expect(refusal).toBeVisible();
+    await expect(page).toHaveURL(/\/app\/recibir$/);
+    await expect(refusal).toBeVisible();
+    await page.getByRole("link", { name: "Cancelar" }).click();
+    await expect(page).toHaveURL(/\/app$/);
+    await expect(refusal).toHaveCount(0);
   });
 
   test("an invitation link, made in Equipo", async () => {

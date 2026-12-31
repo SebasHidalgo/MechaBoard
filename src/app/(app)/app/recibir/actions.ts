@@ -119,12 +119,16 @@ function refuse(codes: string[], why?: string): never {
       changed: true,
       tone: "warning",
     });
-  if (codes.includes("cliente.borrado"))
-    throw new Refusal(ERASED_OWNER, { reason: "cliente.borrado" });
   if (codes.includes("recepcion.adelante"))
     throw new Refusal(AHEAD, { reason: "recepcion.adelante" });
-  const earlier = Object.values(EARLIER).find((e) => codes.includes(e.code));
-  if (earlier) throw new Refusal(earlier.said, { reason: earlier.code });
+  const stops = codes.includes("cliente.borrado")
+    ? { code: "cliente.borrado", said: ERASED_OWNER }
+    : Object.values(EARLIER).find((e) => codes.includes(e.code));
+  if (stops) {
+    // The page says it while it is so (stopOf): drawn again, it knows.
+    revalidatePath(...FLOW);
+    throw new Refusal(stops.said, { reason: stops.code });
+  }
   // The page is drawn again as the received reception's notice, what was typed beside it.
   if (codes.includes("recepcion.recibida"))
     throw new Refusal(RECEIVED, {

@@ -252,7 +252,7 @@ const parts = ({ patch, across, pair, parts: kit }) => ({
       null,
       d,
       [
-        { zone: "cargo_doors", base: "body", d },
+        { zone: "rear", base: "body", d },
         { tone: "soft", d: rect(-half, floor, half, floor + 62) },
         { line: "gap", d: `0,${floor + 8}! 0,${top - 8}!` },
         {
@@ -284,14 +284,14 @@ const parts = ({ patch, across, pair, parts: kit }) => ({
       { edge: "edge" },
     );
   },
-  rear() {
+  bumper() {
     const d = rect(-101, 62, 101, 100);
     patch(
       lift.board(BOX.to - 1),
       null,
       d,
       [
-        { zone: "rear", base: "body", d },
+        { zone: "rear_bumper", base: "body", d },
         { tone: "mid", d: rect(-60, 78, 60, 100) },
         { line: "gap", d: "-101,77! 101,77!" },
         { tone: "plate", d: PLATE_REAR },
@@ -318,7 +318,7 @@ export const truck = {
       near_headlight: [73, 236],
     },
     back: {
-      rear: [32, 182],
+      rear_bumper: [32, 182],
       near_taillight: [84, 216],
     },
   },
@@ -359,7 +359,7 @@ export const truck = {
     ["wheel", s, REAR],
     ["boxTop"],
     ["boxSide", s],
-    ["rear"],
+    ["bumper"],
     ["doors"],
   ],
 };
