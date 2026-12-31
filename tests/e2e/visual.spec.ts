@@ -27,5 +27,9 @@ test("visual /design", async ({ page }) => {
 });
 
 test("visual /design, the drawings", async ({ page }) => {
-  await expect(page.locator("#dibujos")).toHaveScreenshot(PIXELS);
+  // The page's whole width: on a phone they run to the screen's edges, past their own box.
+  const { y, height } = (await page.locator("#dibujos").boundingBox())!;
+  const { width } = page.viewportSize()!;
+  const clip = { x: 0, y, width, height };
+  await expect(page).toHaveScreenshot({ fullPage: true, clip, ...PIXELS });
 });
