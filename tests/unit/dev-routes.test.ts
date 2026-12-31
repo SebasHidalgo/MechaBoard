@@ -24,6 +24,7 @@ describe("dev routes", () => {
     expect(isDevRoute("/dev")).toBe(true);
     expect(isDevRoute("/dev/error-global")).toBe(true);
     expect(isDevRoute("/design")).toBe(true);
+    expect(isDevRoute("/design/dibujos")).toBe(true);
     expect(isDevRoute("/designs")).toBe(false);
     expect(isDevRoute("/")).toBe(false);
   });

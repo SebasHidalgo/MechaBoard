@@ -15,21 +15,9 @@ const PIXELS = {
 } as const;
 
 // Only the living guide: the landing changes too often for a pixel baseline.
-test.beforeEach(async ({ page }) => {
-  await page.goto("/design", { waitUntil: "networkidle" });
-  await page.evaluate(() => document.fonts.ready);
-});
-
-// The drawings apart: with them the page is 20 000 px tall, and one picture of it takes CI longer than an assertion lasts.
-test("visual /design", async ({ page }) => {
-  await page.locator("#dibujos").evaluate((el) => (el.style.display = "none"));
-  await expect(page).toHaveScreenshot({ fullPage: true, ...PIXELS });
-});
-
-test("visual /design, the drawings", async ({ page }) => {
-  // The page's whole width: on a phone they run to the screen's edges, past their own box.
-  const { y, height } = (await page.locator("#dibujos").boundingBox())!;
-  const { width } = page.viewportSize()!;
-  const clip = { x: 0, y, width, height };
-  await expect(page).toHaveScreenshot({ fullPage: true, clip, ...PIXELS });
-});
+for (const path of ["/design", "/design/dibujos"])
+  test(`visual ${path}`, async ({ page }) => {
+    await page.goto(path, { waitUntil: "networkidle" });
+    await page.evaluate(() => document.fonts.ready);
+    await expect(page).toHaveScreenshot({ fullPage: true, ...PIXELS });
+  });

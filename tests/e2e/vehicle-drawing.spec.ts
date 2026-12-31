@@ -75,7 +75,7 @@ for (const drawing of Object.keys(DRAWINGS) as Drawing[])
   }) => {
     // The guide keeps 8 px of margin: so wide, a view is as step 5 draws it on a 360 px phone (damages.spec.ts holds that).
     await page.setViewportSize({ width: 368, height: 800 });
-    await page.goto("/design#dominio");
+    await page.goto("/design/dibujos");
     const figure = page.locator(`[data-drawing="${drawing}"]`);
     const swap = figure.getByRole("button", { name: "Ver el otro lado" });
     await expect(swap).toBeEnabled();

@@ -21,6 +21,13 @@ const drawFrames = (page: Page) =>
     for (const cb of (window as Held).late!.splice(0)) cb(performance.now());
   });
 
+for (const how of ["pointer", "keyboard"] as const)
+  test(`the landing's select opens and picks by ${how}`, async ({ page }) => {
+    await page.goto("/#demo");
+    await choose(page, "Mecánicos en el taller", "1 a 2", how);
+    await expect(page.locator("select[name=mecanicos]")).not.toHaveValue("");
+  });
+
 test.describe("with scripts", () => {
   test.beforeEach(async ({ page }) => open(page));
 
@@ -37,9 +44,6 @@ test.describe("with scripts", () => {
       await expect(page.locator("#d-listas input[name=model]")).toHaveValue(
         "Hilux",
       );
-      await page.goto("/#demo");
-      await choose(page, "Mecánicos en el taller", "1 a 2", how);
-      await expect(page.locator("select[name=mecanicos]")).not.toHaveValue("");
     });
 
   test("a short list: named, opened and picked by keyboard; the focus moves on", async ({
