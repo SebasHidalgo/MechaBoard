@@ -8,7 +8,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useHydrated } from "@/lib/use-hydrated";
 import { cn } from "@/lib/utils";
 import { discardDraftAction } from "./actions";
-import { sentTyped } from "./carried";
+import { hearLate, sentTyped } from "./carried";
 
 // «Descartar recepción»: through its confirmation, so it needs the scripts, its room kept until they run; untouched, a draft goes by itself after 7 days.
 export function DiscardDraft({
@@ -50,13 +50,15 @@ export function DiscardDraft({
         }
         description="Se borra lo que se anotó en sus pasos. El vehículo y su dueño quedan como están."
         confirmLabel="Descartar"
-        onConfirm={() => {
+        onConfirm={async () => {
           const form = new FormData();
           form.set("shopId", shopId);
           form.set("receptionId", receptionId);
           form.set("revision", String(revision));
           sentTyped(receptionId);
-          return discardDraftAction(form);
+          const answer = await discardDraftAction(form);
+          hearLate(answer, null, form);
+          return answer;
         }}
         success="Recepción descartada."
         onSuccess={() => router.push("/app/recibir")}

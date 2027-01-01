@@ -8,6 +8,7 @@ import {
   STALE_VERSION,
   isNetworkFailure,
   isStaleAction,
+  reached,
   reportStale,
 } from "@/lib/stale-action";
 import type { ActionResult } from "@/shared/result";
@@ -35,7 +36,9 @@ export function useAction<T>(
       let answer: ActionResult<T>;
       try {
         answer = await action();
+        reached();
       } catch (e) {
+        if (!isNetworkFailure(e)) reached();
         // Next's redirect goes on; a request that got no answer is a refusal.
         unstable_rethrow(e);
         if (isStaleAction(e)) {

@@ -1,6 +1,7 @@
 import { UnrecognizedActionError } from "next/dist/client/components/unrecognized-action-error";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { STALE_VERSION, staleSafe } from "@/lib/stale-action";
+import { NO_CONNECTION, STALE_VERSION, staleSafe } from "@/lib/stale-action";
+import { toasts } from "@/lib/toasts";
 
 // A deploy while the page was open: the action the page knows is gone (docs/tenancy.md).
 const beacon = vi.fn(() => true);
@@ -87,4 +88,60 @@ describe("staleSafe", () => {
     );
     expect(bound.$$FORM_ACTION("2")).toEqual({ name: "bound2" });
   });
+});
+
+// «No hay conexión…», said by any form or dialog of the page: once the server answers this person, it is no longer so.
+describe("what was said of the connection", () => {
+  const texts = () => toasts.list().map((t) => t.text);
+  const offline = staleSafe<FormAction>(async () => {
+    throw new TypeError("Failed to fetch");
+  });
+  beforeEach(() => {
+    for (const { id } of toasts.list()) toasts.dismiss(id);
+    toasts.push({ variant: "error", text: NO_CONNECTION, id: "nombre" });
+    toasts.push({ variant: "error", text: NO_CONNECTION });
+    toasts.push({ variant: "error", text: "Ese nombre ya existe." });
+  });
+
+  it("goes with the next answer that lands, a refusal too, and nothing else goes with it", async () => {
+    for (const ok of [true, false]) {
+      toasts.push({ variant: "error", text: NO_CONNECTION, id: "nombre" });
+      await staleSafe<FormAction>(async () => ({ ok }))(null, form({}));
+      expect(texts()).toEqual(["Ese nombre ya existe."]);
+    }
+  });
+
+  it("goes with an answer that leaves the page too: a redirect reached the server", async () => {
+    const away = Object.assign(new Error("NEXT_REDIRECT"), {
+      digest: "NEXT_REDIRECT;push;/app;303;",
+    });
+    const action = staleSafe<FormAction>(async () => {
+      throw away;
+    });
+    await expect(action(null, form({}))).rejects.toBe(away);
+    expect(texts()).toEqual(["Ese nombre ya existe."]);
+  });
+
+  it("stays while nothing reaches the server", async () => {
+    await offline(null, form({}));
+    expect(texts()).toEqual([
+      NO_CONNECTION,
+      NO_CONNECTION,
+      "Ese nombre ya existe.",
+    ]);
+  });
+});
+
+it("tells who asked of each answer that came, with what was sent: the page drawn again may no longer have the form", async () => {
+  const heard = vi.fn();
+  const sent = form({ receptionId: "r-1" });
+  const answer = { ok: false as const, error: "Otra persona ya recibió." };
+  await staleSafe<FormAction>(async () => answer, heard)(null, sent);
+  expect(heard).toHaveBeenCalledExactlyOnceWith(answer, null, sent);
+
+  heard.mockClear();
+  await staleSafe<FormAction>(async () => {
+    throw new TypeError("Failed to fetch");
+  }, heard)(null, sent);
+  expect(heard).not.toHaveBeenCalled();
 });

@@ -97,8 +97,7 @@ export function CorrectionForm({
     // Notes alone are all this person typed: the ones on parts they did not mark are answered later.
     stays: (typed, was, theirs) => {
       if (step !== 5 || !sameStep(step, meant(typed), was)) return;
-      const left = notesLeft(damagesFrom(theirs.damages), typed);
-      return left ? { ...asFields(theirs), ...left } : undefined;
+      return notesLeft(damagesFrom(theirs.damages), typed) ?? undefined;
     },
     loose: () => notedAlone(form.current),
   });

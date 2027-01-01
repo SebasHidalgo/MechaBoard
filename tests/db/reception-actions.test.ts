@@ -1584,6 +1584,26 @@ describe("the damages' step (F2-G)", () => {
         damages: '[{"zone":"roof","kinds":["scratch"],"note":"largo"}]',
       },
     });
+    // A note with no damage chosen is no mark, and is kept beside them; alone too.
+    await sent({
+      base_damages: "",
+      "kind_roof-scratch": "1",
+      note_roof: "largo",
+      note_door_fl: " Junto a la manija ",
+    });
+    expect(await conflictOf(shop.ctx.reception, id)).toEqual({
+      step: 5,
+      typed: {
+        damages: '[{"zone":"roof","kinds":["scratch"],"note":"largo"}]',
+      },
+      notes: { note_door_fl: "Junto a la manija" },
+    });
+    await sent({ base_damages: "", note_door_fl: "Junto a la manija" });
+    expect(await conflictOf(shop.ctx.reception, id)).toEqual({
+      step: 5,
+      typed: { damages: "" },
+      notes: { note_door_fl: "Junto a la manija" },
+    });
     expect((await draftById(shop.ctx.owner, id))?.damages).toEqual([
       { zone: "hood", kinds: ["dent"] },
     ]);

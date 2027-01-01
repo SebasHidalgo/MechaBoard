@@ -21,19 +21,18 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { createPortal } from "react-dom";
 import {
   autoCloses,
-  createToastStore,
   pageOf,
   type Toast,
   type ToastSpec,
   type ToastVariant,
 } from "@/lib/toast-store";
+import { toasts as store } from "@/lib/toasts";
 import { withEmails } from "./email";
 import { useToastDock } from "./toast-dock";
 import { useHydrated } from "@/lib/use-hydrated";
 import { cn } from "@/lib/utils";
 
 // Answers to what a person asked for (docs/design-system.md, "Messages").
-const store = createToastStore();
 const say = (spec: ToastSpec) => store.push(spec, pageOf(location));
 
 type Options = Pick<ToastSpec, "id" | "action">;

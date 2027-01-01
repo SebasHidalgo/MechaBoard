@@ -1594,6 +1594,63 @@ async function agreed(page: Page) {
     .click();
 }
 
+test("«Recibir», a step or a discard on a reception someone else received meanwhile: the reception's page says it, until it is closed or the page is left", async ({
+  browser,
+}) => {
+  const t = await team("tarde");
+  const ana = await customer(t, "Ana Ñ Tarde");
+  const said = (page: Page) =>
+    toast(page, "alert", /^Otra persona ya recibió este vehículo/);
+  const page = await as(browser, t.reception);
+  // This tab hears nothing live: its own «Recibir» meets the other's.
+  await page.routeWebSocket(/\/realtime\/v1\/websocket/, (ws) =>
+    ws.close({ code: 1006 }),
+  );
+  const late = async (
+    plate: string,
+    step: number,
+    words: string,
+    press: () => Promise<void>,
+  ) => {
+    const id = await readyToReceive(t, await vehicle(t, ana, plate));
+    await page.goto(`/app/recibir?recepcion=${id}&paso=${step}`);
+    if (step === 8) await agreed(page);
+    await receiveAsOwner(db, "id = $1", [id]);
+    await press();
+    await expect(page).toHaveURL(new RegExp(`/app/recepciones/${id}$`));
+    await expect(
+      page.getByRole("heading", { level: 1, name: /^Recepción R-/ }),
+    ).toBeVisible();
+    await expect(said(page)).toContainText(words);
+    // Said once: nothing else beside it.
+    await expect(page.locator("[data-toaster] [data-variant]")).toHaveCount(1);
+  };
+  const button = (name: string | RegExp) => page.getByRole("button", { name });
+  const receive = () => button("Recibir").click();
+  const unsaved = "Lo que usted escribió no se guardó.";
+  await late("BÑT581", 8, unsaved, receive);
+  // Longer than what closes by itself.
+  await page.waitForTimeout(6_000);
+  await expect(said(page)).toBeVisible();
+  await said(page).getByRole("button", { name: "Cerrar aviso" }).click();
+  await expect(said(page)).toHaveCount(0);
+
+  // A step sent again with nothing typed in it, and a discard.
+  await late("BÑT583", 3, unsaved, () => button(/^Seguir/).click());
+  await late("BÑT584", 3, "ya no se puede descartar.", async () => {
+    await button("Descartar recepción").click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Descartar" })
+      .click();
+  });
+
+  await late("BÑT582", 8, unsaved, receive);
+  await page.getByRole("link", { name: "Ana Ñ Tarde" }).click();
+  await expect(page).toHaveURL(/\/app\/clientes\/[0-9a-f-]{36}$/);
+  await expect(said(page)).toHaveCount(0);
+});
+
 test("the received reception: its page for every member, the histories' lines that lead there, and its old draft address (F2-H)", async ({
   browser,
 }) => {

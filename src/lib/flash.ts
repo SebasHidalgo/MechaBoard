@@ -80,6 +80,15 @@ const FLASH = {
     variant: "info",
     text: "Esa recepción ya se recibió: así quedó.",
   },
+  // What this person sent came after someone else's «Recibir»: said on the reception's page until it is closed.
+  "recepcion-de-otra-persona": {
+    variant: "warning",
+    text: "Otra persona ya recibió este vehículo. Lo que usted escribió no se guardó.",
+  },
+  "recepcion-sin-descartar": {
+    variant: "warning",
+    text: "Otra persona ya recibió este vehículo: ya no se puede descartar.",
+  },
   "recepcion-paso-sin-guardar": {
     variant: "warning",
     text: "Esa recepción ya se recibió: lo que usted escribió en ese paso no se guardó. Así quedó.",
@@ -151,6 +160,8 @@ const FLASH = {
 } as const satisfies Record<string, Omit<ToastSpec, "id">>;
 
 export type FlashCode = keyof typeof FLASH;
+
+export const flashText = (code: FlashCode) => FLASH[code].text;
 
 export function flashOf(code: string | null): Omit<ToastSpec, "id"> | null {
   return code && Object.hasOwn(FLASH, code) ? FLASH[code as FlashCode] : null;

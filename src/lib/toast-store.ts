@@ -83,6 +83,10 @@ export function createToastStore() {
       return id;
     },
     dismiss,
+    /** What is no longer so goes, whoever said it. */
+    unsay(text: string) {
+      for (const t of toasts) if (t.text === text) dismiss(t.id);
+    },
     /** What did not work goes with the page it was said on, however the person leaves it. */
     leave(here: string) {
       for (const { id, at } of toasts)

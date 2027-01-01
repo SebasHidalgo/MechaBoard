@@ -1,5 +1,6 @@
 import { unstable_isUnrecognizedActionError } from "next/navigation";
 import { brand } from "@/lib/brand";
+import { toasts } from "@/lib/toasts";
 import type { ActionResult } from "@/shared/result";
 
 // The server no longer knows the page's action after a deploy (Next's UnrecognizedActionError).
@@ -12,6 +13,8 @@ export const NO_CONNECTION =
   "No hay conexión. Revise su internet e intente de nuevo.";
 // The request never reached the server: fetch rejects with a TypeError, by the Fetch standard.
 export const isNetworkFailure = (e: unknown) => e instanceof TypeError;
+/** The server answered this person: what any form or dialog said of the connection is no longer so. */
+export const reached = () => toasts.unsay(NO_CONNECTION);
 
 // The server hears about it once per page, at the info level (src/app/version-nueva).
 let reported = false;
@@ -40,12 +43,19 @@ type AnyAction = (...args: never[]) => Promise<unknown>;
 const wrapped = new WeakMap<AnyAction, AnyAction>();
 
 /** For useActionState: an action this deploy no longer knows answers as a `stale` refusal. */
-export function staleSafe<A extends AnyAction>(action: A): A {
+// `heard` gets each answer that came: the page drawn again in it may no longer have the form.
+export function staleSafe<A extends AnyAction>(
+  action: A,
+  heard?: (answer: Awaited<ReturnType<A>>, ...sent: Parameters<A>) => void,
+): A {
   const known = wrapped.get(action);
   if (known) return known as A;
   const safe = async (...args: Parameters<A>) => {
     try {
-      return await action(...args);
+      const answer = (await action(...args)) as Awaited<ReturnType<A>>;
+      reached();
+      heard?.(answer, ...args);
+      return answer;
     } catch (e) {
       if (isNetworkFailure(e)) {
         const values = sentValues(args);
@@ -55,6 +65,7 @@ export function staleSafe<A extends AnyAction>(action: A): A {
         };
         return values ? { ...offline, values } : offline;
       }
+      reached();
       if (!isStaleAction(e)) throw e;
       reportStale();
       const answer: ActionResult<never> & { stale: true } = {

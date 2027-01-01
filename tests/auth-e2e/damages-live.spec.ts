@@ -39,12 +39,18 @@ const opened: BrowserContext[] = [];
 test.afterEach(async () => {
   await Promise.all(opened.splice(0).map((c) => c.close()));
 });
-async function as(browser: Browser, who: Person, viewport = PHONE) {
-  const context = await browser.newContext({ viewport });
+// Who signs in, or a page of theirs: the same session, with no second code.
+async function as(browser: Browser, who: Person | Page, viewport = PHONE) {
+  const signed =
+    "email" in who ? undefined : await who.context().storageState();
+  const context = await browser.newContext({
+    viewport,
+    storageState: signed,
+  });
   followLive(context);
   opened.push(context);
   const page = await context.newPage();
-  await signIn(page, who.email);
+  if ("email" in who) await signIn(page, who.email);
   return page;
 }
 // A page's live channel, cut and mended as a phone's network does.
@@ -416,8 +422,8 @@ test("a drawing that did not arrive, then another type's that does: the list it 
   const t = await team("otrotipo");
   const d = await draft(t, "suv");
   const first = await as(browser, t.reception);
+  const page = await as(browser, first);
   const own = await fileOf(first, "suv", stepUrl(d.id));
-  const page = await as(browser, t.reception);
   await page.route(own, (r) => r.abort());
   await page.goto(stepUrl(d.id));
   const hood = page.getByRole("group", { name: "Capó", exact: true });
@@ -635,7 +641,7 @@ for (const [who, notice] of [
     await live.cut();
     await lucia.goto(stepUrl(d.id));
     await expect(running(lucia)).toBeVisible();
-    const other = await as(browser, notice ? t.owner : t.reception);
+    const other = await as(browser, notice ? t.owner : lucia);
     await other.goto(stepUrl(d.id));
     await mark(other, "trunk", "Maletero", "Golpe");
     await next(other);
@@ -944,6 +950,35 @@ test("a correction with only lone notes, then «Usar lo de …»: their marks an
   await expect(refusal).toBeVisible();
 });
 
+test("a correction's note kept by «Usar lo de …», then cleared: nothing is unsaved, and leaving asks nothing", async ({
+  browser,
+}) => {
+  const { t, id, lucia, theirs } = await correcting(browser, "limpia");
+  await lucia.goto(`/app/recepciones/${id}/corregir?paso=5`);
+  await expect(running(lucia)).toBeVisible();
+  await hears(lucia, ":customers");
+  await noteAlone(lucia, "Junto al logo");
+  const roof = part(lucia, "Techo").getByRole("textbox");
+  await roof.fill("Mi nota del techo");
+  await theirs(ANAS);
+  await lucia.getByRole("button", { name: "Ver cambios" }).click();
+  await lucia
+    .getByRole("dialog")
+    .getByRole("button", { name: `Usar lo de ${t.owner.name}` })
+    .click();
+  await expect(roof).toHaveValue("Mi nota del techo");
+  const leave = lucia.getByRole("link", { name: "Cancelar" });
+  const asks = lucia.getByRole("dialog", {
+    name: /^Tiene cambios sin guardar/,
+  });
+  await leave.click();
+  await asks.getByRole("button", { name: "Seguir editando" }).click();
+  await roof.fill("");
+  await leave.click();
+  await expect(lucia).toHaveURL(new RegExp(`/app/recepciones/${id}$`));
+  await expect(asks).toHaveCount(0);
+});
+
 test("step 8 refused for a step left without its answer: the message goes once someone else answers it, and is not said again before the next try (DANOS4)", async ({
   browser,
 }) => {
@@ -1165,7 +1200,7 @@ test("«Seguir» refused by a save the page had not heard, over one it had, with
   await lucia.goto(stepUrl(d.id));
   await expect(running(lucia)).toBeVisible();
   // Her own other tab: no notice names it, so the toast is all that says it.
-  const tab = await as(browser, t.reception);
+  const tab = await as(browser, lucia);
   const saves = async (zone: string, name: string) => {
     await tab.goto(stepUrl(d.id));
     await expect(running(tab)).toBeVisible();

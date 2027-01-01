@@ -19,7 +19,10 @@ import {
   kindLabel,
   kindsLabel,
   kindsOf,
+  keptDamages,
+  keptFrom,
   loneNotes,
+  loneNotesShown,
   type Mark,
   NO_DAMAGE,
   noteField,
@@ -768,5 +771,60 @@ describe("what a form holds beside its marks", () => {
     expect(
       notOffered("car", [{ zone: "windshield", kinds: ["other"] }], form),
     ).toEqual([]);
+  });
+});
+
+// A save without scripts that met another's: what was typed waits as one text (docs/forms.md, "Someone else's save").
+describe("the copy a conflict keeps", () => {
+  const roof = { "kind_roof-scratch": "1", note_roof: "largo" };
+  const marks = '[{"zone":"roof","kinds":["scratch"],"note":"largo"}]';
+
+  it("with no lone note, is the marks as the step's value", () => {
+    expect(keptDamages(roof)).toBe(marks);
+    expect(keptFrom(marks)).toEqual({ damages: marks });
+    expect(keptFrom(keptDamages({ noDamage: "1" }))).toEqual({ damages: "[]" });
+    expect(keptFrom(keptDamages({}))).toEqual({ damages: "" });
+  });
+
+  it("holds the lone notes beside the marks, each no longer than a note may be", () => {
+    const sent = { ...roof, note_hood: ` ${"ñ".repeat(DAMAGE_NOTE_MAX + 9)}` };
+    expect(keptFrom(keptDamages(sent))).toEqual({
+      damages: marks,
+      notes: { note_hood: "ñ".repeat(DAMAGE_NOTE_MAX) },
+    });
+    expect(keptFrom(keptDamages({ note_hood: "golpecito" }))).toEqual({
+      damages: "",
+      notes: { note_hood: "golpecito" },
+    });
+  });
+
+  it("fits its column whole, with every part of the largest drawing marked or noted", () => {
+    const most = Math.max(...Object.values(DRAWINGS).map((d) => d.length));
+    const notes = Object.fromEntries(
+      Object.values(DRAWINGS)
+        .find((d) => d.length === most)!
+        .map((z) => [noteField(z), "ñ".repeat(DAMAGE_NOTE_MAX)]),
+    );
+    expect(keptDamages(notes).length).toBeLessThanOrEqual(12_000);
+  });
+
+  it("read back, lets through only notes", () => {
+    const text = JSON.stringify({
+      marks: [],
+      notes: { note_hood: "sí", revision: "9", note_roof: 4 },
+    });
+    expect(keptFrom(text)).toEqual({
+      damages: "[]",
+      notes: { note_hood: "sí" },
+    });
+    expect(keptFrom("{no es JSON")).toEqual({ damages: "" });
+  });
+
+  it("says each lone note by its part, a line each", () => {
+    expect(
+      loneNotesShown({ note_roof: "Cerca de la antena", note_hood: "x" }),
+    ).toBe(
+      "Techo: nota sin daño elegido (Cerca de la antena)\nCapó: nota sin daño elegido (x)",
+    );
   });
 });

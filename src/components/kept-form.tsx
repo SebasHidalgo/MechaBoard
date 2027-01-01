@@ -31,7 +31,7 @@ const Kept = createContext<{
   waiting: boolean;
   from?: Typed;
   typed?: Typed;
-  again: (typed?: Typed, send?: boolean) => void;
+  again: (typed?: Typed, left?: Typed) => void;
 }>({
   answer: null,
   saved: () => {},
@@ -42,7 +42,7 @@ const Kept = createContext<{
   again: () => {},
 });
 
-/** The answer the page carried here (src/server/actions/carry.ts) until the person leaves, `saved` for an answer in place, `changed` for fields drawn otherwise by one, `dirty` for a way out that is not a link, and `saveFirst` for a form the leave prompt can save. Someone else's save (docs/forms.md): `waiting` while it can't be drawn over what is typed, `from` the older save a draft was typed over, `again` to draw the newest, with `typed` over it, sent at once unless `send` is false. */
+/** The answer the page carried here (src/server/actions/carry.ts) until the person leaves, `saved` for an answer in place, `changed` for fields drawn otherwise by one, `dirty` for a way out that is not a link, and `saveFirst` for a form the leave prompt can save. Someone else's save (docs/forms.md): `waiting` while it can't be drawn over what is typed, `from` the older save a draft was typed over, `again` to draw the newest, with `typed` over it: sent at once, unless `left` says which of it stays typed and not saved. */
 export const useKept = () => useContext(Kept);
 
 // A form's values carried to another address of the same flow (`carry`), until it shows again or the flow is left.
@@ -114,12 +114,18 @@ const plain = (f: Field, value: string) =>
     ? value.replace(/[\s-]/g, "").toUpperCase()
     : value;
 
-const print = (form: HTMLFormElement, rendered = false) =>
+// empty: fields drawn with something typed that is not saved.
+const print = (form: HTMLFormElement, rendered = false, empty: Typed = {}) =>
   JSON.stringify(
     fieldsOf(form, true).map((f) =>
       isToggle(f)
         ? [f.name, f.value, rendered ? f.defaultChecked : f.checked]
-        : [f.name, plain(f, rendered ? given(f) : f.value)],
+        : [
+            f.name,
+            rendered && f.name in empty
+              ? ""
+              : plain(f, rendered ? given(f) : f.value),
+          ],
     ),
   );
 
@@ -240,9 +246,11 @@ export function KeptForm({
     holds: false,
     saved: () => {},
     changed: () => {},
-    again: (typed?: Typed, send?: boolean) => void [typed, send],
+    again: (typed?: Typed, left?: Typed) => void [typed, left],
   });
   const [typed, setTyped] = useState<Typed>();
+  // Of those, what stays typed over the save the person chose: emptied, nothing is unsaved.
+  const [left, setLeft] = useState<Typed>();
   const [from, setFrom] = useState<Typed>();
   // The draft on its way back into the form drawn from its own save; the newer one is told once it is there.
   const resumed = useRef<Draft | null>(null);
@@ -255,11 +263,12 @@ export function KeptForm({
   // What the form on screen was drawn from: a form remembers its fields, so a newer save draws it again.
   const stamp = JSON.stringify(saved);
   const built = useRef(stamp);
-  const redraw = useEffectEvent((over?: Typed) => {
+  const redraw = useEffectEvent((over?: Typed, stays?: Typed) => {
     built.current = stamp;
     resumed.current = null;
     setWaiting(false);
     setTyped(over);
+    setLeft(stays);
     setFrom(undefined);
     setRound((r) => r + 1);
   });
@@ -290,8 +299,9 @@ export function KeptForm({
     redraw();
   });
   const holding = useEffectEvent(() =>
-    round === 0 ? answer?.ok === false && !!answer.values : !!typed,
+    round === 0 ? answer?.ok === false && !!answer.values : !!typed && !left,
   );
+  const unsaved = useEffectEvent(() => left);
   const pendingLeave = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
   );
@@ -303,7 +313,7 @@ export function KeptForm({
   const doChanged = useCallback(() => live.current.changed(), []);
   const isDirty = useCallback(() => live.current.dirty, []);
   const again = useCallback(
-    (over?: Typed, send?: boolean) => live.current.again(over, send),
+    (over?: Typed, stays?: Typed) => live.current.again(over, stays),
     [],
   );
   const setSaveFirst = useCallback((save: SaveFirst | null) => {
@@ -354,7 +364,7 @@ export function KeptForm({
     storage.others(page);
     const key = `${page}${name}`;
     const carriedKey = carry && `${owner}:${carry}:${name}`;
-    let base = print(form, true);
+    let base = print(form, true, unsaved());
     let later: ReturnType<typeof setTimeout> | undefined;
     const restore = (draft: Draft, done = () => {}) => {
       const again = (n: number) => {
@@ -403,9 +413,9 @@ export function KeptForm({
       storage.set(key, null);
       adopt();
     };
-    live.current.again = (over, send = !!over) => {
-      next.current = send ? "send" : "focus";
-      redraw(over);
+    live.current.again = (over, stays) => {
+      next.current = over && !stays ? "send" : "focus";
+      redraw(over, stays);
     };
     const me = { form, dirty: () => ask && live.current.dirty };
     onPage.add(me);
@@ -442,7 +452,7 @@ export function KeptForm({
       setLeaving(`${to.pathname}${to.search}${to.hash}`);
     };
     // The focus gone from the form: a newer save that waited for it draws it now.
-    const left = () => setTimeout(() => follow(), 0);
+    const blurred = () => setTimeout(() => follow(), 0);
     const typing = (e: Event) => {
       changed(e);
       follow();
@@ -454,14 +464,14 @@ export function KeptForm({
     form.addEventListener("input", typing);
     form.addEventListener("change", typing);
     form.addEventListener("submit", sent);
-    form.addEventListener("focusout", left);
+    form.addEventListener("focusout", blurred);
     const down = () => {
       pressing.current = true;
     };
     const up = () => {
       if (!pressing.current) return;
       pressing.current = false;
-      left();
+      blurred();
     };
     form.addEventListener("pointerdown", down);
     document.addEventListener("pointerup", up);
@@ -481,7 +491,7 @@ export function KeptForm({
       form.removeEventListener("input", typing);
       form.removeEventListener("change", typing);
       form.removeEventListener("submit", sent);
-      form.removeEventListener("focusout", left);
+      form.removeEventListener("focusout", blurred);
       form.removeEventListener("pointerdown", down);
       document.removeEventListener("pointerup", up);
       document.removeEventListener("pointercancel", up);

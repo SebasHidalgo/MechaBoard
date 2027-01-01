@@ -13,7 +13,9 @@ vi.mock("next/headers", () => ({
 }));
 const asked = vi.hoisted(() => ({
   allowed: [] as (string | null)[][],
-  oauth: [] as { options: { redirectTo: string } }[],
+  oauth: [] as {
+    options: { redirectTo: string; queryParams?: Record<string, string> };
+  }[],
 }));
 const answers = vi.hoisted(() => ({
   url: "https://accounts.google.example/o",
@@ -77,6 +79,17 @@ describe("Continuar con Google", () => {
     expect(asked.allowed).toEqual([]);
     expect(asked.oauth).toHaveLength(3);
   });
+
+  // A browser with one Google account open would go straight in with it: the person could not pick or add another.
+  it.each([undefined, "/app/perfil", "/invitacion/tok-1", "/registro/abc"])(
+    "always asks Google for its account chooser (next: %s)",
+    async (next) => {
+      await go(next);
+      expect(asked.oauth.map((o) => o.options.queryParams)).toEqual([
+        { prompt: "select_account" },
+      ]);
+    },
+  );
 
   it("when Google cannot be reached, says so and keeps the page the person was going to", async () => {
     answers.url = "";

@@ -10,7 +10,7 @@ const FACTS = [
   },
   {
     title: "Historia",
-    text: "Cada orden guarda sus fotos de ingreso, la firma, las aprobaciones y el pago.",
+    text: "Cada orden guarda sus fotos de ingreso, la aceptación del cliente, las aprobaciones y el pago.",
   },
   {
     title: "Una mano",

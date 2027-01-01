@@ -30,7 +30,7 @@ import { useHydrated } from "@/lib/use-hydrated";
 import { useEmailTwin } from "../clientes/email-twin";
 import { ActionBar } from "./ActionBar";
 import { receiveReceptionAction } from "./actions";
-import { sentTyped } from "./carried";
+import { hearLate, sentTyped } from "./carried";
 import { useNoLongerSo } from "./use-no-longer-so";
 
 const SHOWN = ["via", "agreed", "acceptedBy", "email"];
@@ -75,7 +75,7 @@ export function AcceptanceForm({
 }) {
   const kept = useKept();
   const [state, submit, pending] = useActionState(
-    staleSafe(receiveReceptionAction),
+    staleSafe(receiveReceptionAction, hearLate),
     kept.answer,
   );
   const { errors, onChange, onPaste } = useFieldErrors(state, {});

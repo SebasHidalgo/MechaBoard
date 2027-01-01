@@ -572,6 +572,9 @@ test.describe.serial("the team page", () => {
     await offline.getByRole("button", { name: "Cerrar aviso" }).click();
     await expect(offline).toHaveCount(0);
     await expect(sheet).toBeVisible();
+    // Said again and left open: it goes with the answer that lands (below).
+    await sheet.getByRole("button", { name: "Sí, revocar" }).click();
+    await expect(offline).toBeVisible();
     await owner.unroute("**/app/ajustes/equipo");
     // While the answer is held, neither Cancel, Esc nor the backdrop closes the sheet.
     let answer = () => {};
@@ -594,6 +597,7 @@ test.describe.serial("the team page", () => {
     answer();
     await expect(owner.getByText("Invitación revocada.")).toBeVisible();
     await expect(sheet).toBeHidden();
+    await expect(offline).toHaveCount(0);
     await owner.unroute("**/app/ajustes/equipo");
     await expect(
       pending.getByRole("listitem").filter({ hasText: "Recepción" }),

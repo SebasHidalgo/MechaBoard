@@ -29,7 +29,7 @@ import {
 } from "@/lib/step-values";
 import { ActionBar } from "./ActionBar";
 import { restartReceptionAction } from "./actions";
-import { carryTyped, heldTyped } from "./carried";
+import { carryTyped, heardLate, heldTyped } from "./carried";
 
 // A step whose draft was discarded or received while someone typed in it (F2-F3, F2-H; docs/realtime.md): what they typed stays, to copy or to start again.
 export function ReceptionGone({
@@ -56,13 +56,18 @@ export function ReceptionGone({
     const kept = STEP_FIELDS[step].some((f) => t.values[f].trim());
     return !kept || sameStep(step, t.values, t.saved) ? null : { ...t, step };
   });
-  const received = `${receptionHref(receptionId)}?aviso=recepcion-recibida`;
   // This page says what happened: the step's last refusal is about nothing here.
   useEffect(() => toast.dismiss("recepcion"), []);
   // Nothing typed: Recibir says it is gone, or the received reception shows itself.
   useEffect(() => {
-    if (!typed) router.replace(how === "received" ? received : GONE_PAGE);
-  }, [typed, router, how, received]);
+    if (typed) return;
+    const said = heardLate(receptionId) ?? "recepcion-recibida";
+    router.replace(
+      how === "received"
+        ? `${receptionHref(receptionId)}?aviso=${said}`
+        : GONE_PAGE,
+    );
+  }, [typed, router, how, receptionId]);
 
   const back = (
     <Link

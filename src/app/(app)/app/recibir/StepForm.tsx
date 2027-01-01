@@ -57,7 +57,7 @@ import {
   shownFields,
   StepFields,
 } from "./StepFields";
-import { holdTyped, sentTyped, takeTyped } from "./carried";
+import { hearLate, holdTyped, sentTyped, takeTyped } from "./carried";
 import { useNoLongerSo } from "./use-no-longer-so";
 import { write } from "./write";
 
@@ -178,7 +178,7 @@ export function StepForm({
 }) {
   const kept = useKept();
   const [state, submit, pending] = useActionState(
-    staleSafe(saveStepAction),
+    staleSafe(saveStepAction, hearLate),
     kept.answer,
   );
   // An answer whose typed values were let go (drawn again from another save): neither the fields nor its problems follow it.
