@@ -12,6 +12,7 @@ import {
   unlock,
 } from "../support/link-code";
 import { shots } from "../support/shots";
+import { hears } from "../support/live";
 import { expect, test } from "../support/test";
 import { testIp } from "../support/unique";
 import { WAIT_SAID } from "../support/wait-said";
@@ -252,6 +253,7 @@ test("ten wrong codes in a row lock the link: the customer is told and may call;
   await expect(
     lucia.getByText("El cliente tiene un enlace activo."),
   ).toBeVisible();
+  await hears(lucia, ":customers");
   const page = await guest(browser);
   await wrongBefore(path, 9);
   const code = await askCode(page, path, email);

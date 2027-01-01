@@ -5,6 +5,7 @@ import { arranged, stepUrl } from "../support/damages";
 import { fits } from "../support/fits";
 import { linked, linkHash, unlock } from "../support/link-code";
 import { ANSWERED } from "../support/received";
+import { hears } from "../support/live";
 import { expect, test } from "../support/test";
 import { testIp } from "../support/unique";
 
@@ -107,6 +108,7 @@ test("the customer's page says «Sin aviso» until a reception is accepted, and 
   await signIn(page, t.reception.email);
   await page.goto(`/app/clientes/${rows[0].customer_id}`);
   await expect(page.getByText("Sin aviso todavía")).toBeVisible();
+  await hears(page, ":customers");
   // As the link's «Acepto» writes it (app.reception_accept).
   const c = await db.connect();
   try {

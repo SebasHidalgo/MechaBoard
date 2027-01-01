@@ -6,7 +6,7 @@ import {
   running,
   type EditForm,
 } from "../support/edit-forms";
-import { followLive, hears, liveFetches } from "../support/live";
+import { hears, liveFetches } from "../support/live";
 import { holdPlaces } from "../support/places";
 import { shopDb, type Team } from "../support/team";
 import { expect, test } from "../support/test";
@@ -45,6 +45,7 @@ for (const f of EDIT_FORMS)
     const it = await f.arrange(db, t);
     await page.goto(it.href);
     await running(page);
+    await hears(page, f.topic(t));
     const field = f.field(page);
     await field.fill(f.mine);
     const moved = await holdPlaces(page, f.still);
@@ -71,7 +72,6 @@ for (const f of EDIT_FORMS)
     browser,
   }) => {
     context = await browser.newContext({ storageState: signed[f.me] });
-    followLive(context);
     page = await context.newPage();
     const lost = toast(page, "alert", /^No hay conexión/);
     for (const way of [/^Usar lo de /, "Guardar lo mío"]) {
@@ -207,6 +207,7 @@ for (const where of ["la página del vehículo", "el paso 2"] as const)
     );
     await running(page);
     await expect(page.getByText("Ana Ñ Nueva")).toBeVisible();
+    await hears(page, ":customers");
     const moved = await holdPlaces(page);
     await db.written(
       t.owner,
@@ -252,6 +253,7 @@ test("a step someone else saved is said and moves nothing: drawn again with noth
   await running(page);
   const words = page.getByRole("textbox", { name: "Lo que dice el cliente" });
   await expect(words).toHaveValue("Ruido al frenar.");
+  await hears(page, `:reception:${id}`);
   const said = (text: string) =>
     page.getByRole("status").filter({ hasText: text });
   let moved = await holdPlaces(page);
@@ -294,6 +296,7 @@ test("«Cambiar dueño», a new customer: passed on while theirs is written, see
   const box = (name: string) =>
     customer.getByRole("textbox", { name, exact: true });
   await box("Nombre completo").fill(ana);
+  await hears(page, ":customers");
   await db.written(
     t.owner,
     "UPDATE vehicles SET customer_id = $2 WHERE id = $1 RETURNING id",
@@ -368,6 +371,7 @@ for (const name of ["Ajustes", "«Mi perfil»"])
     const it = await f.arrange(db, t);
     await page.goto(it.href);
     await running(page);
+    await hears(page, f.topic(t));
     const field = f.field(page);
     await field.fill("Guardado Ñ Antes");
     await page.getByRole("button", { name: f.save, exact: true }).click();
@@ -403,6 +407,7 @@ for (const name of ["Ajustes", "«Mi perfil»"])
     const it = await f.arrange(db, t);
     await page.goto(it.href);
     await running(page);
+    await hears(page, f.topic(t));
     const send = page.getByRole("button", { name: f.save, exact: true });
     await f.field(page).fill("Guardado Ñ Antes");
     await send.click();
@@ -428,6 +433,7 @@ async function editing(browser: Browser, notes: string) {
   const id = (await db.customer(t, "Marta Ñ Viva"))!;
   await page.goto(`/app/clientes/${id}/editar`);
   await running(page);
+  await hears(page, ":customers");
   const field = page.getByRole("textbox", { name: /^Notas/ });
   await field.fill(notes);
   return { id, field };
@@ -488,6 +494,7 @@ test("the cursor in a field, nothing typed: «Guardar cambios» pressed over som
   const it = await f.arrange(db, t);
   await page.goto(it.href);
   await running(page);
+  await hears(page, f.topic(t));
   await f.field(page).focus();
   const fetched = liveFetches(page);
   await it.theirs();

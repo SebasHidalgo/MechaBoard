@@ -480,6 +480,10 @@ test("back to «Nuevo vehículo» after saving is another send too, never the fi
     return idOf(page);
   };
   const first = await add();
+  // Its page in first: one still opening as Back is pressed comes over the form.
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Placa BÑZ-303" }),
+  ).toBeVisible();
   await written(
     t,
     "UPDATE vehicles SET plate = 'BÑZ404' WHERE id = $1 RETURNING id",

@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-// Waits for what moves and ends: a spinner never does.
+// Waits for what moves and ends soon: a spinner never does, nor an entrance a test stretches (damages-corners.spec.ts).
 const stopped = () =>
   Promise.all(
     [...document.querySelectorAll('[role="dialog"]')]
@@ -8,7 +8,7 @@ const stopped = () =>
       .filter(
         (a) =>
           a.playState === "running" &&
-          Number(a.effect?.getComputedTiming().endTime) < Infinity,
+          Number(a.effect?.getComputedTiming().endTime) < 2_000,
       )
       .map((a) => a.finished.catch(() => {})),
   ).then(() => {});

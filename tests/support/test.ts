@@ -5,6 +5,7 @@ import {
 } from "@playwright/test";
 import { setTimeout } from "node:timers/promises";
 import { leavesAnswered } from "./leaving";
+import { followsLive } from "./live";
 import { clearOfMidnight } from "./midnight";
 import { sheetsStill } from "./sheet";
 import { testIp } from "./unique";
@@ -61,6 +62,7 @@ export const test = base.extend<{ closesContexts: void; oneDay: void }, object>(
           const context = await newContext(ownIp(o));
           if (webkit) context.on("page", leavesAnswered);
           context.on("page", sheetsStill);
+          context.on("page", followsLive);
           return context;
         };
         browser.newPage = (o) => newPage(ownIp(o));

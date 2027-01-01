@@ -15,7 +15,7 @@ import {
   type Team,
 } from "../support/damages";
 import { receiveAsOwner } from "../support/received";
-import { liveDoor, presence } from "../support/live";
+import { hears, liveDoor, presence } from "../support/live";
 import { literal } from "../support/regex";
 import { expect, test } from "../support/test";
 
@@ -950,6 +950,7 @@ test("live: one person's photos show on another's step 7; a photo changed after 
   const admin = await as(browser, t.admin);
   await lucia.goto(stepUrl(d.id, 7));
   await admin.goto(stepUrl(d.id, 7));
+  for (const page of [lucia, admin]) await hears(page, `:reception:${d.id}`);
   await expect(presence(lucia)).toContainText(
     `${t.admin.name} también está en esta recepción`,
   );
