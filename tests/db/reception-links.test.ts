@@ -7,6 +7,7 @@ import { as, hash, owner } from "./support/contexts";
 import { sessionOn } from "./support/link-session";
 import { teamShop } from "./support/team";
 import { fisica, mobile, plateOf } from "../support/unique";
+import { delivered } from "../support/delivered";
 
 // The customer's link (docs/f2.md, R10, F2-J): made and revoked by who receives, opened signed out with the receipt's fields only, tried at a limited pace.
 
@@ -211,6 +212,7 @@ describe("a customer's link", () => {
     await voidIt(voided.id);
     expect((await made(shop, voided.id)).rows).toBe("MB047");
     const erased = await received();
+    await delivered({ customer: erased.customer });
     await as(
       "app_user",
       ctx(shop, "owner"),
@@ -425,6 +427,7 @@ describe("a customer's link", () => {
     const r = await received();
     const { token } = await made(shop, r.id);
     const session = await sessionOn(token);
+    await delivered({ customer: r.customer });
     await as(
       "app_user",
       ctx(shop, "owner"),
@@ -570,6 +573,7 @@ describe("Storage, for someone signed out", () => {
           "SELECT customer_id FROM receptions WHERE id = $1",
           [id],
         );
+        await delivered({ customer: c.rows[0].customer_id });
         return as(
           "app_user",
           ctx(shop, "owner"),

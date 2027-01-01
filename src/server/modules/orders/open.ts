@@ -1,7 +1,7 @@
 import "server-only";
 import type { Prisma } from "@/generated/prisma/client";
 
-// The open order of a vehicle, and a customer's (docs/f3.md, R7, R8): not delivered nor voided, its customer not erased; the database's app.open_order_of.
+// The open order of a vehicle, and a customer's (docs/f3.md, R7, R8): not delivered nor voided, its customer not erased; the database's app.open_order_of and app.open_order_of_customer.
 
 const open = { state: { not: "entregado" }, voidedAt: null } as const;
 const select = {
@@ -36,7 +36,7 @@ export const openOrderOf = async (
     }),
   );
 
-/** The latest open order of a customer's: their vehicle is in the shop. */
+/** The latest open order of a customer's, received for them or of a vehicle that is theirs now: it is in the shop. */
 export const openOrderOfCustomer = async (
   db: Prisma.TransactionClient,
   customerId: string,
@@ -45,7 +45,10 @@ export const openOrderOfCustomer = async (
     await db.workOrder.findFirst({
       where: {
         ...open,
-        reception: { customerId, customer: { erasedAt: null } },
+        reception: {
+          OR: [{ customerId }, { vehicle: { customerId } }],
+          customer: { erasedAt: null },
+        },
       },
       orderBy: { since: "desc" },
       select,

@@ -216,6 +216,39 @@ describe("a customer becomes due", () => {
     expect(await row(voided.id)).toBeUndefined();
   });
 
+  it("never with a vehicle in the shop, however long ago it was received: no notice, and no erasure if it was reopened after one (docs/f3.md, R8)", async () => {
+    const [due, noticed] = [
+      await customer("9 years", "6 years"),
+      await customer("9 years", "6 years"),
+    ];
+    const open = (id: string) =>
+      owner.query(
+        "UPDATE work_orders o SET state = 'listo', delivered_from = NULL, revision = o.revision + 1 FROM receptions r WHERE r.id = o.reception_id AND r.customer_id = $1",
+        [id],
+      );
+    await open(due.id);
+    // Bought while in the shop, for who has it now too.
+    const buyer = await customer("9 years");
+    await owner.query(
+      "UPDATE vehicles SET customer_id = $2 WHERE id = (SELECT vehicle_id FROM receptions WHERE id = $1)",
+      [due.reception, buyer.id],
+    );
+    await eraseDueCustomers();
+    expect(await row(buyer.id)).toBeUndefined();
+    expect(await row(due.id)).toBeUndefined();
+    expect(await row(noticed.id)).toBeDefined();
+    await noticedAgo(noticed.id, "31 days");
+    await open(noticed.id);
+    expect(await listed()).not.toContain(noticed.id);
+    await eraseDueCustomers();
+    expect((await person(noticed.id)).name).toBe(NAME);
+    expect(await row(noticed.id)).toBeUndefined();
+    // Delivered, the notice comes back and its 30 days start over.
+    await delivered({ customer: noticed.id });
+    await eraseDueCustomers();
+    expect(await row(noticed.id)).toBeDefined();
+  });
+
   it("back in the shop after the notice: off the list at once, the notice gone, and a later one starts its 30 days over", async () => {
     const back = await customer("9 years", "6 years");
     await eraseDueCustomers();

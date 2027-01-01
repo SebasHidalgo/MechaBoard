@@ -372,6 +372,9 @@ function app.next_reception_number(uuid): app_user EXECUTE
 function app.next_revision(integer,integer): app_self EXECUTE
 function app.next_revision(integer,integer): app_user EXECUTE
 function app.notice_due_customers(integer): app_job EXECUTE
+function app.open_order_of(uuid,uuid,uuid): app_user EXECUTE
+function app.open_order_of_customer(uuid,uuid): app_user EXECUTE
+function app.order_name(uuid): app_user EXECUTE
 function app.pending_invitations(): app_self EXECUTE
 function app.phone_e164(text): app_user EXECUTE
 function app.phone_line(text): app_user EXECUTE

@@ -5,6 +5,7 @@ import { as, hash, owner } from "./support/contexts";
 import { sessionOn } from "./support/link-session";
 import { teamShop } from "./support/team";
 import { mobile, plateOf } from "../support/unique";
+import { delivered } from "../support/delivered";
 
 // Accepting through the link (docs/f2.md, R8, R10, F2-J3): received pending when the customer is not there, accepted once from their page.
 
@@ -321,6 +322,7 @@ describe("app.reception_accept", () => {
     const { id, customer } = await receivedAs(PENDING);
     const link = await linkTo(id);
     const { seen } = await receipt(link);
+    await delivered({ customer: customer });
     await as(
       "app_user",
       ctx(shop, "owner"),

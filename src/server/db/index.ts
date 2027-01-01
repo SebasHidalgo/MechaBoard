@@ -36,6 +36,7 @@ export {
   DamageDrawingError,
   PhotoError,
   EstimatePassedError,
+  OrderDeliveredError,
   DuplicateCustomerError,
   DuplicatePlateError,
   IdCheckLimitError,

@@ -68,6 +68,7 @@ import {
   DamageDrawingError,
   PhotoError,
   EstimatePassedError,
+  OrderDeliveredError,
   withShop,
   type ShopContext,
 } from "@/server/db";
@@ -930,6 +931,8 @@ function laterRefusal(e: unknown): Answer {
     return { ok: false, codes: ["correccion.plazo"] };
   if (e instanceof CustomerErasedError)
     return { ok: false, codes: ["cliente.borrado"] };
+  if (e instanceof OrderDeliveredError)
+    return { ok: false, codes: ["orden.entregada"] };
   throw e;
 }
 
