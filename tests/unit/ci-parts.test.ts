@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupsOf, split, timesOf } from "../../tools/ci/parts.mjs";
+import { groupsOf, missing, split, timesOf } from "../../tools/ci/parts.mjs";
 
 // The sign-in e2e's parts in CI, cut by the seconds each spec takes (docs/deploy.md §5.10).
 const spec = (file: string, ...projects: string[]) => ({
@@ -83,6 +83,24 @@ describe("the parts", () => {
       group(`s${i}.spec.ts`, 3),
     );
     expect(split([...groups].reverse(), 5, {})).toEqual(split(groups, 5, {}));
+  });
+});
+
+describe("a part's own list, read back by Playwright", () => {
+  const mine = [
+    { project: "desktop-webkit", file: "live.spec.ts", tests: 21 },
+    { project: "phone-webkit", file: "team.spec.ts", tests: 11 },
+  ];
+
+  it("misses nothing when it finds what the part holds", () => {
+    expect(missing(mine, [...mine].reverse())).toEqual([]);
+  });
+
+  it("names each spec it finds fewer tests of, or none: Playwright itself would pass an empty list", () => {
+    expect(missing(mine, [{ ...mine[0], tests: 20 }])).toEqual([
+      "live.spec.ts on desktop-webkit: 20 of its 21 tests",
+      "team.spec.ts on phone-webkit: 0 of its 11 tests",
+    ]);
   });
 });
 

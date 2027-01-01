@@ -104,9 +104,9 @@ describe("the CI workflow", () => {
     });
 
     // GitHub counts a skipped job as passed: a required check that only waited for the build would let a broken one through.
-    it("broken, turns e2e red: the job runs all the same, and fails at its first step", () => {
+    it("broken, cut by its time limit or cancelled, turns e2e red: the job runs all the same, and fails at its first step", () => {
       expect(job("e2e")).toMatch(
-        /\n {4}if: \$\{\{ !cancelled\(\) && needs\.build\.outputs\.code != 'false' \}\}\n/,
+        /\n {4}if: \$\{\{ needs\.build\.outputs\.code != 'false' && \(!cancelled\(\) \|\| needs\.build\.result != 'success'\) \}\}\n/,
       );
       expect(job("e2e")).toMatch(
         /\n {4}steps:\n(?: {6}#.*\n)? {6}- run: test "\$\{\{ needs\.build\.result \}\}" = success\n/,
@@ -266,7 +266,7 @@ describe("the CI workflow", () => {
   it("cuts the sign-in e2e into parts by time, every part running to its end", () => {
     const shards = job("auth-e2e-shard");
     expect(shards).toMatch(
-      /\n {4}strategy:\n {6}fail-fast: false\n {6}matrix:\n {8}shard: \[1, 2, 3, 4, 5, 6, 7, 8\]\n/,
+      /\n {4}strategy:\n {6}fail-fast: false\n {6}matrix:\n {8}shard: \[1, 2, 3, 4, 5, 6, 7, 8, 9\]\n/,
     );
     expect(shards).toContain(
       "run: node tools/ci/parts.mjs ${{ matrix.shard }}/${{ strategy.job-total }} part.txt\n",

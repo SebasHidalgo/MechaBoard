@@ -52,6 +52,18 @@ export function split(groups, of, times) {
   return parts;
 }
 
+/** What Playwright finds fewer tests of than the part holds, from the part's own list: it passes an empty one, and a test declared in a helper's file is found only beside a spec of its own. */
+export function missing(mine, listed) {
+  const found = new Map(
+    listed.map((g) => [`${g.file} on ${g.project}`, g.tests]),
+  );
+  return mine.flatMap((g) => {
+    const name = `${g.file} on ${g.project}`;
+    const n = found.get(name) ?? 0;
+    return n === g.tests ? [] : [`${name}: ${n} of its ${g.tests} tests`];
+  });
+}
+
 const SECONDS = { ms: 0.001, s: 1, m: 60 };
 const PASSED =
   /\u2713\s+\d+ \[([\w-]+)\] \u203a tests\/auth-e2e\/(\S+?):\d+:\d+ \u203a .* \(([\d.]+)(ms|s|m)\)$/gm;
@@ -103,14 +115,22 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     );
   } else {
     const [part, of] = what.split("/").map(Number);
-    const list = pnpm(
-      [
-        ...["exec", "playwright", "test", "-c", "playwright.auth.config.ts"],
-        ...["--list", "--reporter=json"],
-      ],
-      { encoding: "utf8", maxBuffer: 2 ** 28 },
-    );
-    const groups = groupsOf(JSON.parse(String(list)));
+    const listed = (...only) =>
+      groupsOf(
+        JSON.parse(
+          String(
+            pnpm(
+              [
+                ...["exec", "playwright", "test"],
+                ...["-c", "playwright.auth.config.ts"],
+                ...["--list", "--reporter=json", ...only],
+              ],
+              { encoding: "utf8", maxBuffer: 2 ** 28 },
+            ),
+          ),
+        ),
+      );
+    const groups = listed();
     const { groups: mine, seconds } = split(
       groups,
       of,
@@ -120,6 +140,9 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
       where,
       mine.map((g) => `[${g.project}] \u203a ${g.file}\n`).join(""),
     );
+    const short = missing(mine, listed("--test-list", where));
+    for (const s of short) console.error(`Not in this part's list: ${s}.`);
+    if (short.length) process.exit(1);
     const tests = (all) => all.reduce((a, g) => a + g.tests, 0);
     console.log(
       `Part ${part} of ${of}: ${tests(mine)} of ${tests(groups)} tests, about ${Math.round(seconds)} s.`,

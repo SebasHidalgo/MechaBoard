@@ -130,8 +130,8 @@ jobs:
 
   e2e:
     needs: build
-    # Runs after a failed build too, to fail itself: GitHub counts a skipped job as passed.
-    if: ${{ !cancelled() && needs.build.outputs.code != 'false' }}
+    # Runs after a build that didn't pass, whatever stopped it, to fail itself: GitHub counts a skipped job as passed.
+    if: ${{ needs.build.outputs.code != 'false' && (!cancelled() || needs.build.result != 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -171,7 +171,7 @@ jobs:
     needs: build
     if: needs.build.outputs.code != 'false'
     runs-on: ubuntu-latest
-    # An eighth of the tests' time on one worker, after the stack's start (docs/deploy.md §5.10).
+    # A ninth of the tests' time on one worker, after the stack's start (docs/deploy.md §5.10).
     timeout-minutes: 20
     env:
       # The CLI's first registry refuses the runners; this is the one it turns to after 12 s.
@@ -179,7 +179,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
