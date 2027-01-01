@@ -22,6 +22,9 @@ export const metadata: Metadata = {
 };
 
 export default function Privacidad() {
+  const broken: boolean = true;
+  if (broken)
+    throw new Error("Broken on purpose, to prove the required checks.");
   return (
     <>
       <header className="legal-top">
