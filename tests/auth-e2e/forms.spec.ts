@@ -130,8 +130,7 @@ test("signing in with a code works before the scripts: the email, the code page,
   await expect(page).toHaveURL(/\/entrar$/);
   expect(await held()).toBeUndefined();
 
-  // Again, sending the code too; locally Auth takes one request per address a second.
-  await page.waitForTimeout(1100);
+  // Again, sending the code too.
   const before = (await codes(email)).length;
   await page.getByLabel("Correo").fill(email);
   await freshMinute(email);
@@ -168,8 +167,6 @@ test("'Otro código' works before the scripts once a minute has passed since the
   await ageCode(context);
   await page.reload();
   await expect(resend).toBeEnabled();
-  // Locally Auth allows one code per address a second; sooner, it answers too_many_codes.
-  await page.waitForTimeout(1100);
   const before = (await codes(email)).length;
   await resend.click();
   // A plain page that says so: a reload is a GET, and sends no other code.
@@ -185,7 +182,8 @@ test("'Otro código' works before the scripts once a minute has passed since the
   await expect
     .poll(async () => (await codes(email)).length, { timeout: 15_000 })
     .toBe(before + 1);
-  await page.waitForTimeout(1100);
+  // Nothing but the page itself keeps another code from going out.
+  await freshMinute(email);
   await page.reload();
   await page.waitForTimeout(2000);
   expect((await codes(email)).length).toBe(before + 1);

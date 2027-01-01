@@ -11,7 +11,12 @@ import { refusalToast } from "@/lib/answer";
 import { belongingFields, belongingsFrom } from "@/lib/belongings";
 import { phoneShown } from "@/lib/customer-display";
 import { LIMITS } from "@/lib/customers";
-import { damageFields, damagesFrom, zoneLabel } from "@/lib/damage";
+import {
+  damageFields,
+  damagesFrom,
+  loneNotesShown,
+  zoneLabel,
+} from "@/lib/damage";
 import { BASE } from "@/lib/form-changes";
 import { removalForm } from "@/lib/photos";
 import {
@@ -417,6 +422,13 @@ async function Conflict({
   const theirs = valuesOf(d);
   const mine = { ...NO_VALUES, ...kept.typed };
   const differ = differing(step, theirs, mine);
+  const rows = stepRows(
+    differ.length ? differ : STEP_FIELDS[step],
+    theirs,
+    mine,
+  );
+  // A note with no damage chosen yet is no mark, and is this person's too.
+  const notes = kept.notes && loneNotesShown(kept.notes);
   const other = otherOf(d.updatedBy, ctx.profileId);
   const said = refusalToast(answer);
   const hidden = (name: string, value: string | number) => (
@@ -434,11 +446,14 @@ async function Conflict({
       {said && <AnswerToast {...said} id="conflicto" />}
       <CompareList
         other={other}
-        rows={stepRows(
-          differ.length ? differ : STEP_FIELDS[step],
-          theirs,
-          mine,
-        )}
+        rows={
+          notes
+            ? rows.map((r) => ({
+                ...r,
+                mine: mine.damages ? `${r.mine}\n${notes}` : notes,
+              }))
+            : rows
+        }
       />
       <div className="flex flex-col-reverse gap-2 border-t-2 border-border-subtle pt-5 sm:flex-row sm:justify-end">
         <form action={dropConflictAction}>
@@ -479,7 +494,7 @@ async function Conflict({
           {/* The marks and the list go as their steps' own fields: a kind and a note per zone, a checkbox per item. */}
           {Object.entries(
             step === 5
-              ? damageFields(damagesFrom(mine.damages))
+              ? { ...damageFields(damagesFrom(mine.damages)), ...kept.notes }
               : step === 6
                 ? {
                     ...belongingFields(belongingsFrom(mine.belongings)),

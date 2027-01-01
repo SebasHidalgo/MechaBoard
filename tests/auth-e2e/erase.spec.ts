@@ -6,6 +6,7 @@ import { signIn } from "../support/auth";
 import { arranged, type Team } from "../support/damages";
 import { fits } from "../support/fits";
 import { linked } from "../support/link-code";
+import { hears } from "../support/live";
 import { expect, test } from "../support/test";
 import { toast } from "../support/toasts";
 import { fisica, stamp } from "../support/unique";
@@ -69,6 +70,9 @@ test("the owner erases a customer: what goes and stays is said first, the name c
   await expect(pending.getByText("El cliente aún no acepta")).toBeVisible();
   const waiting = inicio.getByRole("region", { name: "Esperan aceptación" });
   await expect(waiting).toContainText(NAME);
+  for (const open of [theirs, pending, editing, adding])
+    await hears(open, ":customers");
+  await hears(inicio, ":receptions");
 
   await signIn(page, t.owner.email);
   await page.goto(url(c.id));

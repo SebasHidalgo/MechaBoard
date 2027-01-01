@@ -171,6 +171,8 @@ export function vercelProblems({ guide, vercel }) {
 
 /** The workflow's jobs that report under their own name (a matrix's jobs report under theirs). @param {string} yaml */
 export function ciJobs(yaml) {
+  // Not a required check: e2e and auth-e2e fail when it does (tests/unit/ci-workflow.test.ts).
+  const answeredFor = ["build"];
   const jobs = yaml.slice(yaml.indexOf("\njobs:\n"));
   const starts = [...jobs.matchAll(/\n {2}([a-z0-9-]+):\n/g)];
   return starts
@@ -179,7 +181,8 @@ export function ciJobs(yaml) {
       body: jobs.slice(m.index, starts[i + 1]?.index ?? jobs.length),
     }))
     .filter((j) => !j.body.includes("\n    strategy:\n"))
-    .map((j) => j.name);
+    .map((j) => j.name)
+    .filter((name) => !answeredFor.includes(name));
 }
 
 /** The names after «Checks requeridos:» in the ruleset's section. @param {string} guide */

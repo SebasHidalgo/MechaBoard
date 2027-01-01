@@ -30,6 +30,8 @@ process.env.PILOT_FAKE_LOG ??= join(
   tmpdir(),
   `mechaboard-auth-fake-${Date.now()}.jsonl`,
 );
+// CI serves the build its own job made (docs/deploy.md §5.10).
+const build = process.env.CI ? "node tools/ci/built.mjs check" : "pnpm build";
 const phone = { width: 390, height: 844 };
 // Tests tagged @copy check wording only: Chromium runs them, WebKit skips them (docs/deploy.md §5.10).
 const COPY = /@copy/;
@@ -60,7 +62,6 @@ export default defineConfig({
   use: {
     trace: { mode: "retain-on-failure", screenshots: !!process.env.CI },
   },
-  // The slow specs run on the two wide screens, one at each end: CI's parts are cut by count (docs/deploy.md §5.10).
   projects: [
     { name: "desktop-chromium", ...wide("Desktop Chrome") },
     // A person's own actions, what a live signal fetches, the photos, the customer's link and its «Acepto», at phone size, on Chromium too (F2-F5, F2-I, F2-J, F2-J3).
@@ -95,12 +96,12 @@ export default defineConfig({
     { name: "desktop-webkit", grepInvert: COPY, ...wide("Desktop Safari") },
   ],
   webServer: {
-    // The check refuses to start the app unless every value points to the local stack.
-    command: `node tools/auth/check-stack-env.mjs && pnpm build && pnpm start --port ${port} --hostname 127.0.0.1`,
+    // The check refuses to start the app unless every value points to the local stack; CI's own build, unless it holds the same ones.
+    command: `node tools/auth/check-stack-env.mjs && ${build} && pnpm start --port ${port} --hostname 127.0.0.1`,
     url: `${server}/entrar`,
     env: {
-      // Its own build folder: the build pnpm start serves is never replaced.
-      NEXT_DIST_DIR: ".next-auth-e2e",
+      // Here, a build folder of its own: the build pnpm start serves is never replaced.
+      NEXT_DIST_DIR: process.env.CI ? ".next" : ".next-auth-e2e",
       PILOT_FAKE: "1",
       PILOT_FAKE_LOG: process.env.PILOT_FAKE_LOG,
       APP_URL,

@@ -50,6 +50,8 @@ import {
   DRAWINGS,
   drawingOf,
   storedDamages,
+  keptDamages,
+  keptFrom,
   typedDamages,
 } from "@/lib/damage";
 import {
@@ -1404,7 +1406,8 @@ export async function keepConflict(
 ) {
   const typed: Typed = {};
   for (const f of STEP_FIELDS[step]) {
-    const list = LISTS[f];
+    // The damages with the notes typed alone beside them, which are no mark.
+    const list = f === "damages" ? keptDamages : LISTS[f];
     const sent = list ? list(form) : form[f];
     const v = [...(sent ?? "")].slice(0, TYPED_MAX[f]).join("");
     if (v && (!list || v === sent)) typed[f] = v;
@@ -1433,7 +1436,9 @@ export async function conflictOf(ctx: ShopContext, id: string) {
     const values: Record<string, string> = {};
     for (const [k, v] of Object.entries(typed))
       if (typeof v === "string") values[k] = v;
-    return { step: c.step, typed: values };
+    if (values.damages === undefined) return { step: c.step, typed: values };
+    const { damages, notes } = keptFrom(values.damages);
+    return { step: c.step, typed: { ...values, damages }, notes };
   });
 }
 

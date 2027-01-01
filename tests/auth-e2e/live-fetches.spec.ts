@@ -1,7 +1,7 @@
 import type { Browser, BrowserContext, Page, Request } from "@playwright/test";
 import pg from "pg";
 import { createAccount, named, signIn } from "../support/auth";
-import { liveDoor, liveFetches, nudge } from "../support/live";
+import { hears, liveDoor, liveFetches, nudge } from "../support/live";
 import { shopWithOwner } from "../support/shops";
 import { expect, test } from "../support/test";
 import { ANSWERED, RECEIVED, TO_CUSTOMER } from "../support/received";
@@ -124,6 +124,7 @@ test("«Recibir» counts the drafts in progress, live, on a phone and a computer
   await expect(link).toHaveAccessibleName("Recibir");
   await expect(link.getByText(/^\d+$/)).toHaveCount(0);
 
+  await hears(page, ":receptions");
   const first = await started(t, a);
   await expect(link).toHaveAccessibleName("Recibir, 1 en curso");
   await expect(
@@ -170,6 +171,7 @@ test("only the roles that receive see the count: a mechanic sees neither «Recib
   const nav = mechanic.getByRole("navigation", { name: "Secciones" });
   await expect(nav.getByRole("link", { name: "Inicio" })).toBeVisible();
   await expect(recibir(mechanic)).toHaveCount(0);
+  await hears(owner, ":receptions");
   await started(t, await vehicle(t, ana));
   await expect(recibir(owner)).toHaveAccessibleName("Recibir, 2 en curso");
   await expect(nav.getByText(/en curso|^\d+$/)).toHaveCount(0);
@@ -194,6 +196,7 @@ test("the plate step hears what it shows: its draft's saves, or a vehicle added 
   await expect(
     page.getByRole("link", { name: "Seguir con esa recepción" }),
   ).toBeVisible();
+  for (const topic of [":receptions", ":customers"]) await hears(page, topic);
   const exact = liveFetches(page);
   await saved(t, d2);
   await vehicle(t, beto);
@@ -206,6 +209,7 @@ test("the plate step hears what it shows: its draft's saves, or a vehicle added 
   await replayed();
   await page.goto(`/app/recibir?placa=${plate()}`);
   await expect(page.getByText("Placa nueva aquí.")).toBeAttached();
+  for (const topic of [":receptions", ":customers"]) await hears(page, topic);
   const none = liveFetches(page);
   await saved(t, d1);
   await saved(t, d2);
@@ -220,6 +224,7 @@ test("the plate step hears what it shows: its draft's saves, or a vehicle added 
   await expect(
     page.getByRole("searchbox", { name: "Placa del vehículo" }),
   ).toBeVisible();
+  await hears(page, ":receptions");
   const empty = liveFetches(page);
   await saved(t, d1);
   await vehicle(t, beto);
@@ -251,6 +256,7 @@ async function stays(page: Page, y: number) {
   expect(Math.abs(now - y)).toBeLessThan(100);
 }
 async function updated(t: Team, page: Page, ana: string, y: number) {
+  await hears(page, `person:${t.owner.id}`);
   const calm = fetchesDone(page, anyFetch);
   await renamed(t, ana);
   await nudge(db, t.owner.id);
@@ -358,6 +364,7 @@ test("a live update elsewhere leaves the owner search where the person scrolled,
   // A live update there, so Back fetches the owner page again; pressed once every fetch is done (docs/realtime.md).
   const calm = fetchesDone(page, anyFetch);
   await door.release();
+  await hears(page, ":customers");
   await renamed(t, ana);
   await expect(page.getByText("Ana Ñ Renombrada").first()).toBeVisible();
   await calm();

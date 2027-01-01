@@ -11,6 +11,7 @@ import {
 import { KeptForm } from "@/components/kept-form";
 import { AnswerToast, toast } from "@/components/ui/toast";
 import { flashOf } from "@/lib/flash";
+import { answered } from "@/lib/use-action";
 import { useHydrated } from "@/lib/use-hydrated";
 import type { ActionResult } from "@/shared/result";
 import { Region, RegionTitle } from "@/components/ui/region";
@@ -287,19 +288,11 @@ export function OwnerFlow({
                   const form = new FormData();
                   form.set("shopId", shopId);
                   form.set("id", found.id);
-                  const answer = await ownerAction(form).catch(() => null);
-                  if (answer?.ok && answer.data) return back(answer.data);
                   // Not reached, or gone since: the form stays as typed, and says why.
-                  if (!answer)
-                    toast.error(
-                      "No se pudo usar ese cliente. Revise la conexión e intente de nuevo.",
-                    );
-                  else
-                    toast.warning(
-                      answer.ok
-                        ? "Ese cliente ya no está en el taller."
-                        : answer.error,
-                    );
+                  const answer = await answered(() => ownerAction(form));
+                  if (!answer.ok) return;
+                  if (answer.data) return back(answer.data);
+                  toast.warning("Ese cliente ya no está en el taller.");
                 },
                 onCancel: () => back(null),
               }}

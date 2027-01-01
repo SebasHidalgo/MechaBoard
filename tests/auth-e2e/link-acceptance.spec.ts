@@ -2,6 +2,7 @@ import type { Browser, BrowserContext, Page } from "@playwright/test";
 import pg from "pg";
 import { TERMS_VERSION, termsText } from "../../src/lib/acceptance";
 import { plateShown } from "../../src/lib/customer-display";
+import { hears } from "../support/live";
 import { signIn } from "../support/auth";
 import { codeMinuteOver, unlock } from "../support/link-code";
 import { arranged, chipOf, type Person, stepUrl } from "../support/damages";
@@ -144,6 +145,7 @@ test("the customer not there: step 8 receives it «por enlace» with their email
   const owner = await as(browser, t.owner);
   await owner.goto("/app");
   await expect(awaiting(owner)).toContainText("Ninguna.");
+  await hears(owner, ":receptions");
 
   // Step 8: «aceptará por enlace» asks no name and no box; «Recibir» gives it its number.
   const lucia = await as(browser, t.reception);
@@ -226,6 +228,7 @@ test("the customer not there: step 8 receives it «por enlace» with their email
   // A second tab of the same browser, its session too, open before the first accepts.
   const later = await customer.another();
   await later.goto(path);
+  await hears(lucia, ":customers");
   await accept(customer.first, "  Dora Ñ Daños Mora  ");
   await expect(
     customer.first.getByText("Listo: usted aceptó esta recepción"),
@@ -686,6 +689,7 @@ test("an expired link is replaced through «Reenviar enlace», and the new one a
   await lucia.goto("/app");
   await expect(awaiting(lucia)).toContainText(next.plate);
   await expect(awaiting(lucia)).not.toContainText(plate);
+  await hears(lucia, ":receptions");
   const customer = (
     await db.query(
       "SELECT v.customer_id FROM receptions r JOIN vehicles v ON v.id = r.vehicle_id WHERE r.id = $1",

@@ -118,19 +118,24 @@ test.describe.serial("each of the six drawings", () => {
   let phone: Page;
   let computer: Page;
   let page: Page;
-  const signedIn = async (browser: Browser, width: number, height: number) => {
+  const sized = async (
+    browser: Browser,
+    width: number,
+    height: number,
+    signed?: Page,
+  ) => {
     const context = await browser.newContext({
       viewport: { width, height },
+      storageState: await signed?.context().storageState(),
       ...(width >= 1024 && { isMobile: false, hasTouch: false }),
     });
-    const first = await context.newPage();
-    await signIn(first, t.owner.email);
-    return first;
+    return context.newPage();
   };
   test.beforeAll(async ({ browser }) => {
     t = await team("seis");
-    phone = await signedIn(browser, 390, 844);
-    computer = await signedIn(browser, 1440, 900);
+    phone = await sized(browser, 390, 844);
+    await signIn(phone, t.owner.email);
+    computer = await sized(browser, 1440, 900, phone);
   });
   test.afterEach(() => page?.close());
   test.afterAll(async () => {

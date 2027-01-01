@@ -452,9 +452,16 @@ test("the names are answered a make at a time, with what is left; one in use is 
   await sits(page);
 
   const alfa = button(page, "Está bien: Alfa");
+  // With no connection first, on another name: what it said goes with the answer that lands.
+  const lost = toast(page, "alert", /^No hay conexión/);
+  await page.context().setOffline(true);
+  await button(page, "Está bien: Gama").click();
+  await expect(lost).toBeVisible();
+  await page.context().setOffline(false);
   await alfa.click();
   await expect(alfa).toHaveAttribute("aria-pressed", "true");
   await expect(alfa).toBeFocused();
+  await expect(lost).toHaveCount(0);
   await expect(main).toContainText("Quedan 3 de 4");
   // Pressed again, undone.
   await alfa.click();

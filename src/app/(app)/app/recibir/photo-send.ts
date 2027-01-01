@@ -8,6 +8,7 @@ import {
   THUMB_QUALITY,
   THUMB_SIDE,
 } from "@/lib/photos";
+import { reached } from "@/lib/stale-action";
 
 // A photo from the phone to the photo's route (docs/f2.md, R9): shrunk and re-encoded here, which drops its location; one at a time each, with its progress.
 
@@ -172,6 +173,7 @@ async function deliver(key: string, shopId: string, onSent: () => void) {
   if (!item?.blobs) return;
   update(key, { progress: 0, failed: null });
   const { status, body } = await post(item, shopId);
+  if (status) reached();
   const answer = body as
     | { ok: true; photo: SentPhoto }
     | { ok: false; problem: PhotoProblem }

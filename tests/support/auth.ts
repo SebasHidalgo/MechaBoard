@@ -18,15 +18,15 @@ export async function codes(to: string): Promise<string[]> {
 
 // The newest code once more than `seen` emails reached the address: counted before the request, or an earlier code is read.
 export async function latestCode(to: string, seen: number): Promise<string> {
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 200; i++) {
     const all = await codes(to);
     if (all.length > seen && all[0]) return all[0];
-    await new Promise((s) => setTimeout(s, 500));
+    await new Promise((s) => setTimeout(s, 100));
   }
   throw new Error("No code email arrived in Mailpit");
 }
 
-// The address's minute between codes, over in the database (hashed as the e2e server does, src/server/ip.ts).
+// The address's minute between codes, over in the database (hashed as the e2e server does, src/server/ip.ts), and Auth's own second with it (supabase/config.jsonc, `max_frequency`): a code asked sooner never goes out.
 export async function freshMinute(email: string) {
   const hash = createHmac("sha256", "e2e-salt")
     .update(`email:${email.trim().toLowerCase()}`)
@@ -34,6 +34,12 @@ export async function freshMinute(email: string) {
   await sql(
     "UPDATE code_requests SET created_at = created_at - interval '61 seconds' WHERE email_hash = $1 AND created_at > now() - interval '61 seconds'",
     [hash],
+  );
+  await sql(
+    `UPDATE auth.users SET recovery_sent_at = recovery_sent_at - interval '61 seconds',
+                           confirmation_sent_at = confirmation_sent_at - interval '61 seconds'
+     WHERE email = $1`,
+    [email.trim().toLowerCase()],
   );
 }
 

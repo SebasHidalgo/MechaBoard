@@ -466,6 +466,8 @@ test("a date typed that can't be read, over someone else's: the first tap on «V
   await it.theirs();
   await page.reload();
   await running(page);
+  // The draft back first: it is written over what the field holds.
+  await expect(f.field(page)).toHaveValue(f.mine);
   await f.field(page).fill("31/02/2027");
   await page.getByRole("button", { name: "Ver cambios" }).click();
   await expect(pair(page, "Fecha estimada")).toContainText("31/02/2027");

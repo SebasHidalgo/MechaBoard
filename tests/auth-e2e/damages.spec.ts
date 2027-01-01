@@ -763,3 +763,53 @@ test("owner, admin and reception mark damages; a mechanic does not open the step
   await expect(mechanic.locator("svg [data-zone]")).toHaveCount(0);
   await expect(mechanic.getByText("Capó")).toHaveCount(0);
 });
+
+test("without scripts, a note with no damage yet on a save that meets another's: the choice shows it, and «Guardar lo mío» brings it back to its part", async ({
+  page,
+}) => {
+  const t = await team("notasola");
+  const d = await draft(t, "pickup");
+  await signIn(page, t.reception.email);
+  await page.route(NO_SCRIPTS, (r) => r.abort());
+  await page.goto(stepUrl(d.id));
+  const part = (zone: string) =>
+    page.getByRole("group", { name: zone, exact: true });
+  const choose = (zone: string, damage: string) =>
+    part(zone).locator("label").filter({ hasText: damage }).click();
+  const roof = part("Techo").getByRole("textbox");
+  await page.getByText("Marcar en una lista", { exact: true }).click();
+  await choose("Cajón", "Óxido");
+  await roof.fill("Cerca de la antena");
+  await written(
+    t.owner,
+    "UPDATE receptions SET damages = $2::jsonb WHERE id = $1 RETURNING id",
+    [d.id, JSON.stringify([{ zone: "front", kinds: ["broken"] }])],
+  );
+  await next(page);
+  await expect(page).toHaveURL(/&paso=5&conflicto=1$/);
+  const both = page
+    .getByRole("definition")
+    .filter({ hasText: "Frente: quebrado" });
+  await expect(both).toContainText("Cajón: óxido");
+  await expect(both).toContainText(
+    "Techo: nota sin daño elegido (Cerca de la antena)",
+  );
+  // Theirs stays until the note has its damage, or goes.
+  await page.getByRole("button", { name: "Guardar lo mío" }).click();
+  await expect(part("Techo")).toContainText(
+    "Techo: elija qué daño tiene, o borre la nota.",
+  );
+  await expect(roof).toHaveValue("Cerca de la antena");
+  await choose("Techo", "Golpe");
+  // Theirs was seen and mine chosen: nothing is asked again.
+  await next(page);
+  await expect(page).toHaveURL(/&paso=6$/);
+  const { damages } = await saved(d.id);
+  expect(damages).toHaveLength(2);
+  expect(damages).toEqual(
+    expect.arrayContaining([
+      { zone: "bed", kinds: ["rust"] },
+      { zone: "roof", kinds: ["dent"], note: "Cerca de la antena" },
+    ]),
+  );
+});

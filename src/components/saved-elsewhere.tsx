@@ -70,7 +70,7 @@ export function useSavedElsewhere<V extends FormValues>({
   // A form whose fields are not its values (a correction's marks): what it sends as values, over what it was drawn from and what is saved now; and values as its fields, over what was sent.
   values?: (sent: Sent, drawn: V, now: V) => V;
   fields?: (v: V, sent: Sent) => Record<string, string>;
-  // What is left in the form when theirs is chosen: something typed that was no part of the choice.
+  // What is left in the form over theirs when theirs is chosen: something typed that was no part of the choice.
   stays?: (sent: Sent, drawn: V, now: V) => Sent | undefined;
   // Whether it holds something typed that is no value yet, and so still unsaved.
   loose?: () => boolean;
@@ -146,9 +146,9 @@ export function useSavedElsewhere<V extends FormValues>({
   useLayoutEffect(() => arrived(), [moved, kept.waiting, now.revision]);
   const compared = mine && moved ? versus(mine) : null;
   // Drawn again from the newest save, with nothing left of what the last answer said.
-  const again = (typed?: Sent, send?: boolean) => {
+  const again = (typed?: Sent, left?: Sent) => {
     toast.dismiss(toastId);
-    kept.again(typed, send);
+    kept.again(typed, left);
   };
   // Sent and refused; drawn over the newer save by «Guardar lo mío», until it is answered.
   const sent =
@@ -231,9 +231,10 @@ export function useSavedElsewhere<V extends FormValues>({
                 "[type=submit]:not([hidden], [aria-hidden=true])",
               )
             }
-            onTheirs={() =>
-              again(stays(mine ?? {}, at.values, now.values), false)
-            }
+            onTheirs={() => {
+              const left = stays(mine ?? {}, at.values, now.values);
+              again(left && fields(now.values, left), left);
+            }}
             onMine={() => again(fields(compared.merged, mine ?? {}))}
           />
         )}

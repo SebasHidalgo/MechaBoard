@@ -22,7 +22,7 @@ export const codeMails = async (to: string) => (await mails(to)).length;
 
 /** The newest code once more than `seen` code emails reached the address. */
 export async function linkCode(to: string, seen: number): Promise<string> {
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 200; i++) {
     const all = await mails(to);
     if (all.length > seen) {
       const r = await fetch(
@@ -31,7 +31,7 @@ export async function linkCode(to: string, seen: number): Promise<string> {
       const { Text } = (await r.json()) as { Text: string };
       return /Su código: (\d{6})/.exec(Text)![1];
     }
-    await new Promise((s) => setTimeout(s, 500));
+    await new Promise((s) => setTimeout(s, 100));
   }
   throw new Error("No code email arrived in Mailpit");
 }

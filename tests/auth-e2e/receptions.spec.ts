@@ -2,6 +2,7 @@ import type { Browser, BrowserContext, Page } from "@playwright/test";
 import pg from "pg";
 import { dayShown } from "../../src/lib/calendar";
 import { createAccount, named, signIn } from "../support/auth";
+import { withoutLive } from "../support/live";
 import { crDayIn, dateField, timeField } from "../support/pickers";
 import { shots } from "../support/shots";
 import { shopWithOwner } from "../support/shops";
@@ -636,12 +637,19 @@ test("«Usar ese cliente» in place, for one deleted meanwhile: the new customer
     .fill(shown(phone));
   const use = page.getByRole("button", { name: "Usar ese cliente" });
   await expect(use).toBeVisible();
+  // With no connection first: what it said goes with the next answer.
+  const lost = toast(page, "alert", /^No hay conexión/);
+  await page.context().setOffline(true);
+  await use.click();
+  await expect(lost).toBeVisible();
+  await page.context().setOffline(false);
   // Another person deletes her meanwhile: this page cannot know until it asks.
   await db.query("DELETE FROM customers WHERE id = $1", [olga]);
   await use.click();
   await expect(
     toast(page, "alert", "Ese cliente ya no está en el taller.", "warning"),
   ).toBeVisible();
+  await expect(lost).toHaveCount(0);
   await expect(
     page.getByRole("heading", { name: "Cliente nuevo" }),
   ).toBeVisible();
@@ -1593,6 +1601,91 @@ async function agreed(page: Page) {
     .getByText("El cliente revisó y está de acuerdo", { exact: true })
     .click();
 }
+
+test("«Recibir», a step or a discard on a reception someone else received meanwhile: the reception's page says it, until it is closed or the page is left", async ({
+  browser,
+}) => {
+  const t = await team("tarde");
+  const ana = await customer(t, "Ana Ñ Tarde");
+  const said = (page: Page) =>
+    toast(page, "alert", /^Otra persona ya recibió este vehículo/);
+  const page = await as(browser, t.reception);
+  // This tab hears nothing live: its own «Recibir» meets the other's.
+  await withoutLive(page);
+  const late = async (
+    plate: string,
+    step: number,
+    words: string,
+    press: () => Promise<void>,
+  ) => {
+    const id = await readyToReceive(t, await vehicle(t, ana, plate));
+    await page.goto(`/app/recibir?recepcion=${id}&paso=${step}`);
+    if (step === 8) await agreed(page);
+    await receiveAsOwner(db, "id = $1", [id]);
+    await press();
+    await expect(page).toHaveURL(new RegExp(`/app/recepciones/${id}$`));
+    await expect(
+      page.getByRole("heading", { level: 1, name: /^Recepción R-/ }),
+    ).toBeVisible();
+    await expect(said(page)).toContainText(words);
+    // Said once: nothing else beside it.
+    await expect(page.locator("[data-toaster] [data-variant]")).toHaveCount(1);
+  };
+  const button = (name: string | RegExp) => page.getByRole("button", { name });
+  const receive = () => button("Recibir").click();
+  const unsaved = "Lo que usted escribió no se guardó.";
+  await late("BÑT581", 8, unsaved, receive);
+  // Longer than what closes by itself.
+  await page.waitForTimeout(6_000);
+  await expect(said(page)).toBeVisible();
+  await said(page).getByRole("button", { name: "Cerrar aviso" }).click();
+  await expect(said(page)).toHaveCount(0);
+
+  // A step sent again with nothing typed in it, and a discard.
+  await late("BÑT583", 3, unsaved, () => button(/^Seguir/).click());
+  await late("BÑT584", 3, "ya no se puede descartar.", async () => {
+    await button("Descartar recepción").click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Descartar" })
+      .click();
+  });
+
+  await late("BÑT582", 8, unsaved, receive);
+  await page.getByRole("link", { name: "Ana Ñ Tarde" }).click();
+  await expect(page).toHaveURL(/\/app\/clientes\/[0-9a-f-]{36}$/);
+  await expect(said(page)).toHaveCount(0);
+});
+
+test("that refusal, closed, never comes back with Back: the draft's step leads to the reception, which says only that it was received", async ({
+  browser,
+}) => {
+  const t = await team("tardeatras");
+  const ana = await customer(t, "Ana Ñ Atrás");
+  const id = await readyToReceive(t, await vehicle(t, ana, "BÑT585"));
+  const page = await as(browser, t.reception);
+  await withoutLive(page);
+  await page.goto(`/app/recibir?recepcion=${id}&paso=7`);
+  await page.getByRole("button", { name: /^Seguir/ }).click();
+  await agreed(page);
+  await receiveAsOwner(db, "id = $1", [id]);
+  await page.getByRole("button", { name: "Recibir" }).click();
+  const refused = toast(
+    page,
+    "alert",
+    /^Otra persona ya recibió este vehículo/,
+  );
+  await expect(refused).toBeVisible();
+  await refused.getByRole("button", { name: "Cerrar aviso" }).click();
+  await expect(refused).toHaveCount(0);
+
+  await page.goBack();
+  await expect(
+    toast(page, "status", "Esa recepción ya se recibió: así quedó."),
+  ).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/app/recepciones/${id}$`));
+  await expect(refused).toHaveCount(0);
+});
 
 test("the received reception: its page for every member, the histories' lines that lead there, and its old draft address (F2-H)", async ({
   browser,

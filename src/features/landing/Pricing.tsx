@@ -12,7 +12,7 @@ const SIZE: Record<string, string> = {
 };
 
 const INCLUDED = [
-  "Ingreso con fotos, marcas de daños y firma",
+  "Ingreso con fotos, marcas de daños y aceptación del cliente",
   "Pizarra de órdenes en vivo",
   "Cotización con IVA 13 % por línea",
   "Aprobación ítem por ítem desde un enlace por WhatsApp",

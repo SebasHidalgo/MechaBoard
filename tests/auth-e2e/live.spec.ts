@@ -9,13 +9,7 @@ import { signIn } from "../support/auth";
 import { choose } from "../support/select";
 import { shopDb, type Person, type Team } from "../support/team";
 import { expect, test } from "../support/test";
-import {
-  followLive,
-  hears,
-  liveFetches,
-  presence,
-  slowToJoin,
-} from "../support/live";
+import { hears, liveFetches, presence, slowToJoin } from "../support/live";
 import { pastGuard } from "../support/past-guard";
 import { holdPlaces } from "../support/places";
 import { toast } from "../support/toasts";
@@ -62,7 +56,6 @@ async function as(
   viewport = { width: 1440, height: 900 },
 ) {
   const context = await browser.newContext({ viewport });
-  followLive(context);
   opened.push(context);
   const page = await context.newPage();
   await signIn(page, who.email);

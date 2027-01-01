@@ -16,7 +16,7 @@ type Moment = { title: string; text: string; reply?: Reply };
 const moments: Moment[] = [
   {
     title: "Recibido",
-    text: "El carro entra con fotos, marcas de daños y firma del cliente.",
+    text: "El carro entra con fotos, marcas de daños y la aceptación del cliente.",
     reply: {
       kind: "wa",
       text: `Recibimos su ${order.vehicle}, placa ${order.plate}.`,
@@ -57,7 +57,7 @@ const moments: Moment[] = [
   },
   {
     title: "Historia",
-    text: "La orden guarda sus fotos de ingreso, la firma, las aprobaciones y el pago.",
+    text: "La orden guarda sus fotos de ingreso, la aceptación del cliente, las aprobaciones y el pago.",
   },
 ];
 

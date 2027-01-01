@@ -31,14 +31,18 @@ const { team, draft, saved } = shop;
 
 const PHONE = { width: 390, height: 844 };
 const COMPUTER = { width: 1440, height: 900 };
-async function as(browser: Browser, who: Person, viewport = PHONE) {
+// Who signs in, or a page of theirs: the same session, with no second code.
+async function as(browser: Browser, who: Person | Page, viewport = PHONE) {
+  const signed =
+    "email" in who ? undefined : await who.context().storageState();
   // From 1024 px a computer with its mouse; under it, the project's own phone.
   const context = await browser.newContext({
     viewport,
+    storageState: signed,
     ...(viewport.width >= 1024 && { isMobile: false, hasTouch: false }),
   });
   const page = await context.newPage();
-  await signIn(page, who.email);
+  if ("email" in who) await signIn(page, who.email);
   return page;
 }
 const editor = (page: Page, zone: string) =>
@@ -814,8 +818,8 @@ test("a drawing still on its way holds no one: «Sin daños visibles» and the l
   const t = await team("camino");
   const d = await draft(t, "suv");
   const first = await as(browser, t.reception);
+  const page = await as(browser, first);
   const own = await fileOf(first, "suv", stepUrl(d.id));
-  const page = await as(browser, t.reception);
   let held = 0;
   // Never answered: the file is on its way for the whole test.
   await page.route(own, () => void held++);
@@ -840,8 +844,8 @@ test("a drawing that does not arrive leaves the step working: it says so, and th
   const t = await team("sinpieza");
   const d = await draft(t, "suv");
   const first = await as(browser, t.reception);
+  const page = await as(browser, first);
   const own = await fileOf(first, "suv", stepUrl(d.id));
-  const page = await as(browser, t.reception);
   await page.route(own, (r) => r.abort());
   await page.goto(stepUrl(d.id));
   await expect(

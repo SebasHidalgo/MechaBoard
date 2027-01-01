@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import pg from "pg";
+import { hears } from "../support/live";
 import { signIn } from "../support/auth";
 import { arranged, type Team } from "../support/damages";
 import { fits } from "../support/fits";
@@ -100,6 +101,7 @@ test("the owner keeps one and erases another, each row with its day; no other ro
   const other = await page.context().newPage();
   await other.goto("/app");
   await expect(keep(other, "Ana Vieja")).toBeVisible();
+  await hears(other, ":customers");
 
   await keep(page, "Ana Vieja").focus();
   await page.keyboard.press("Enter");

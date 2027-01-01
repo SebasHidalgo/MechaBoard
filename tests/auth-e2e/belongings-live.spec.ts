@@ -10,7 +10,7 @@ import {
   throughReading,
   type Person,
 } from "../support/damages";
-import { presence } from "../support/live";
+import { hears, presence } from "../support/live";
 import { expect, test } from "../support/test";
 import { toast } from "../support/toasts";
 
@@ -50,6 +50,7 @@ test("two phones on the belongings' step: a thing added on one appears on the ot
   await lucia.goto(stepUrl(d.id, 6));
   await expect(running(owner)).toBeAttached();
   await expect(running(lucia)).toBeAttached();
+  for (const page of [owner, lucia]) await hears(page, `:reception:${d.id}`);
   await expect(presence(owner)).toHaveText(
     `${t.reception.name} también está en esta recepción, en el paso 6, Pertenencias.`,
   );
@@ -168,6 +169,7 @@ test("a reception discarded while someone chooses the belongings: they stay to r
   const lucia = await as(browser, t.reception);
   await lucia.goto(stepUrl(d.id, 6));
   await expect(running(lucia)).toBeAttached();
+  await hears(lucia, `:reception:${d.id}`);
   await chip(lucia, "Llanta de repuesto").click();
   await lucia
     .getByRole("button", { name: "Llanta de repuesto: una más" })

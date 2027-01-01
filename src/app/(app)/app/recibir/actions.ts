@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { z } from "zod";
 import { acceptanceErrors } from "@/lib/acceptance";
+import { flashText } from "@/lib/flash";
 import { baseIn } from "@/lib/form-changes";
 import { PHOTO_MESSAGES } from "@/lib/photos";
 import {
@@ -59,8 +60,7 @@ const CHANGED =
   "Alguien más guardó esta recepción mientras usted la tenía abierta. Revise cómo quedó y guarde de nuevo.";
 const REDRAWN =
   "El tipo del vehículo cambió, y su dibujo es otro. Revise los daños y guarde de nuevo.";
-const RECEIVED =
-  "Otra persona ya recibió este vehículo. Lo que usted escribió no se guardó.";
+const RECEIVED = flashText("recepcion-de-otra-persona");
 // A move to a step the list never offered (F2-I3): only a stale or forged page sends one.
 const AHEAD =
   "Ese paso todavía no se puede abrir: siga en orden, con «Seguir».";
@@ -314,10 +314,11 @@ export const discardDraftAction = shopAction(
     if (answer.ok) dropSoon(ctx);
     // The dialog closes, and the page is drawn again as the received reception's.
     if (!answer.ok && answer.codes.includes("recepcion.recibida"))
-      throw new Refusal(
-        "Otra persona ya recibió este vehículo: ya no se puede descartar.",
-        { reason: "recepcion.recibida", rowChanged: true, tone: "warning" },
-      );
+      throw new Refusal(flashText("recepcion-sin-descartar"), {
+        reason: "recepcion.recibida",
+        rowChanged: true,
+        tone: "warning",
+      });
     if (!answer.ok) refuse(answer.codes);
     return null;
   },

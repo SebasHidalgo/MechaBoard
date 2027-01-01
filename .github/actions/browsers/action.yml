@@ -38,6 +38,8 @@ runs:
         EXACT: ${{ steps.cache.outputs.cache-primary-key }}
         MATCHED: ${{ steps.cache.outputs.cache-matched-key }}
       run: |
+        # apt restarts no service after installing: the sign-in e2e's stack is starting in Docker meanwhile.
+        echo "\$nrconf{restart} = 'l';" | sudo tee /etc/needrestart/conf.d/ci.conf > /dev/null
         mkdir -p ~/.cache/playwright-debs
         held=$(ls ~/.cache/playwright-debs)
         if compgen -G "$HOME/.cache/playwright-debs/*.deb" > /dev/null; then sudo cp ~/.cache/playwright-debs/*.deb /var/cache/apt/archives/; fi

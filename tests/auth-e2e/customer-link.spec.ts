@@ -11,6 +11,7 @@ import {
 } from "../support/link-code";
 import { momentShown } from "../../src/lib/corrections";
 import { arranged, type Person } from "../support/damages";
+import { hears } from "../support/live";
 import { receiveAsOwner } from "../support/received";
 import { shots } from "../support/shots";
 import { expect, test } from "../support/test";
@@ -525,6 +526,7 @@ test("a link made, replaced or revoked by one person reaches the other's open pa
   const shownOnce = (page: Page) =>
     page.getByRole("textbox", { name: "Enlace del cliente" });
   await expect(button(ana, "Crear enlace")).toBeVisible();
+  for (const page of [lucia, ana]) await hears(page, ":customers");
 
   await button(lucia, "Crear enlace").click();
   await expect(shownOnce(lucia)).toBeVisible();

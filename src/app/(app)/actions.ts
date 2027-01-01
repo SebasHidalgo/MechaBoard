@@ -216,6 +216,8 @@ export const continueWithGoogle = publicAction(
       provider: "google",
       options: {
         redirectTo: `${origin}/auth/callback?next=${encodeURIComponent(safeNext(next))}`,
+        // With one account open, Google would go straight in with it.
+        queryParams: { prompt: "select_account" },
       },
     });
     if (error || !data.url) {

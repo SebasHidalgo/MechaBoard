@@ -36,6 +36,7 @@ What F1 left to later phases, each with its phase and one line on why it waits. 
 - **Moving to Supabase Pro** (F2-K2). In this order: first, `/privacidad` (a new version), the customer's notice (a new version) and the processing contract say that the daily copies keep what was erased for up to 7 days, and that version is in production; then the plan changes (`docs/deploy.md` §5.12). Why it waits: with the free plan there are no copies, and saying so today would not be true.
 - **Closing a shop's account** (R15, F2-K2). When a shop leaves: it is told, it gets a copy of its data, and everything goes 90 days later. Nothing closes a shop today, so no 90 days run, and `/privacidad` promises none; the processing contract's clause 11 does, by hand until then. It needs "Deleting a shop" above and an export of the whole shop. Why it waits: Guillermo's answer; no shop to close before F6.
 - **Support access.** Administración never reads a shop's own data (`docs/tenancy.md`, "The platform operator"); helping a shop needs the owner's grant, limited in time and logged (`app_support`). Why it waits: no shop to support before production.
+- **A private repository, once shops are paying** (CI-RAPIDO). The repository is public, on GitHub Free: CI's minutes cost nothing and a ruleset protects `main`. When shops pay, look again at making it private with Celesto's runners, with new numbers, since CI changes with every phase. What it takes: GitHub Pro, to keep `main` protected; and CodeQL is lost, which is free for public repositories only.
 
 ## F8
 

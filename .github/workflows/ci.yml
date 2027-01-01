@@ -17,16 +17,17 @@ permissions:
   contents: read
 
 env:
-  # PostHog runs in the e2e build, and its relay answers locally: nothing leaves CI.
+  # PostHog runs in the build, and its relay answers locally: nothing leaves CI.
   NEXT_PUBLIC_ANALYTICS_TEST: "1"
-  NEXT_PUBLIC_POSTHOG_KEY: phc_ci-placeholder
-  # next.config.ts refuses to build without the app's variables: local placeholders, where nothing listens.
+  NEXT_PUBLIC_POSTHOG_KEY: phc_e2e-placeholder
+  # The local stack's address and the public key Supabase's CLI gives every local stack: the one build serves both e2e suites.
   NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:25321
-  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci-placeholder
+  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH
+  # next.config.ts refuses to build without it: nothing listens there.
   DATABASE_URL: postgresql://mechaboard_runtime@127.0.0.1:1/placeholder
 
 jobs:
-  # Always runs (its tests read the docs); tells the jobs below whether the change touches code.
+  # Always runs (its tests read the docs); tells db whether the change touches code.
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -89,15 +90,56 @@ jobs:
       - run: node tools/db/test-db.mjs --no-docker
       - run: pnpm exec vitest run --config vitest.db.config.mts
 
+  # The app, built once for e2e and every part of auth-e2e, beside checks; not a required check: those two fail when it does (docs/deploy.md §5.10).
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      code: ${{ steps.changes.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: changes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: node tools/ci/changed.mjs "$BASE" >> "$GITHUB_OUTPUT"
+      - if: steps.changes.outputs.code != 'false'
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - if: steps.changes.outputs.code != 'false'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - if: steps.changes.outputs.code != 'false'
+        run: pnpm install --frozen-lockfile
+      - if: steps.changes.outputs.code != 'false'
+        run: pnpm build
+      - if: steps.changes.outputs.code != 'false'
+        run: node tools/ci/built.mjs stamp && tar --zstd -cf build.tar.zst --exclude=.next/cache .next
+      - if: steps.changes.outputs.code != 'false'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: build
+          path: build.tar.zst
+          retention-days: 1
+          if-no-files-found: error
+          compression-level: 0
+          # Every job run again in the same run uploads it again.
+          overwrite: true
+
   e2e:
-    needs: checks
-    if: needs.checks.outputs.code != 'false'
+    needs: build
+    # Runs after a build that didn't pass, whatever stopped it, to fail itself: GitHub counts a skipped job as passed.
+    if: ${{ needs.build.outputs.code != 'false' && (!cancelled() || needs.build.result != 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
       # Pull requests and manual runs: WebKit and visuals too; main's pushes, the fast set.
       E2E_FULL: ${{ github.event_name != 'push' && '1' || '' }}
     steps:
+      # Without the build there is nothing to test, and this required check says so.
+      - run: test "${{ needs.build.result }}" = success
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -107,10 +149,13 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: build
+      - run: tar --zstd -xf build.tar.zst && node tools/ci/built.mjs check
       - uses: ./.github/actions/browsers
         with:
           browsers: chromium${{ env.E2E_FULL && ' webkit' || '' }}
-      - run: pnpm build
       - run: pnpm e2e
       # Cut off by its time limit too: the traces of the tests that failed before it.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -120,14 +165,17 @@ jobs:
           path: test-results/
           retention-days: 7
 
-  # Email-code sign-in on a production build against a local Supabase stack (Mailpit catches the code).
+  # Email-code sign-in on the production build against a local Supabase stack (Mailpit catches the code).
   auth-e2e-shard:
     name: auth-e2e shard ${{ matrix.shard }}
-    needs: checks
-    if: needs.checks.outputs.code != 'false'
+    needs: build
+    if: needs.build.outputs.code != 'false'
     runs-on: ubuntu-latest
-    # A tenth of the tests on one worker, after a build and the stack's start (docs/deploy.md §5.10).
+    # A tenth of the tests' time on one worker, after the stack's start (docs/deploy.md §5.10).
     timeout-minutes: 20
+    env:
+      # The CLI's first registry refuses the runners; this is the one it turns to after 12 s.
+      SUPABASE_INTERNAL_IMAGE_REGISTRY: ghcr.io
     strategy:
       fail-fast: false
       matrix:
@@ -142,12 +190,22 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # Postgres, Auth, the gateway and Mailpit, migrated like a deploy, while the build and the browsers arrive.
+      - run: (node tools/auth/local-stack.mjs && code=0 || code=$?; echo $code > ~/stack.exit) > ~/stack.log 2>&1 &
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: build
+      - run: tar --zstd -xf build.tar.zst && node tools/ci/built.mjs check
       - uses: ./.github/actions/browsers
         with:
           browsers: chromium webkit
-      # Starts Postgres, Auth, the gateway and Mailpit, then migrates like a deploy (prints its start time).
-      - run: node tools/auth/local-stack.mjs
-      - run: pnpm exec playwright test -c playwright.auth.config.ts --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+      - run: node tools/ci/parts.mjs ${{ matrix.shard }}/${{ strategy.job-total }} part.txt
+      # Waits for the stack, prints what it said and ends as it did.
+      - run: |
+          timeout 300 bash -c 'until [ -s ~/stack.exit ]; do sleep 1; done' || true
+          cat ~/stack.log
+          exit "$(cat ~/stack.exit || echo 1)"
+      - run: pnpm exec playwright test -c playwright.auth.config.ts --test-list part.txt
       # Cut off by its time limit too: the traces of the tests that failed before it.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure() || cancelled()
@@ -156,11 +214,11 @@ jobs:
           path: test-results/
           retention-days: 7
 
-  # The required check, under its old name: green only when checks and every shard passed, or a docs-only change skipped them; red even in a cancelled run.
+  # The required check, under its old name: green only when the build and every shard passed, or a docs-only change skipped them; red even in a cancelled run.
   auth-e2e:
-    needs: [checks, auth-e2e-shard]
+    needs: [build, auth-e2e-shard]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - run: test "${{ needs.checks.result }}" = success && { test "${{ needs.checks.outputs.code }}" = false || test "${{ needs.auth-e2e-shard.result }}" = success; }
+      - run: test "${{ needs.build.result }}" = success && { test "${{ needs.build.outputs.code }}" = false || test "${{ needs.auth-e2e-shard.result }}" = success; }

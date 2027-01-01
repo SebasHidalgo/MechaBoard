@@ -448,6 +448,9 @@ export function damageError(
   return [field, `${named}${MESSAGES[key]}`];
 }
 
+const cut = (note: string | undefined) =>
+  [...trimmed(note)].slice(0, DAMAGE_NOTE_MAX).join("").trim();
+
 // A form holds at most this many marks, whatever it names (the database's own limit).
 const MARKS_MAX = 40;
 
@@ -459,10 +462,7 @@ export function typedDamages(
   for (const [zone, sent] of checked(form)) {
     const kinds = kindsIn(sent);
     if (!kinds.length || marks.length === MARKS_MAX) continue;
-    const note = [...trimmed(form[noteField(zone)])];
-    marks.push(
-      mark(zone, kinds, note.slice(0, DAMAGE_NOTE_MAX).join("").trim()),
-    );
+    marks.push(mark(zone, kinds, cut(form[noteField(zone)])));
   }
   return marks.length ? marks : form[NO_DAMAGE] === "1" ? [] : null;
 }
@@ -554,6 +554,45 @@ export function damagesFrom(text: string): Damages {
     return null;
   }
 }
+
+/** The step as a conflict without scripts keeps it, one text (docs/forms.md): its marks, and with them any note typed alone. */
+export function keptDamages(form: Record<string, string | undefined>) {
+  const marks = typedDamages(form);
+  const notes = Object.entries(loneNotes(form)).map(([f, n]) => [f, cut(n)]);
+  return notes.length
+    ? JSON.stringify({ marks, notes: Object.fromEntries(notes) })
+    : damagesText(marks);
+}
+
+/** That text read back: the step's value, and the notes as their fields. */
+export function keptFrom(text: string): {
+  damages: string;
+  notes?: Record<string, string>;
+} {
+  let kept: unknown = null;
+  try {
+    kept = JSON.parse(text);
+  } catch {}
+  if (!kept || typeof kept !== "object" || !("notes" in kept))
+    return { damages: damagesText(damagesFrom(text)) };
+  const { marks, notes } = kept as { marks?: unknown; notes: unknown };
+  const typed = Object.entries(notes ?? {}).filter(
+    (e): e is [string, string] => typeof e[1] === "string",
+  );
+  return {
+    damages: damagesText(damagesFrom(JSON.stringify(marks ?? null))),
+    notes: loneNotes(Object.fromEntries(typed)),
+  };
+}
+
+/** The notes typed alone in words, one a line, under the marks. */
+export const loneNotesShown = (notes: Record<string, string>) =>
+  Object.entries(notes)
+    .map(
+      ([field, note]) =>
+        `${zoneLabel(field.slice(noteField("").length))}: nota sin daño elegido (${note})`,
+    )
+    .join("\n");
 
 /** A step's value whatever the order of its marks, for comparing two. */
 export const damagesKey = (text: string) => {

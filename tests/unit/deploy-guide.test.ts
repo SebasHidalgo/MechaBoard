@@ -365,6 +365,8 @@ describe("the required checks", () => {
     "    runs-on: x",
     "  db:",
     "    runs-on: x",
+    "  build:",
+    "    runs-on: x",
     "  auth-e2e-shard:",
     "    strategy:",
     "      matrix: {}",
@@ -374,7 +376,7 @@ describe("the required checks", () => {
     "",
   ].join("\n");
 
-  it("are the jobs that report under their own name", () => {
+  it("are the jobs that report under their own name, save the build, which e2e and auth-e2e answer for", () => {
     expect(ciJobs(yaml)).toEqual(["checks", "db", "auth-e2e"]);
   });
 
