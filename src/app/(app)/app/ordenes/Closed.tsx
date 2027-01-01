@@ -5,6 +5,10 @@ import { ended, momentShown } from "@/lib/corrections";
 import { eventSaid, orderHref } from "@/lib/orders";
 import type { Order } from "@/server/modules/orders/orders";
 
+/** Erased with the vehicle in the shop, before the database refused it (docs/f3.md, R8). */
+export const ERASED_ORDER =
+  "Se borraron con el vehículo en el taller: esta orden ya no cambia.";
+
 /** Why a step's page has no form now: the order moved, was voided, or the step is another role's; the last thing that happened is said, with who and when. */
 export function Closed({
   order,

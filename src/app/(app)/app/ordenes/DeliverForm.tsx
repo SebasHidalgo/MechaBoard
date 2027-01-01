@@ -50,7 +50,7 @@ export function DeliverForm({
   const { errors, onChange, onPaste } = useFieldErrors(state);
   const id = useId();
   const form = useRef<HTMLFormElement>(null);
-  const drawn = useDrawnOrder({ revision, state: now }, form);
+  const drawn = useDrawnOrder({ revision, state: now }, form, state, pending);
   const early = drawn.state !== "listo";
   const sent = state?.ok === false ? state.values : kept.typed;
   const refused = refusalToast(leftToSay(state), SHOWN);
@@ -80,7 +80,7 @@ export function DeliverForm({
       {early && (
         <Notice
           tone="warning"
-          title={`La orden está en «${ORDER_STATE_LABEL[drawn.state]}»`}
+          title={`La orden ${drawn.behind ? "estaba" : "está"} en «${ORDER_STATE_LABEL[drawn.state]}»`}
         >
           El vehículo se va sin que el trabajo esté listo: escriba por qué.
         </Notice>
@@ -161,7 +161,7 @@ export function DeliverForm({
         pending={pending}
         cancelHref={cancelHref}
       />
-      {drawn.moved(pending)}
+      {drawn.moved}
     </form>
   );
 }

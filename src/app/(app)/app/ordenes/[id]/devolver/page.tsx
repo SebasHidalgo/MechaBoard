@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { NotFoundHere } from "@/components/page-answers";
 import { ShopShown } from "@/components/session-guard";
-import { ORDER_STATE_LABEL, orderHref } from "@/lib/orders";
+import { orderHref } from "@/lib/orders";
 import { carriedAnswer } from "@/server/actions/carry";
 import { newFormToken } from "@/server/actions/once";
 import { requireShopSession } from "@/server/auth/session";
@@ -10,7 +10,7 @@ import { orderById } from "@/server/modules/orders/orders";
 import { can } from "@/shared/permissions";
 import { liveSince } from "@/shared/live";
 import { roleName } from "@/shared/roles";
-import { Closed } from "../../Closed";
+import { Closed, ERASED_ORDER } from "../../Closed";
 import { SendBackForm } from "../../SendBackForm";
 import { stepHeader, StepPage } from "../../StepPage";
 
@@ -57,9 +57,11 @@ export default async function Page({
                   : "Esta orden está en el primer paso"
         }
       >
-        {may || o.voided || o.erased || o.state === "entregado"
-          ? undefined
-          : `Si hay que volver atrás, avísele a ${roleName("reception")}.`}
+        {o.erased && !o.voided && o.state !== "entregado"
+          ? ERASED_ORDER
+          : may || o.voided || o.state === "entregado"
+            ? undefined
+            : `Si hay que volver atrás, avísele a ${roleName("reception")}.`}
       </Closed>
     );
   }
@@ -74,7 +76,7 @@ export default async function Page({
       name="devolver"
       answer={await carriedAnswer(await searchParams)}
       how={[
-        `La orden vuelve de «${ORDER_STATE_LABEL[o.state]}» a «${ORDER_STATE_LABEL[back.to]}».`,
+        "La orden vuelve un solo paso, al anterior.",
         "El motivo queda en el historial, para que nadie se pregunte por qué volvió.",
       ]}
     >

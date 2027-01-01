@@ -38,7 +38,7 @@ export function SendBackForm({
   const { errors, onChange, onPaste } = useFieldErrors(state);
   const id = useId();
   const form = useRef<HTMLFormElement>(null);
-  const drawn = useDrawnOrder({ revision, state: now }, form);
+  const drawn = useDrawnOrder({ revision, state: now }, form, state, pending);
   const to = ORDER_STATES[ORDER_STATES.indexOf(drawn.state) - 1];
   const sent = state?.ok === false ? state.values : kept.typed;
   const refused = refusalToast(leftToSay(state), ["reason"]);
@@ -78,7 +78,7 @@ export function SendBackForm({
         pending={pending}
         cancelHref={cancelHref}
       />
-      {drawn.moved(pending)}
+      {drawn.moved}
     </form>
   );
 }

@@ -1,14 +1,16 @@
 "use client";
 
-import { useState, type RefObject } from "react";
+import { useEffect, useState, type RefObject } from "react";
 import { ArrivingNotice } from "@/components/arriving-notice";
 import { useKept } from "@/components/kept-form";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
+import { toast } from "@/components/ui/toast";
 import { BASE } from "@/lib/form-changes";
 import { ORDER_STATE_LABEL } from "@/lib/orders";
 import { ORDER_STATES, type OrderState } from "@/lib/tokens";
 import { useHydrated } from "@/lib/use-hydrated";
+import type { ActionResult } from "@/shared/result";
 
 type Now = { revision: number; state: OrderState };
 const STATE = `${BASE}state`;
@@ -17,10 +19,12 @@ const STATE = `${BASE}state`;
 export function useDrawnOrder(
   now: Now,
   form: RefObject<HTMLFormElement | null>,
+  answer: ActionResult<unknown> | null,
+  pending: boolean,
 ) {
   const kept = useKept();
   const live = useHydrated();
-  const [drawn] = useState<Now>(() => {
+  const [[first, older]] = useState<[Now, boolean]>(() => {
     const carried = kept.answer;
     // A draft's, or a field's refusal's; an order that moved is drawn as it is now.
     const from =
@@ -30,9 +34,25 @@ export function useDrawnOrder(
         : undefined);
     const state = ORDER_STATES.find((s) => s === from?.[STATE]);
     return from?.revision && state
-      ? { revision: Number(from.revision), state }
-      : now;
+      ? [{ revision: Number(from.revision), state }, true]
+      : [now, false];
   });
+  // Moved and moved back: the step is the one it was written for.
+  const drawn = first.state === now.state ? now : first;
+  // Said only over what someone wrote or sent: an untouched form is drawn again by itself (KeptForm).
+  const refused = answer?.ok === false && !!answer.rowChanged;
+  const behind =
+    drawn !== now && !pending && (older || kept.waiting || refused);
+  // The browser says nothing of a field left empty (noValidate): the focus goes to the first one refused.
+  useEffect(() => {
+    if (answer?.ok !== false || !answer.fieldErrors || answer === kept.answer)
+      return;
+    const errors = answer.fieldErrors;
+    const field = ["who", "deliveredTo", "reason"].find((f) => errors[f]);
+    form.current
+      ?.querySelector<HTMLElement>(`[name="${field}"]:not([type=hidden])`)
+      ?.focus();
+  }, [answer, kept.answer, form]);
   const go = () => {
     const typed = Object.fromEntries(
       [...new FormData(form.current!)].flatMap(([k, v]) =>
@@ -41,10 +61,12 @@ export function useDrawnOrder(
           : [],
       ),
     );
+    toast.dismiss("orden");
     kept.again(typed, typed);
   };
   return {
     state: drawn.state,
+    behind,
     hidden: (
       <>
         <input type="hidden" name="revision" value={drawn.revision} />
@@ -52,9 +74,9 @@ export function useDrawnOrder(
       </>
     ),
     /** Said after the form, where nothing moves under a tap. */
-    moved: (pending: boolean) => (
+    moved: (
       <ArrivingNotice>
-        {drawn.revision !== now.revision && !pending && (
+        {behind && (
           <Notice
             tone="warning"
             title="La orden cambió mientras usted escribía"

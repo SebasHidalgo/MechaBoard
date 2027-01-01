@@ -10,7 +10,7 @@ import { orderById } from "@/server/modules/orders/orders";
 import { asksWho } from "@/shared/order-moves";
 import { liveSince } from "@/shared/live";
 import { roleName } from "@/shared/roles";
-import { Closed } from "../../Closed";
+import { Closed, ERASED_ORDER } from "../../Closed";
 import { DeliverForm } from "../../DeliverForm";
 import { stepHeader, StepPage } from "../../StepPage";
 
@@ -44,7 +44,7 @@ export default async function Page({
       ? "Entregar sin terminar"
       : "Entregar el vehículo";
   if (!move || o.owner.name === null) {
-    const moved = o.state === "entregado" || o.voided || o.erased;
+    const moved = o.state === "entregado" || o.voided;
     return (
       <Closed
         order={o}
@@ -62,7 +62,9 @@ export default async function Page({
       >
         {moved
           ? undefined
-          : `Cuando vengan por el vehículo, avísele a ${roleName("reception")}.`}
+          : o.erased
+            ? ERASED_ORDER
+            : `Cuando vengan por el vehículo, avísele a ${roleName("reception")}.`}
       </Closed>
     );
   }

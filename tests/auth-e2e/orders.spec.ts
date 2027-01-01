@@ -118,6 +118,7 @@ test("from the reception to the delivery: one step at a time, sent back with its
   await page.getByRole("button", { name: "Devolver a «Diagnóstico»" }).click();
   const why = page.getByLabel("Por qué vuelve");
   await expect(why).toHaveAccessibleDescription(/Escriba el motivo\./);
+  await expect(why).toBeFocused();
   await why.fill("El ruido sigue en frío.");
   await page.getByRole("button", { name: "Devolver a «Diagnóstico»" }).click();
   await expect(page).toHaveURL(new RegExp(`${o.at}$`));
@@ -208,7 +209,7 @@ test("by keyboard, another person takes it before it is ready: the name and the 
   );
 });
 
-test("by keyboard, step by step: the focus stays on the one button, and goes to what comes next when there is none", async ({
+test("by keyboard: a step taken puts the focus on «Qué sigue», and the same key pressed again takes no other", async ({
   browser,
 }) => {
   const t = await arrange.team("teclado");
@@ -216,22 +217,17 @@ test("by keyboard, step by step: the focus stays on the one button, and goes to 
   const page = await as(browser, t.owner);
   await page.goto(o.at);
   await does(page, "Empezar diagnóstico").focus();
-  for (const name of [
-    "Empezar diagnóstico",
-    "Terminar diagnóstico",
-    "Empezar reparación",
-    "Dejar lista",
-  ]) {
-    await expect(does(page, name)).toBeFocused();
-    await page.keyboard.press("Enter");
-  }
-  const what = next(page).locator("[data-order-next]");
-  await expect(what).toHaveText("Listo: falta que vengan por el vehículo");
+  await page.keyboard.press("Enter");
+  const what = next(page).getByRole("heading", { name: "Qué sigue" });
   await expect(what).toBeFocused();
+  await expect(title(page)).toHaveText(`Orden ${o.name} Diagnóstico`);
+  await page.keyboard.press("Enter");
   await page.keyboard.press("Tab");
-  await expect(
-    next(page).getByRole("link", { name: "Entregar", exact: true }),
-  ).toBeFocused();
+  await expect(does(page, "Terminar diagnóstico")).toBeFocused();
+  expect((await moves(o.id)).map((m) => m.action)).toEqual([
+    "created",
+    "moved",
+  ]);
 });
 
 test("before the scripts: each move, a refusal at its field with what was typed kept, and who takes it", async ({
@@ -362,6 +358,16 @@ test("a vehicle in the shop: Recibir names its order, its customer is not erased
   await owner.getByRole("link", { name: `Orden ${o.name}` }).click();
   await expect(title(owner)).toHaveText(`Orden ${o.name} Recibido`);
 
+  // It went on to the diagnosis and back: voided, its path still says it was there.
+  for (const [revision, to, why] of [
+    [1, "diagnostico", null],
+    [2, "recibido", "El ruido era otro."],
+  ] as const)
+    await arrange.written(
+      t.reception,
+      "INSERT INTO work_order_events (shop_id, order_id, to_state, revision, reason) VALUES ($1, $2, $3::order_state, $4, $5) RETURNING id",
+      [t.shopId, o.id, to, revision, why],
+    );
   await owner.goto(`/app/recepciones/${o.reception}/anular`);
   await expect(
     owner.getByText("Su orden de trabajo se anula con ella"),
@@ -374,6 +380,11 @@ test("a vehicle in the shop: Recibir names its order, its customer is not erased
   await expect(title(owner)).toHaveText(`Orden ${o.name} Anulada`);
   await expect(owner.getByText("Motivo: Se recibió por error.")).toBeVisible();
   await expect(next(owner)).toHaveCount(0);
+  const path = owner
+    .getByRole("region", { name: "Recorrido" })
+    .getByRole("listitem");
+  await expect(path).toHaveCount(2);
+  await expect(path.last()).toContainText(/Diagnóstico\s*Estuvo: /);
   await everyWidth(owner, "voided");
 
   // With its order voided, the vehicle is received again.

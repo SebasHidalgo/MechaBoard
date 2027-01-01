@@ -345,6 +345,11 @@ describe("reopening a delivery (R7)", () => {
         },
         { timeout: 2_000, interval: 20 },
       );
+      // Waiting, it holds no customer yet: a receiving that writes their email goes on (vehicle, then customer).
+      await c.query(
+        "SELECT 1 FROM customers WHERE id = $1 FOR NO KEY UPDATE NOWAIT",
+        [o.customer],
+      );
       await c.query("COMMIT");
       expect(await tried).toEqual({ ok: true, move: "reopen" });
     } finally {
@@ -477,29 +482,31 @@ describe("two people on one order", () => {
   });
 
   it("one moves it while the other voids its reception: whoever is second is told, and a voided one never moves", async () => {
-    const o = await receivedOrder(owner, shop.shopId);
-    const voiding = () =>
-      voidReception(shop.ctx.owner, o.reception, { reason: "Duplicada" });
-    // The page read its revision before either.
-    const was = (await orderOf(owner, o.reception)).revision;
-    const [, moved] = await Promise.all([
-      voiding(),
-      moveOrder(shop.ctx.reception, o.order, {
-        to: "diagnostico",
-        revision: String(was),
-      }),
-    ]);
-    const events = await eventsOf(owner, o.reception);
-    // Either order of the two, and never a move after the voiding.
-    expect(events.at(-1).action).toBe("voided");
-    expect(events.map((e) => e.action)).toEqual(
-      moved.ok ? ["created", "moved", "voided"] : ["created", "voided"],
-    );
-    expect(await move("admin", o.order, { to: "diagnostico" })).toEqual({
-      ok: false,
-      codes: ["orden.cambio"],
-      said: "Ñ owner Mueve órdenes anuló su recepción, y con ella la orden. Así está ahora.",
-    });
+    const said =
+      "Ñ owner Mueve órdenes anuló su recepción, y con ella la orden. Así está ahora.";
+    for (let i = 0; i < 8; i++) {
+      const o = await receivedOrder(owner, shop.shopId);
+      // The page read its revision before either.
+      const was = (await orderOf(owner, o.reception)).revision;
+      const [, moved] = await Promise.all([
+        voidReception(shop.ctx.owner, o.reception, { reason: "Duplicada" }),
+        moveOrder(shop.ctx.reception, o.order, {
+          to: "diagnostico",
+          revision: String(was),
+        }),
+      ]);
+      if (!moved.ok)
+        expect(moved).toEqual({ ok: false, codes: ["orden.cambio"], said });
+      // Either order of the two, and never a move after the voiding.
+      expect((await eventsOf(owner, o.reception)).map((e) => e.action)).toEqual(
+        moved.ok ? ["created", "moved", "voided"] : ["created", "voided"],
+      );
+      expect(await move("admin", o.order, { to: "diagnostico" })).toEqual({
+        ok: false,
+        codes: ["orden.cambio"],
+        said,
+      });
+    }
   });
 });
 
