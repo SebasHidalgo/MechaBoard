@@ -363,7 +363,6 @@ test("an erased customer's reception is not voided: a page left open is refused 
   await owner.goto(`/app/recepciones/${id}/anular`);
   await owner.getByLabel("Por qué la anula").fill("Se recibió por error.");
   // Erased while the page stays open (the screen to erase comes in F2-K).
-  // Delivered first, as an erasure asks; that the erasure alone closes it is the database's tests'.
   await delivered({ reception: id });
   await written(
     t.owner,
