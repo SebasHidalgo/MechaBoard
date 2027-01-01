@@ -1,277 +1,277 @@
 {
   "account-cleanup.spec.ts": {
-    "other-device": 0.8,
-    "phone-webkit": 2.9
+    "other-device": 0.7,
+    "phone-webkit": 3.5
   },
   "account-menu.spec.ts": {
-    "other-device": 1.5,
+    "other-device": 1.3,
     "phone-webkit": 2.5
   },
   "admin-catalog.spec.ts": {
-    "other-device": 3.9,
-    "phone-webkit": 8.4
+    "other-device": 4.4,
+    "phone-webkit": 8.5
   },
   "admin.spec.ts": {
-    "other-device": 5.8,
-    "phone-webkit": 14.3
+    "other-device": 6.8,
+    "phone-webkit": 12.4
   },
   "analytics-identity.spec.ts": {
-    "other-device": 3.1,
-    "phone-webkit": 4.8
+    "other-device": 3.3,
+    "phone-webkit": 4.7
   },
   "belongings-live.spec.ts": {
     "desktop-chromium": 3.9,
-    "desktop-webkit": 5.6
+    "desktop-webkit": 5.3
   },
   "belongings.spec.ts": {
-    "other-device": 3.8,
-    "phone-webkit": 7.1
+    "other-device": 4,
+    "phone-webkit": 6.6
   },
   "belongs.spec.ts": {
-    "other-device": 1.9,
-    "phone-webkit": 2.9
+    "other-device": 2.2,
+    "phone-webkit": 3
   },
   "catalog.spec.ts": {
-    "other-device": 4,
-    "phone-webkit": 7.7
+    "other-device": 5,
+    "phone-webkit": 7.6
   },
   "corrections.spec.ts": {
-    "other-device": 1.9,
+    "other-device": 2.3,
     "phone-webkit": 3.6
   },
   "customer-link.spec.ts": {
     "phone-chromium": 3.4,
-    "phone-webkit": 5.3
+    "phone-webkit": 5.1
   },
   "customer-notice.spec.ts": {
-    "phone-chromium": 1.6,
+    "phone-chromium": 1.5,
     "phone-webkit": 2.8
   },
   "customers.spec.ts": {
-    "other-device": 2.2,
-    "phone-webkit": 4.1
+    "other-device": 2.5,
+    "phone-webkit": 3.5
   },
   "damages-corners.spec.ts": {
-    "other-device": 4.6,
-    "phone-webkit": 8.4
+    "other-device": 4.1,
+    "phone-webkit": 8.5
   },
   "damages-drawings.spec.ts": {
-    "other-device": 5,
-    "phone-webkit": 10.2
+    "other-device": 5.3,
+    "phone-webkit": 12
   },
   "damages-live.spec.ts": {
-    "desktop-chromium": 5.6,
-    "desktop-webkit": 7.4
+    "desktop-chromium": 5.2,
+    "desktop-webkit": 7.7
   },
   "damages.spec.ts": {
-    "other-device": 3.2,
-    "phone-webkit": 5.5
+    "other-device": 3.5,
+    "phone-webkit": 6.7
   },
   "due-customers.spec.ts": {
-    "phone-chromium": 3.2,
-    "phone-webkit": 4
+    "phone-chromium": 3.3,
+    "phone-webkit": 4.6
   },
   "email-code.spec.ts": {
     "other-device": 2.5,
-    "phone-webkit": 4.4
+    "phone-webkit": 4.1
   },
   "erase.spec.ts": {
-    "phone-chromium": 2.5,
-    "phone-webkit": 4.2
+    "phone-chromium": 2.7,
+    "phone-webkit": 4.1
   },
   "form-standard.spec.ts": {
-    "other-device": 1.8,
-    "phone-webkit": 3.2
+    "other-device": 2,
+    "phone-webkit": 3.7
   },
   "forms.spec.ts": {
-    "other-device": 2.1,
-    "phone-webkit": 3.8
+    "other-device": 2,
+    "phone-webkit": 4
   },
   "handover.spec.ts": {
-    "other-device": 3.4,
-    "phone-webkit": 7.1
+    "other-device": 4.2,
+    "phone-webkit": 6.3
   },
   "her-words.spec.ts": {
     "other-device": 3.3
   },
   "history.spec.ts": {
-    "desktop-chromium": 2.2,
-    "desktop-webkit": 4.9,
-    "other-device": 2.3,
-    "phone-webkit": 3.7
+    "desktop-chromium": 2.7,
+    "desktop-webkit": 5.6,
+    "other-device": 2.2,
+    "phone-webkit": 4.3
   },
   "invitation-page.spec.ts": {
-    "other-device": 2.6,
-    "phone-webkit": 3.8
-  },
-  "invite-form.spec.ts": {
-    "other-device": 1.9,
+    "other-device": 2.8,
     "phone-webkit": 3.7
   },
+  "invite-form.spec.ts": {
+    "other-device": 1.8,
+    "phone-webkit": 4
+  },
   "link-acceptance.spec.ts": {
-    "phone-chromium": 2.9,
-    "phone-webkit": 4.7
+    "phone-chromium": 3.1,
+    "phone-webkit": 4.4
   },
   "link-code.spec.ts": {
-    "phone-chromium": 1.7,
-    "phone-webkit": 2.2
+    "phone-chromium": 1.5,
+    "phone-webkit": 2.3
   },
   "link-once.spec.ts": {
-    "other-device": 1,
-    "phone-webkit": 1.7
+    "other-device": 1.1,
+    "phone-webkit": 2
   },
   "live-actions.spec.ts": {
-    "phone-chromium": 2.6,
+    "phone-chromium": 2.4,
     "phone-webkit": 2.8
   },
   "live-fetches.spec.ts": {
-    "phone-chromium": 5.3,
-    "phone-webkit": 5.4
+    "phone-chromium": 5.4,
+    "phone-webkit": 5.6
   },
   "live-forms.spec.ts": {
-    "phone-chromium": 1.7,
-    "phone-webkit": 2.3
+    "phone-chromium": 1.6,
+    "phone-webkit": 2.5
   },
   "live.spec.ts": {
-    "desktop-chromium": 4.9,
-    "desktop-webkit": 6.1
+    "desktop-chromium": 4.8,
+    "desktop-webkit": 6.7
   },
   "long-email.spec.ts": {
-    "other-device": 3.8,
-    "phone-webkit": 6.3
+    "other-device": 4,
+    "phone-webkit": 6.5
   },
   "long-words.spec.ts": {
-    "other-device": 11.1,
-    "phone-webkit": 29.4
+    "other-device": 12,
+    "phone-webkit": 29.5
   },
   "no-blank.spec.ts": {
-    "other-device": 1.3,
-    "phone-webkit": 2
+    "other-device": 1.5,
+    "phone-webkit": 2.3
   },
   "no-scripts-answers.spec.ts": {
     "other-device": 0.2,
-    "phone-webkit": 0.4
+    "phone-webkit": 0.5
   },
   "other-tab.spec.ts": {
-    "other-device": 2.7,
-    "phone-webkit": 3.3
+    "other-device": 2.9,
+    "phone-webkit": 3.5
   },
   "owner-screens.spec.ts": {
-    "other-device": 4.9,
-    "phone-webkit": 9.7
+    "other-device": 5.2,
+    "phone-webkit": 9.1
   },
   "phone-chooser.spec.ts": {
-    "other-device": 0.9,
-    "phone-webkit": 1.5
+    "other-device": 1.1,
+    "phone-webkit": 1.6
   },
   "photos.spec.ts": {
-    "phone-chromium": 4,
-    "phone-webkit": 13.2
+    "phone-chromium": 4.7,
+    "phone-webkit": 10.9
   },
   "reception-states.spec.ts": {
-    "other-device": 3.9,
-    "phone-webkit": 4.4
+    "other-device": 3.8,
+    "phone-webkit": 4.3
   },
   "receptions.spec.ts": {
-    "other-device": 3,
-    "phone-webkit": 5.6
-  },
-  "registration.spec.ts": {
-    "other-device": 1.5,
-    "phone-webkit": 2.9
-  },
-  "required-steps.spec.ts": {
-    "other-device": 1.6,
-    "phone-webkit": 3.2
-  },
-  "row-focus.spec.ts": {
-    "other-device": 1.3,
-    "phone-webkit": 2.5
-  },
-  "saved-elsewhere.spec.ts": {
-    "other-device": 1.5,
-    "phone-webkit": 2
-  },
-  "saved-values.spec.ts": {
-    "other-device": 2,
-    "phone-webkit": 3.3
-  },
-  "search-ahead.spec.ts": {
-    "other-device": 1.2,
-    "phone-webkit": 2.2
-  },
-  "section-links.spec.ts": {
-    "other-device": 1.3,
-    "phone-webkit": 2.2
-  },
-  "selects.spec.ts": {
-    "desktop-chromium": 3.2,
-    "desktop-webkit": 7.6,
-    "other-device": 3.7,
-    "phone-webkit": 7.6
-  },
-  "sent-once.spec.ts": {
-    "other-device": 1.6,
-    "phone-webkit": 2.4
-  },
-  "session-cookies.spec.ts": {
-    "other-device": 0.8,
-    "phone-webkit": 1.1
-  },
-  "shared-computer.spec.ts": {
-    "other-device": 2.9,
-    "phone-webkit": 3.9
-  },
-  "sheets.spec.ts": {
-    "other-device": 12.7,
-    "phone-webkit": 17
-  },
-  "sign-out.spec.ts": {
-    "other-device": 2.1,
-    "phone-webkit": 2.7
-  },
-  "signup-hook.spec.ts": {
-    "other-device": 1.6,
-    "phone-webkit": 2.9
-  },
-  "stale-version.spec.ts": {
-    "other-device": 8.9,
-    "phone-webkit": 10.6
-  },
-  "step-conflicts.spec.ts": {
-    "other-device": 1.5,
-    "phone-webkit": 2.3
-  },
-  "step-layout.spec.ts": {
-    "other-device": 1.9,
-    "phone-webkit": 3.4
-  },
-  "step-moves.spec.ts": {
-    "other-device": 2.2,
-    "phone-webkit": 3.6
-  },
-  "still.spec.ts": {
     "other-device": 3.3,
     "phone-webkit": 5.8
   },
+  "registration.spec.ts": {
+    "other-device": 1.4,
+    "phone-webkit": 3
+  },
+  "required-steps.spec.ts": {
+    "other-device": 1.8,
+    "phone-webkit": 3.6
+  },
+  "row-focus.spec.ts": {
+    "other-device": 1.3,
+    "phone-webkit": 3
+  },
+  "saved-elsewhere.spec.ts": {
+    "other-device": 1.5,
+    "phone-webkit": 1.9
+  },
+  "saved-values.spec.ts": {
+    "other-device": 2.2,
+    "phone-webkit": 3.2
+  },
+  "search-ahead.spec.ts": {
+    "other-device": 1.5,
+    "phone-webkit": 2.5
+  },
+  "section-links.spec.ts": {
+    "other-device": 1.2,
+    "phone-webkit": 2.4
+  },
+  "selects.spec.ts": {
+    "desktop-chromium": 4.6,
+    "desktop-webkit": 7.1,
+    "other-device": 3.4,
+    "phone-webkit": 7.6
+  },
+  "sent-once.spec.ts": {
+    "other-device": 1.9,
+    "phone-webkit": 2.8
+  },
+  "session-cookies.spec.ts": {
+    "other-device": 0.7,
+    "phone-webkit": 1.3
+  },
+  "shared-computer.spec.ts": {
+    "other-device": 2.7,
+    "phone-webkit": 4.3
+  },
+  "sheets.spec.ts": {
+    "other-device": 13.5,
+    "phone-webkit": 18.8
+  },
+  "sign-out.spec.ts": {
+    "other-device": 1.8,
+    "phone-webkit": 3
+  },
+  "signup-hook.spec.ts": {
+    "other-device": 1.8,
+    "phone-webkit": 3.1
+  },
+  "stale-version.spec.ts": {
+    "other-device": 9.1,
+    "phone-webkit": 10.1
+  },
+  "step-conflicts.spec.ts": {
+    "other-device": 1.7,
+    "phone-webkit": 2.5
+  },
+  "step-layout.spec.ts": {
+    "other-device": 1.8,
+    "phone-webkit": 3.6
+  },
+  "step-moves.spec.ts": {
+    "other-device": 2.5,
+    "phone-webkit": 3.5
+  },
+  "still.spec.ts": {
+    "other-device": 3.6,
+    "phone-webkit": 6.8
+  },
   "team-dialog.spec.ts": {
-    "desktop-chromium": 5.4,
-    "desktop-webkit": 9.1
+    "desktop-chromium": 4.8,
+    "desktop-webkit": 8.8
   },
   "team.spec.ts": {
-    "other-device": 1.7,
-    "phone-webkit": 2.9
+    "other-device": 1.8,
+    "phone-webkit": 3.1
   },
   "toast-dock.spec.ts": {
-    "other-device": 4.3,
-    "phone-webkit": 5.3
+    "other-device": 4.4,
+    "phone-webkit": 5.6
   },
   "toast-once.spec.ts": {
-    "other-device": 3.1,
-    "phone-webkit": 3.7
+    "other-device": 3.3,
+    "phone-webkit": 3.6
   },
   "toast-place.spec.ts": {
-    "other-device": 3.4,
+    "other-device": 3.2,
     "phone-webkit": 10.2
   },
   "unique-ids.spec.ts": {
@@ -279,7 +279,7 @@
     "phone-webkit": 2.2
   },
   "vehicles.spec.ts": {
-    "other-device": 2.3,
-    "phone-webkit": 5.5
+    "other-device": 2.9,
+    "phone-webkit": 4.8
   }
 }

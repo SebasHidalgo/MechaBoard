@@ -68,7 +68,7 @@ const SECONDS = { ms: 0.001, s: 1, m: 60 };
 const PASSED =
   /\u2713\s+\d+ \[([\w-]+)\] \u203a tests\/auth-e2e\/(\S+?):\d+:\d+ \u203a .* \(([\d.]+)(ms|s|m)\)$/gm;
 
-/** What a run's logs say each spec's tests take on average. */
+/** What the runs' logs say each spec's tests take on average. */
 export function timesOf(log) {
   const taken = {};
   for (const [, project, file, n, unit] of log.matchAll(PASSED))
@@ -84,25 +84,27 @@ export function timesOf(log) {
   );
 }
 
-// `parts.mjs 3/8 <file>` writes that part's test list; `parts.mjs times <run>` measures again, from a run of CI's.
+// `parts.mjs 3/10 <file>` writes that part's test list; `parts.mjs times <run> …` measures again, averaging runs of CI's: its machines differ in speed.
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  const [what, where] = process.argv.slice(2);
+  const [what, where, ...more] = process.argv.slice(2);
   if (what === "times") {
     const gh = (...args) =>
       execFileSync("gh", ["api", ...args], {
         encoding: "utf8",
         maxBuffer: 2 ** 28,
       });
-    const jobs = gh(
-      ...["--paginate", `repos/{owner}/{repo}/actions/runs/${where}/jobs`],
-      ...[
-        "--jq",
-        '.jobs[] | select(.name | startswith("auth-e2e shard")) | .id',
-      ],
-    );
-    const logs = jobs
-      .trim()
-      .split("\n")
+    const jobs = (run) =>
+      gh(
+        ...["--paginate", `repos/{owner}/{repo}/actions/runs/${run}/jobs`],
+        ...[
+          "--jq",
+          '.jobs[] | select(.name | startswith("auth-e2e shard")) | .id',
+        ],
+      )
+        .trim()
+        .split("\n");
+    const logs = [where, ...more]
+      .flatMap(jobs)
       .map((id) =>
         gh(
           "--allow-escape-sequences",

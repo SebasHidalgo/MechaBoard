@@ -266,7 +266,7 @@ describe("the CI workflow", () => {
   it("cuts the sign-in e2e into parts by time, every part running to its end", () => {
     const shards = job("auth-e2e-shard");
     expect(shards).toMatch(
-      /\n {4}strategy:\n {6}fail-fast: false\n {6}matrix:\n {8}shard: \[1, 2, 3, 4, 5, 6, 7, 8, 9\]\n/,
+      /\n {4}strategy:\n {6}fail-fast: false\n {6}matrix:\n {8}shard: \[1, 2, 3, 4, 5, 6, 7, 8, 9, 10\]\n/,
     );
     expect(shards).toContain(
       "run: node tools/ci/parts.mjs ${{ matrix.shard }}/${{ strategy.job-total }} part.txt\n",
