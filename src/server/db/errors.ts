@@ -235,7 +235,7 @@ const REFUSALS: Record<string, () => Error> = {
   MB058: () => new ForbiddenError("order_move"),
   MB059: () => new ForbiddenError("order_move_not_allowed"),
   MB060: () => new OrderReopenError("order_reopen_closed"),
-  // The server checks first, under the same locks (receiveReception, eraseCustomer): only a write it did not make meets these.
+  // The server checks first, under the same locks (receiveReception, eraseCustomer): only another writer meets these, or, for MB063, a delivery reopened a moment before.
   MB061: () => new ForbiddenError("vehicle_in_shop"),
   MB063: () => new ForbiddenError("customer_in_shop"),
   // The server checks first (voidReception); only a delivery a moment before meets this.
