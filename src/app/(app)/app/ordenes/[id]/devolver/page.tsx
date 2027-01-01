@@ -50,12 +50,14 @@ export default async function Page({
             ? "Esta orden está anulada"
             : o.state === "entregado"
               ? "Este vehículo ya se entregó"
-              : !may
-                ? `Devolver un paso es para ${roleName("owner")}, ${roleName("admin")} y ${roleName("reception")}`
-                : "Esta orden está en el primer paso"
+              : o.erased
+                ? "Los datos de su cliente se borraron"
+                : !may
+                  ? `Devolver un paso es para ${roleName("owner")}, ${roleName("admin")} y ${roleName("reception")}`
+                  : "Esta orden está en el primer paso"
         }
       >
-        {may || o.voided || o.state === "entregado"
+        {may || o.voided || o.erased || o.state === "entregado"
           ? undefined
           : `Si hay que volver atrás, avísele a ${roleName("reception")}.`}
       </Closed>
@@ -80,7 +82,7 @@ export default async function Page({
         shopId={ctx.shopId}
         orderId={o.id}
         revision={o.revision}
-        to={back.to}
+        state={o.state}
         formToken={newFormToken()}
         cancelHref={orderHref(o.id)}
       />

@@ -1,7 +1,7 @@
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import pg from "pg";
 import { signIn } from "../support/auth";
-import { arranged, type Person, type Team } from "../support/damages";
+import { arranged, chipOf, type Person, type Team } from "../support/damages";
 import { fits } from "../support/fits";
 import { withoutLive } from "../support/live";
 import { receiveAsOwner } from "../support/received";
@@ -91,7 +91,7 @@ test("from the reception to the delivery: one step at a time, sent back with its
 
   // Reached from the reception's page, which says its state.
   await page.goto(`/app/recepciones/${o.reception}`);
-  await page.getByRole("link", { name: `Orden ${o.name}` }).click();
+  await page.getByRole("link", { name: o.name }).click();
   await expect(page).toHaveURL(new RegExp(`${o.at}$`));
   await expect(title(page)).toHaveText(`Orden ${o.name} Recibido`);
   await expect(page.getByText("Sin mecánico")).toBeVisible();
@@ -131,14 +131,16 @@ test("from the reception to the delivery: one step at a time, sent back with its
   await does(page, "Terminar diagnóstico").click();
   await does(page, "Empezar reparación").click();
   await does(page, "Dejar lista").click();
-  await expect(next(page)).toContainText("Lista: falta que vengan por ella");
+  await expect(next(page)).toContainText(
+    "Listo: falta que vengan por el vehículo",
+  );
 
   // Delivered: the customer's own name, with no typing, and no reason asked of a finished one.
   await next(page).getByRole("link", { name: "Entregar", exact: true }).click();
   await expect(title(page)).toHaveText("Entregar el vehículo");
   await expect(page.getByLabel("Por qué se va sin terminar")).toHaveCount(0);
   await everyWidth(page, "entregar");
-  await page.getByText("Dora Ñ Daños", { exact: true }).last().click();
+  await chipOf(page, "Dora Ñ Daños").click();
   await expect(page.getByRole("radio", { name: "Dora Ñ Daños" })).toBeChecked();
   await page.getByRole("button", { name: "Entregar", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`${o.at}$`));
@@ -157,13 +159,11 @@ test("from the reception to the delivery: one step at a time, sent back with its
   // The reception of a delivered order says so, and is no longer voided.
   const owner = await as(browser, t.owner);
   await owner.goto(`/app/recepciones/${o.reception}`);
-  await expect(
-    owner.getByRole("link", { name: `Orden ${o.name}` }),
-  ).toBeVisible();
+  await expect(owner.getByRole("link", { name: o.name })).toBeVisible();
   await expect(owner.getByText("Entregado", { exact: true })).toBeVisible();
   await owner.goto(`/app/recepciones/${o.reception}/anular`);
   await expect(
-    owner.getByRole("heading", { name: "Su vehículo ya se entregó" }),
+    owner.getByText("Su vehículo ya se entregó", { exact: true }),
   ).toBeVisible();
   await expect(owner.getByLabel("Por qué la anula")).toHaveCount(0);
 
@@ -208,6 +208,32 @@ test("by keyboard, another person takes it before it is ready: the name and the 
   );
 });
 
+test("by keyboard, step by step: the focus stays on the one button, and goes to what comes next when there is none", async ({
+  browser,
+}) => {
+  const t = await arrange.team("teclado");
+  const o = await received(t);
+  const page = await as(browser, t.owner);
+  await page.goto(o.at);
+  await does(page, "Empezar diagnóstico").focus();
+  for (const name of [
+    "Empezar diagnóstico",
+    "Terminar diagnóstico",
+    "Empezar reparación",
+    "Dejar lista",
+  ]) {
+    await expect(does(page, name)).toBeFocused();
+    await page.keyboard.press("Enter");
+  }
+  const what = next(page).locator("[data-order-next]");
+  await expect(what).toHaveText("Listo: falta que vengan por el vehículo");
+  await expect(what).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(
+    next(page).getByRole("link", { name: "Entregar", exact: true }),
+  ).toBeFocused();
+});
+
 test("before the scripts: each move, a refusal at its field with what was typed kept, and who takes it", async ({
   browser,
 }) => {
@@ -223,7 +249,7 @@ test("before the scripts: each move, a refusal at its field with what was typed 
   // The name's box is there only for another person, with no script.
   const name = page.getByLabel("Nombre de quien se lo lleva");
   await expect(name).toBeHidden();
-  await page.getByText("Otra persona", { exact: true }).click();
+  await chipOf(page, "Otra persona").click();
   await expect(name).toBeVisible();
   await page.getByLabel("Por qué se va sin terminar").fill("Se va de viaje.");
   await page.getByRole("button", { name: "Entregar", exact: true }).click();
@@ -261,7 +287,7 @@ test("a page left behind: the second person reads who moved it, and nothing is w
   await expect(
     toast(
       lucia,
-      "status",
+      "alert",
       `${t.owner.name} ya la pasó a «Diagnóstico». Así está ahora.`,
       "warning",
     ),
@@ -299,7 +325,7 @@ test("a mechanic reads the order with no move of theirs, and no way to reach the
     ["devolver", "Devolver un paso es para Dueño, Administración y Recepción"],
   ]) {
     await page.goto(`${o.at}/${step}`);
-    await expect(page.getByRole("heading", { name: said })).toBeVisible();
+    await expect(page.getByText(said, { exact: true })).toBeVisible();
   }
 });
 
@@ -316,14 +342,14 @@ test("a vehicle in the shop: Recibir names its order, its customer is not erased
     0,
   );
   await everyWidth(lucia, "recibir");
-  await match.getByRole("link", { name: `Ver la orden ${o.name}` }).click();
+  await lucia.getByRole("link", { name: `Ver la orden ${o.name}` }).click();
   await expect(lucia).toHaveURL(new RegExp(`${o.at}$`));
 
   const owner = await as(browser, t.owner);
   await owner.goto(`/app/clientes/${o.customer}/borrar`);
   await expect(
-    owner.getByRole("heading", {
-      name: "Este cliente tiene un vehículo en el taller",
+    owner.getByText("Este cliente tiene un vehículo en el taller", {
+      exact: true,
     }),
   ).toBeVisible();
   await expect(

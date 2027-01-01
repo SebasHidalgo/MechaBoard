@@ -478,7 +478,23 @@ describe("two people on one order", () => {
 
   it("one moves it while the other voids its reception: whoever is second is told, and a voided one never moves", async () => {
     const o = await receivedOrder(owner, shop.shopId);
-    await voidReception(shop.ctx.owner, o.reception, { reason: "Duplicada" });
+    const voiding = () =>
+      voidReception(shop.ctx.owner, o.reception, { reason: "Duplicada" });
+    // The page read its revision before either.
+    const was = (await orderOf(owner, o.reception)).revision;
+    const [, moved] = await Promise.all([
+      voiding(),
+      moveOrder(shop.ctx.reception, o.order, {
+        to: "diagnostico",
+        revision: String(was),
+      }),
+    ]);
+    const events = await eventsOf(owner, o.reception);
+    // Either order of the two, and never a move after the voiding.
+    expect(events.at(-1).action).toBe("voided");
+    expect(events.map((e) => e.action)).toEqual(
+      moved.ok ? ["created", "moved", "voided"] : ["created", "voided"],
+    );
     expect(await move("admin", o.order, { to: "diagnostico" })).toEqual({
       ok: false,
       codes: ["orden.cambio"],

@@ -5054,6 +5054,13 @@ BEGIN
   IF app.shop_id() IS NOT NULL AND (NEW.shop_id IS DISTINCT FROM app.shop_id() OR acting IS NULL) THEN
     RETURN NEW;
   END IF;
+  -- A vehicle's reopening and its next receiving one at a time: receiving holds the vehicle too, and before its customer.
+  IF NEW.to_state <> 'entregado' THEN
+    PERFORM 1 FROM public.work_orders x
+    JOIN public.receptions r ON r.shop_id = x.shop_id AND r.id = x.reception_id
+    JOIN public.vehicles v ON v.shop_id = r.shop_id AND v.id = r.vehicle_id
+    WHERE x.shop_id = NEW.shop_id AND x.id = NEW.order_id AND x.state = 'entregado' FOR NO KEY UPDATE OF v;
+  END IF;
   -- The customer held before the order, so an erasure under way ends first and misses no text (R27).
   SELECT r.vehicle_id, c.erased_at IS NOT NULL AS erased INTO o
   FROM public.work_orders x
@@ -5066,11 +5073,6 @@ BEGIN
   END IF;
   IF o.erased THEN
     RAISE EXCEPTION 'customer_erased' USING ERRCODE = 'MB029';
-  END IF;
-  -- A vehicle's reopening and its next receiving one at a time: receiving holds the vehicle too.
-  IF NEW.to_state <> 'entregado' THEN
-    PERFORM 1 FROM public.vehicles v JOIN public.work_orders x ON x.shop_id = v.shop_id AND x.id = NEW.order_id
-    WHERE v.shop_id = NEW.shop_id AND v.id = o.vehicle_id AND x.state = 'entregado' FOR NO KEY UPDATE OF v;
   END IF;
   SELECT x.id, x.state, x.since, x.mechanic_id, x.revision, x.delivered_from, x.voided_at, o.vehicle_id INTO o
   FROM public.work_orders x WHERE x.shop_id = NEW.shop_id AND x.id = NEW.order_id FOR UPDATE;

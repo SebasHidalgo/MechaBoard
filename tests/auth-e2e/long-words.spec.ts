@@ -122,9 +122,9 @@ test("a long word with no spaces wraps on every screen of the shop, and on the c
   const taken = await draftOf();
   await receiveAsOwner(db, "id = $1", [taken.id]);
   for (const [n, to, who, why] of [
-    [0, "diagnostico", null, null],
-    [1, "recibido", null, long("Devuelta", 300)],
-    [2, "entregado", long("Lleva", 120), long("Motivo", 300)],
+    [1, "diagnostico", null, null],
+    [2, "recibido", null, long("Devuelta", 300)],
+    [3, "entregado", long("Lleva", 120), long("Motivo", 300)],
   ] as const)
     await arrange.written(
       t.reception,

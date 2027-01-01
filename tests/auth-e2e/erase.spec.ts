@@ -5,6 +5,7 @@ import pg from "pg";
 import { signIn } from "../support/auth";
 import { arranged, type Team } from "../support/damages";
 import { fits } from "../support/fits";
+import { delivered } from "../support/delivered";
 import { linked } from "../support/link-code";
 import { hears } from "../support/live";
 import { expect, test } from "../support/test";
@@ -19,7 +20,7 @@ const arrange = arranged(db);
 const scripts = "**/_next/static/chunks/**/*.js";
 const NAME = "Dora Ñ Daños";
 
-// A customer with every kind of data, and a reception waiting for their acceptance.
+// A customer with every kind of data, and a reception waiting for their acceptance; their vehicle already left (docs/f3.md, R8).
 async function customer(t: Team) {
   const { id } = await linked(arrange, t);
   const { rows } = await db.query<{ customer_id: string; number: number }>(
@@ -32,6 +33,7 @@ async function customer(t: Team) {
     "UPDATE customers SET id_type = 'cedula_fisica', id_number = $2, notes = 'Nota de Dora' WHERE id = $1",
     [customerId, cedula],
   );
+  await delivered({ customer: customerId });
   return { id: customerId, reception: id, number: rows[0].number, cedula };
 }
 const url = (id: string) => `/app/clientes/${id}`;

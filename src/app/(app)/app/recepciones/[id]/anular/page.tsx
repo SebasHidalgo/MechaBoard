@@ -44,7 +44,7 @@ const CLOSED = {
   },
   entregada: {
     title: "Su vehículo ya se entregó",
-    text: "Una recepción cuya orden se entregó ya no se anula: la visita queda como fue. Si la entrega fue un error, se reabre hoy mismo desde la orden.",
+    text: "Una recepción cuya orden se entregó ya no se anula: la visita queda como fue. Si la entrega fue un error, se puede reabrir desde la orden, solo el mismo día en que se entregó.",
   },
   borrado: {
     title: "Los datos de su cliente se borraron",

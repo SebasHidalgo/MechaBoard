@@ -199,7 +199,12 @@ function Next({ o, shopId }: { o: Order; shopId: string }) {
         <RegionTitle className="text-app-label font-bold text-ink-muted">
           Qué sigue
         </RegionTitle>
-        <p className="font-display text-app-title font-extrabold">
+        {/* The focus comes here when the step just taken leaves no button (MoveForm). */}
+        <p
+          tabIndex={-1}
+          data-order-next=""
+          className="font-display text-app-title font-extrabold focus-visible:outline-none"
+        >
           {open
             ? open.waits
             : given?.deliveredTo
@@ -238,7 +243,6 @@ function Next({ o, shopId }: { o: Order; shopId: string }) {
             </Link>
           ) : (
             <MoveForm
-              key={o.revision}
               {...form}
               to={main.to}
               formToken={newFormToken()}
@@ -247,6 +251,12 @@ function Next({ o, shopId }: { o: Order; shopId: string }) {
             />
           )}
         </div>
+      )}
+      {open && o.erased && (
+        <p className="max-w-[62ch] text-ink-muted">
+          Los datos de su cliente se borraron con el vehículo en el taller: esta
+          orden ya no cambia.
+        </p>
       )}
       {open && !main && !o.erased && (
         // Said instead of a button that would be refused (R4, R12).
@@ -283,7 +293,6 @@ function Next({ o, shopId }: { o: Order; shopId: string }) {
       {reopen && (
         <div className="grid justify-items-start gap-2 border-t-2 border-border-subtle pt-5">
           <MoveForm
-            key={o.revision}
             {...form}
             to={reopen.to}
             formToken={newFormToken()}

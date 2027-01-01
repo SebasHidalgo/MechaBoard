@@ -50,7 +50,7 @@ export const NEXT_STEP: Record<
     pending: "Guardando…",
   },
   listo: {
-    waits: "Lista: falta que vengan por ella",
+    waits: "Listo: falta que vengan por el vehículo",
     label: "Entregar",
     pending: "Entregando…",
   },

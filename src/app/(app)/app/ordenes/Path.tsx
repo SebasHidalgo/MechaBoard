@@ -16,10 +16,13 @@ export function Path({
 }) {
   const here = ORDER_STATES.indexOf(state);
   const atOf = new Map(visits.map((v) => [v.state, v.at]));
-  const shown = stopped ? ORDER_STATES.slice(0, here + 1) : ORDER_STATES;
+  const shown = ORDER_STATES.filter(
+    (s, i) => !stopped || i <= here || atOf.has(s),
+  );
   return (
     <ol className="grid">
-      {shown.map((s, i) => {
+      {shown.map((s) => {
+        const i = ORDER_STATES.indexOf(s);
         const { icon: Icon, label } = ORDER_STATE_META[s];
         const at = atOf.get(s);
         const now = i === here;
@@ -50,7 +53,7 @@ export function Path({
               >
                 <Icon weight="bold" className="size-4.5" />
               </span>
-              {i < shown.length - 1 && (
+              {s !== shown.at(-1) && (
                 <span
                   className={cn(
                     "min-h-5 w-0.5 flex-1",

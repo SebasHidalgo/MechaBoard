@@ -1241,6 +1241,80 @@ test("an order moved on one screen moves on the other, on its reception and on t
     expect(await page.evaluate(() => "notReloaded" in window)).toBe(true);
 });
 
+test("a reason being written keeps the step it was for: another person's move is said, never taken under it, and the words go on with the order as it is (F3-A)", async ({
+  browser,
+}) => {
+  const t = await team("escribe");
+  const car = await vehicle(t, await customer(t, "Ana Ñ Escribe"));
+  const id = await atReceiving(t, car);
+  await written(
+    t.reception,
+    `UPDATE receptions SET ${RECEIVED} WHERE id = $1 RETURNING id`,
+    [id],
+  );
+  const { rows } = await db.query<{ id: string }>(
+    "SELECT id FROM work_orders WHERE reception_id = $1",
+    [id],
+  );
+  const order = `/app/ordenes/${rows[0].id}`;
+  const states = () =>
+    db
+      .query(
+        "SELECT to_state FROM work_order_events WHERE order_id = $1 ORDER BY seq",
+        [rows[0].id],
+      )
+      .then((r) => r.rows.map((e) => e.to_state));
+  await written(
+    t.reception,
+    "INSERT INTO work_order_events (shop_id, order_id, to_state, revision) VALUES ($1, $2, 'diagnostico', 1) RETURNING id",
+    [t.shopId, rows[0].id],
+  );
+  const lucia = await as(browser, t.reception, PHONE);
+  await lucia.goto(`${order}/devolver`);
+  const back = (to: string) =>
+    lucia.getByRole("button", { name: `Devolver a «${to}»` });
+  await expect(back("Recibido")).toBeVisible();
+  await hears(lucia, ":customers");
+  await lucia.getByLabel("Por qué vuelve").fill("Era otro carro.");
+
+  const admin = await as(browser, t.admin);
+  await admin.goto(order);
+  await admin.getByRole("button", { name: "Terminar diagnóstico" }).click();
+  await expect(
+    lucia.getByText("La orden cambió mientras usted escribía"),
+  ).toBeVisible();
+  await expect(
+    lucia.getByText("Ahora está en «Esperando aprobación»."),
+  ).toBeVisible();
+  // Sent as it was written for, it is refused with who moved it.
+  await back("Recibido").click();
+  await expect(
+    toast(
+      lucia,
+      "alert",
+      `${t.admin.name} ya la pasó a «Esperando aprobación». Así está ahora.`,
+      "warning",
+    ),
+  ).toBeVisible();
+  expect(await states()).toEqual(["recibido", "diagnostico", "aprobacion"]);
+
+  await lucia
+    .getByRole("button", { name: "Seguir con la orden como está" })
+    .click();
+  await expect(back("Diagnóstico")).toBeVisible();
+  await expect(lucia.getByLabel("Por qué vuelve")).toHaveValue(
+    "Era otro carro.",
+  );
+  await back("Diagnóstico").click();
+  await expect(lucia).toHaveURL(new RegExp(`${order}$`));
+  expect(await states()).toEqual([
+    "recibido",
+    "diagnostico",
+    "aprobacion",
+    "diagnostico",
+  ]);
+});
+
 test("a correction typed on a page left open keeps the revision it showed through the shop's live fetches: refused, never written over another's (F2-H2)", async ({
   browser,
 }) => {

@@ -1,14 +1,15 @@
 "use client";
 
-import { useActionState, useId } from "react";
+import { useActionState, useId, useRef } from "react";
 import { useKept } from "@/components/kept-form";
 import { AnswerToast, ToastGone } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
 import { ORDER_STATE_LABEL } from "@/lib/orders";
 import { staleSafe } from "@/lib/stale-action";
-import type { OrderState } from "@/lib/tokens";
+import { ORDER_STATES, type OrderState } from "@/lib/tokens";
 import { useFieldErrors } from "@/lib/use-field-errors";
 import { moveOrderAction } from "./actions";
+import { useDrawnOrder } from "./Drawn";
 import { FormActions } from "./FormActions";
 import { ReasonField } from "./ReasonField";
 import { hearChanged, leftToSay } from "./said";
@@ -18,14 +19,14 @@ export function SendBackForm({
   shopId,
   orderId,
   revision,
-  to,
+  state: now,
   formToken,
   cancelHref,
 }: {
   shopId: string;
   orderId: string;
   revision: number;
-  to: OrderState;
+  state: OrderState;
   formToken: string;
   cancelHref: string;
 }) {
@@ -36,10 +37,15 @@ export function SendBackForm({
   );
   const { errors, onChange, onPaste } = useFieldErrors(state);
   const id = useId();
-  const sent = state?.ok === false ? state.values : undefined;
+  const form = useRef<HTMLFormElement>(null);
+  const drawn = useDrawnOrder({ revision, state: now }, form);
+  const to = ORDER_STATES[ORDER_STATES.indexOf(drawn.state) - 1];
+  const sent = state?.ok === false ? state.values : kept.typed;
   const refused = refusalToast(leftToSay(state), ["reason"]);
   return (
     <form
+      ref={form}
+      noValidate
       action={submit}
       onInput={onChange}
       onChange={onChange}
@@ -54,7 +60,7 @@ export function SendBackForm({
       )}
       <input type="hidden" name="shopId" value={shopId} />
       <input type="hidden" name="orderId" value={orderId} />
-      <input type="hidden" name="revision" value={revision} />
+      {drawn.hidden}
       <input type="hidden" name="to" value={to} />
       <input type="hidden" name="from" value="devolver" />
       <input type="hidden" name="formToken" value={formToken} />
@@ -72,6 +78,7 @@ export function SendBackForm({
         pending={pending}
         cancelHref={cancelHref}
       />
+      {drawn.moved(pending)}
     </form>
   );
 }

@@ -2,8 +2,7 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { NotFoundHere } from "@/components/page-answers";
 import { ShopShown } from "@/components/session-guard";
-import { Notice } from "@/components/ui/notice";
-import { ORDER_STATE_LABEL, orderHref } from "@/lib/orders";
+import { orderHref } from "@/lib/orders";
 import { carriedAnswer } from "@/server/actions/carry";
 import { newFormToken } from "@/server/actions/once";
 import { requireShopSession } from "@/server/auth/session";
@@ -24,7 +23,7 @@ export const instant = false;
 const HOW = [
   "Quedan guardados el día, la hora, quién lo entregó y quién se lo llevó.",
   "La orden y su recepción quedan para consulta.",
-  `Si fue un error, ${roleName("owner")} o ${roleName("admin")} pueden reabrir la entrega hoy mismo.`,
+  `Si fue un error, ${roleName("owner")} o ${roleName("admin")} pueden reabrir la entrega el mismo día.`,
 ];
 
 // Delivering a vehicle (docs/f3.md, R7): ready, or before it is with why; the office's.
@@ -79,21 +78,12 @@ export default async function Page({
       answer={await carriedAnswer(await searchParams)}
       how={HOW}
     >
-      {early && (
-        <Notice
-          tone="warning"
-          title={`La orden está en «${ORDER_STATE_LABEL[o.state]}»`}
-          className="mb-6"
-        >
-          El vehículo se va sin que el trabajo esté listo: escriba por qué.
-        </Notice>
-      )}
       <DeliverForm
         shopId={ctx.shopId}
         orderId={o.id}
         revision={o.revision}
+        state={o.state}
         customer={o.owner.name}
-        early={early}
         formToken={newFormToken()}
         cancelHref={orderHref(o.id)}
       />

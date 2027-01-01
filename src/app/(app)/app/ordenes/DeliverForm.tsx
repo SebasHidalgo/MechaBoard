@@ -1,16 +1,19 @@
 "use client";
 
-import { useActionState, useId } from "react";
+import { useActionState, useId, useRef } from "react";
 import { useKept } from "@/components/kept-form";
 import { FieldError } from "@/components/ui/field-error";
 import { Input } from "@/components/ui/input";
+import { Notice } from "@/components/ui/notice";
 import { OptionCheckbox, OptionTiles } from "@/components/ui/option-tiles";
 import { AnswerToast, ToastGone } from "@/components/ui/toast";
 import { refusalToast } from "@/lib/answer";
-import { DELIVERED_TO_MAX } from "@/lib/orders";
+import { DELIVERED_TO_MAX, ORDER_STATE_LABEL } from "@/lib/orders";
 import { staleSafe } from "@/lib/stale-action";
+import type { OrderState } from "@/lib/tokens";
 import { useFieldErrors } from "@/lib/use-field-errors";
 import { moveOrderAction } from "./actions";
+import { useDrawnOrder } from "./Drawn";
 import { FormActions } from "./FormActions";
 import { ReasonField } from "./ReasonField";
 import { hearChanged, leftToSay } from "./said";
@@ -26,16 +29,16 @@ export function DeliverForm({
   shopId,
   orderId,
   revision,
+  state: now,
   customer,
-  early,
   formToken,
   cancelHref,
 }: {
   shopId: string;
   orderId: string;
   revision: number;
+  state: OrderState;
   customer: string;
-  early: boolean;
   formToken: string;
   cancelHref: string;
 }) {
@@ -46,10 +49,15 @@ export function DeliverForm({
   );
   const { errors, onChange, onPaste } = useFieldErrors(state);
   const id = useId();
-  const sent = state?.ok === false ? state.values : undefined;
+  const form = useRef<HTMLFormElement>(null);
+  const drawn = useDrawnOrder({ revision, state: now }, form);
+  const early = drawn.state !== "listo";
+  const sent = state?.ok === false ? state.values : kept.typed;
   const refused = refusalToast(leftToSay(state), SHOWN);
   return (
     <form
+      ref={form}
+      noValidate
       action={submit}
       onInput={onChange}
       onChange={onChange}
@@ -64,11 +72,19 @@ export function DeliverForm({
       )}
       <input type="hidden" name="shopId" value={shopId} />
       <input type="hidden" name="orderId" value={orderId} />
-      <input type="hidden" name="revision" value={revision} />
+      {drawn.hidden}
       <input type="hidden" name="to" value="entregado" />
       <input type="hidden" name="from" value="entregar" />
       <input type="hidden" name="customerName" value={customer} />
       <input type="hidden" name="formToken" value={formToken} />
+      {early && (
+        <Notice
+          tone="warning"
+          title={`La orden está en «${ORDER_STATE_LABEL[drawn.state]}»`}
+        >
+          El vehículo se va sin que el trabajo esté listo: escriba por qué.
+        </Notice>
+      )}
       <fieldset className="grid gap-3">
         <legend className="mb-2 font-display text-app-heading font-extrabold">
           ¿Quién se lo lleva?
@@ -145,6 +161,7 @@ export function DeliverForm({
         pending={pending}
         cancelHref={cancelHref}
       />
+      {drawn.moved(pending)}
     </form>
   );
 }

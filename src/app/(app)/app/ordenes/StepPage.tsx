@@ -66,6 +66,8 @@ export function StepPage({
             owner={`${profileId}:${shopId}`}
             name={name}
             answer={answer}
+            // Another person's move draws an untouched form again, and never one being written.
+            saved={order.revision}
           >
             {children}
           </KeptForm>
