@@ -1,6 +1,6 @@
 # Later
 
-What F1 left to later phases, each with its phase and one line on why it waits. This replaced F1's pending list (F1-M).
+What earlier phases left to later ones, each with its phase and one line on why it waits. This replaced F1's pending list (F1-M).
 
 ## Before the first pilot
 
@@ -12,10 +12,6 @@ What F1 left to later phases, each with its phase and one line on why it waits. 
 - **A database of its own for the previews.** Today Vercel's Preview environment uses production's database: its variables point at the same Supabase project. With the repository public, a fork's pull request is one wrong click (an authorised deployment, or a variable exposed to forks) away from running code nobody here wrote with those variables. Proposal: a second Supabase project for Preview, with its own keys, Auth settings and storage, deployed by the same `pnpm db:deploy:hosted` with its own project ref, and production's keys only in Production. Why it waits: no shop's data is in production yet; it is done before the first pilot's data is.
 
 - **Resend's free plan before the pilot grows** (F2-J4). It sends at most 100 emails a day, shared by every email the app sends: the customer link's codes, invitations, the pilot form's notices (sign-in codes go through Supabase Auth's own SMTP, with the same account's key). A shop's busy day of links, with a resent code or two each, reaches it; past it Resend refuses, and the link page says the code could not be sent and to call the shop. Move to a paid plan before more than a couple of shops use links daily.
-
-## F3 (work orders)
-
-- **A member's page.** Today a member is a row in Equipo (`#persona-<id>`), which every history links to (F2-E2). Once a member holds more than that row, such as the work orders assigned to them in F3 or the receptions they took (F2-F), they get a page of their own: their role and contacts as Equipo shows them, what they hold, and their lines from Historial, with the histories' names linking there instead of to the row. Why it waits: until F3 the page would hold nothing Equipo's row doesn't show.
 
 ## F6 (production)
 
@@ -41,6 +37,10 @@ What F1 left to later phases, each with its phase and one line on why it waits. 
 ## F8
 
 - **The link's code by WhatsApp** (F2-J4). Today a customer without an email gets no link: the shop asks for their address first. With WhatsApp's own messages (F8), the code could go to their phone instead, for customers without an email; the link's layer (`link_codes`, `link_sessions`) already belongs to the link, not to the email.
+
+## F10
+
+- **A member's page** (moved here from F3 by Guillermo, December 31, 2026; `docs/f3.md`, R26). Today a member is a row in Equipo (`#persona-<id>`), which every history links to (F2-E2). In F10 they get a page of their own: their role and contacts as Equipo shows them, the orders they have and the ones they finished, their commissions, and their lines from Historial, with the histories' names linking there instead of to the row. Why it waits: the board's filter by mechanic (F3-C) already answers who has what, and the page's own reason is the commissions.
 
 ## Accepted limits
 

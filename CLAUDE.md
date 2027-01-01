@@ -17,7 +17,7 @@
 
 ## Documentation
 
-- F2's source of truth is `docs/f2.md`: every F2 prompt reads it first, works from its checklist and ticks it.
+- F3's source of truth is `docs/f3.md`: every F3 prompt reads it first, works from its checklist and ticks it. F2's is `docs/f2.md`: what F2 built, and why.
 - Someone who clones the repo sets up development and deploys a new environment from the docs alone.
 - A change that adds, renames or removes an environment variable, an external service, a setup step or a script updates `.env.example`, `README.md` and/or `docs/deploy.md` (its §3 holds every variable) in the same commit.
 - `pnpm env:check` (CI) enforces the variable part: every variable the code reads is in `src/lib/env.mjs`, `.env.example` and `docs/deploy.md` §3, and nothing listed there is unread.
