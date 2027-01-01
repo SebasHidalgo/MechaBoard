@@ -31,6 +31,7 @@ import {
 } from "@/lib/photos";
 import { PHOTOS_NONE, PHOTOS_REASON_MAX, STEP_PROBLEM } from "@/lib/reception";
 import { answered } from "@/lib/use-action";
+import { useAsksToLeave } from "@/lib/use-asks-to-leave";
 import { useHydrated } from "@/lib/use-hydrated";
 import { cn } from "@/lib/utils";
 import { removePhotoAction } from "./actions";
@@ -142,13 +143,7 @@ export function PhotoFields({
     );
   }, [held, list]);
   // Leaving with a photo on its way asks first.
-  const busy = travelling(list);
-  useEffect(() => {
-    if (!busy) return;
-    const ask = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", ask);
-    return () => window.removeEventListener("beforeunload", ask);
-  }, [busy]);
+  useAsksToLeave(travelling(list));
 
   const open = (to: Target) => {
     if (noneOn) return;
