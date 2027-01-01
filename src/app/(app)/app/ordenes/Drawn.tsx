@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { ArrivingNotice } from "@/components/arriving-notice";
 import { useKept } from "@/components/kept-form";
 import { Button } from "@/components/ui/button";
@@ -41,18 +41,30 @@ export function useDrawnOrder(
   const drawn = first.state === now.state ? now : first;
   // Said only over what someone wrote or sent: an untouched form is drawn again by itself (KeptForm).
   const refused = answer?.ok === false && !!answer.rowChanged;
-  const behind =
-    drawn !== now && !pending && (older || kept.waiting || refused);
-  // The browser says nothing of a field left empty (noValidate): the focus goes to the first one refused.
+  const moved = drawn !== now;
+  const behind = moved && !pending && (older || kept.waiting || refused);
+  // The browser says nothing of a field left empty (noValidate): the focus goes to the first one refused, once, and never from a field the person went on to.
+  const sentFrom = useRef<Element | null>(null);
+  const [carriedHere] = useState(answer);
   useEffect(() => {
-    if (answer?.ok !== false || !answer.fieldErrors || answer === kept.answer)
+    if (answer === carriedHere || answer?.ok !== false || !answer.fieldErrors)
+      return;
+    const at = document.activeElement;
+    if (
+      at !== sentFrom.current &&
+      at !== document.body &&
+      !at?.matches("[type=submit]")
+    )
       return;
     const errors = answer.fieldErrors;
     const field = ["who", "deliveredTo", "reason"].find((f) => errors[f]);
     form.current
       ?.querySelector<HTMLElement>(`[name="${field}"]:not([type=hidden])`)
       ?.focus();
-  }, [answer, kept.answer, form]);
+  }, [answer, carriedHere, form]);
+  useEffect(() => {
+    if (pending) sentFrom.current = document.activeElement;
+  }, [pending]);
   const go = () => {
     const typed = Object.fromEntries(
       [...new FormData(form.current!)].flatMap(([k, v]) =>
@@ -66,7 +78,7 @@ export function useDrawnOrder(
   };
   return {
     state: drawn.state,
-    behind,
+    moved,
     hidden: (
       <>
         <input type="hidden" name="revision" value={drawn.revision} />
@@ -74,7 +86,7 @@ export function useDrawnOrder(
       </>
     ),
     /** Said after the form, where nothing moves under a tap. */
-    moved: (
+    notice: (
       <ArrivingNotice>
         {behind && (
           <Notice

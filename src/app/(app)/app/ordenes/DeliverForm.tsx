@@ -80,7 +80,7 @@ export function DeliverForm({
       {early && (
         <Notice
           tone="warning"
-          title={`La orden ${drawn.behind ? "estaba" : "está"} en «${ORDER_STATE_LABEL[drawn.state]}»`}
+          title={`La orden ${drawn.moved ? "estaba" : "está"} en «${ORDER_STATE_LABEL[drawn.state]}»`}
         >
           El vehículo se va sin que el trabajo esté listo: escriba por qué.
         </Notice>
@@ -161,7 +161,7 @@ export function DeliverForm({
         pending={pending}
         cancelHref={cancelHref}
       />
-      {drawn.moved}
+      {drawn.notice}
     </form>
   );
 }

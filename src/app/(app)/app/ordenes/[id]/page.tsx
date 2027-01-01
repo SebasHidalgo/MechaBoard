@@ -239,7 +239,7 @@ function Next({ o, shopId }: { o: Order; shopId: string }) {
               {open.label}
             </Link>
           ) : (
-            // Another step is another button: a press kept down, or a second one, never takes it too; the focus goes to the region's title.
+            // Another step is another button: a press kept down, or the key pressed again, never takes it too; the focus goes to the region's title.
             <MoveForm
               key={o.revision}
               {...form}

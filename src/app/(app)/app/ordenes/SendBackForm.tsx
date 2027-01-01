@@ -78,7 +78,7 @@ export function SendBackForm({
         pending={pending}
         cancelHref={cancelHref}
       />
-      {drawn.moved}
+      {drawn.notice}
     </form>
   );
 }

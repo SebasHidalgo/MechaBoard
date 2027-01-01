@@ -95,7 +95,9 @@ test("from the reception to the delivery: one step at a time, sent back with its
   await expect(page).toHaveURL(new RegExp(`${o.at}$`));
   await expect(title(page)).toHaveText(`Orden ${o.name} Recibido`);
   await expect(page.getByText("Sin mecánico")).toBeVisible();
-  await expect(page.getByText("Ruido al frenar.")).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Lo que reportó el cliente" }),
+  ).toContainText("Ruido al frenar.");
   await expect(history(page)).toHaveCount(1);
   await everyWidth(page, "received");
 

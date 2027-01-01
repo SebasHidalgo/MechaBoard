@@ -1398,6 +1398,7 @@ test("«Entregar» left open: untouched it follows the order with nothing said; 
   await lucia.reload();
   await expect(name).toHaveValue("Beto Ñ Hijo");
   await expect(said).toBeVisible();
+  await hears(lucia, ":customers");
   await to("reparacion", 3);
   await to("listo", 4);
   await expect(lucia.getByText("Ahora está en «Listo».")).toBeVisible();
@@ -1409,6 +1410,43 @@ test("«Entregar» left open: untouched it follows the order with nothing said; 
   await expect(lucia.getByLabel("Por qué se va sin terminar")).toHaveCount(0);
   await lucia.getByRole("button", { name: "Entregar", exact: true }).click();
   await expect(lucia.getByText("Se lo llevó Beto Ñ Hijo")).toBeVisible();
+});
+
+test("«Entregar» refused before the scripts: what is typed after keeps the cursor when the page follows another's change (F3-A)", async ({
+  browser,
+}) => {
+  const t = await team("cursor");
+  const car = await vehicle(t, await customer(t, "Ana Ñ Cursor"));
+  const id = await atReceiving(t, car);
+  await written(
+    t.reception,
+    `UPDATE receptions SET ${RECEIVED} WHERE id = $1 RETURNING id`,
+    [id],
+  );
+  const { rows } = await db.query<{ id: string }>(
+    "SELECT id FROM work_orders WHERE reception_id = $1",
+    [id],
+  );
+  const lucia = await as(browser, t.reception, PHONE);
+  const scripts = "**/_next/static/chunks/**/*.js";
+  await lucia.route(scripts, (r) => r.abort());
+  await lucia.goto(`/app/ordenes/${rows[0].id}/entregar`);
+  await lucia.getByRole("button", { name: "Entregar", exact: true }).click();
+  await expect(lucia).toHaveURL(/respuesta=/);
+  await lucia.unroute(scripts);
+  await lucia.goto(lucia.url());
+  await hears(lucia, ":customers");
+  const why = lucia.getByLabel("Por qué se va sin terminar");
+  await why.fill("Lo lleva");
+  await written(
+    t.admin,
+    "INSERT INTO work_order_events (shop_id, order_id, to_state, revision) VALUES ($1, $2, 'diagnostico', 1) RETURNING id",
+    [t.shopId, rows[0].id],
+  );
+  await expect(
+    lucia.getByText("La orden cambió mientras usted escribía"),
+  ).toBeVisible();
+  await expect(why).toBeFocused();
 });
 
 test("a correction typed on a page left open keeps the revision it showed through the shop's live fetches: refused, never written over another's (F2-H2)", async ({
