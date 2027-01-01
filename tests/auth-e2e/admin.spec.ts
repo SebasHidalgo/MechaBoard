@@ -327,8 +327,7 @@ test("Administración: a listed admin with two factors invites, resends, annuls,
   ).toBeVisible();
   await shots(page, "admin-talleres");
 
-  // Amendment 6: the log as the database wrote it; the address in full, from the invitation while it exists.
-  // Every row: a page holds the platform's newest five, and the tests beside this one write theirs.
+  // Amendment 6: the log as the database wrote it; the address in full, from the invitation while it exists. Every row: the tests beside this one write theirs.
   await page.goto("/admin/registro?mostrar=todos");
   const log = page.getByRole("main");
   await expect(log).toContainText(

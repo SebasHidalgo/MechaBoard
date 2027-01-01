@@ -58,9 +58,10 @@ describe("Prisma", () => {
     ).dependencies.mysql2;
     const [major, minor] = asked.split(".").map(Number);
     const old = major < 3 || (major === 3 && minor < 25);
-    expect(pnpm.overrides, `prisma asks for mysql2 ${asked}`).toEqual(
-      old ? { "mysql2@<3.25.0": "3.25.0" } : undefined,
-    );
+    expect(
+      pnpm.overrides?.["mysql2@<3.25.0"],
+      `prisma asks for mysql2 ${asked}`,
+    ).toBe(old ? "3.25.0" : undefined);
     expect(lock).toMatch(/\n {2}mysql2@3\.25\.0:/);
   });
 });

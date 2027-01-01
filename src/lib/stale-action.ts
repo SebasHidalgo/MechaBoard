@@ -42,8 +42,7 @@ const MARKERS = ["$$FORM_ACTION", "$$IS_SIGNATURE_EQUAL"] as const;
 type AnyAction = (...args: never[]) => Promise<unknown>;
 const wrapped = new WeakMap<AnyAction, AnyAction>();
 
-/** For useActionState: an action this deploy no longer knows answers as a `stale` refusal. */
-// `heard` gets each answer that came: the page drawn again in it may no longer have the form.
+/** For useActionState: an action this deploy no longer knows answers as a `stale` refusal. `heard` gets each answer that came: the page drawn again in it may no longer have the form. */
 export function staleSafe<A extends AnyAction>(
   action: A,
   heard?: (answer: Awaited<ReturnType<A>>, ...sent: Parameters<A>) => void,
