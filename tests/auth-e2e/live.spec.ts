@@ -1196,6 +1196,51 @@ test("a received reception's open page shows a correction, then a voiding, witho
     expect(await page.evaluate(() => "notReloaded" in window)).toBe(true);
 });
 
+test("an order moved on one screen moves on the other, on its reception and on the vehicle's page too (F3-A)", async ({
+  browser,
+}) => {
+  const t = await team("ordenviva");
+  const car = await vehicle(t, await customer(t, "Ana Ñ Orden"));
+  const id = await atReceiving(t, car);
+  await written(
+    t.reception,
+    `UPDATE receptions SET ${RECEIVED} WHERE id = $1 RETURNING id`,
+    [id],
+  );
+  const { rows } = await db.query<{ id: string }>(
+    "SELECT id FROM work_orders WHERE reception_id = $1",
+    [id],
+  );
+  const order = `/app/ordenes/${rows[0].id}`;
+  const admin = await as(browser, t.admin);
+  const pages = [admin];
+  for (const at of [order, `/app/recepciones/${id}`, `/app/vehiculos/${car}`]) {
+    const page = at === order ? admin : await admin.context().newPage();
+    if (page !== admin) pages.push(page);
+    await page.goto(at);
+    await expect(
+      page.getByText("Recibido", { exact: true }).first(),
+    ).toBeVisible();
+    await page.evaluate(() => Object.assign(window, { notReloaded: true }));
+    await hears(page, ":customers");
+  }
+
+  const lucia = await as(browser, t.reception, PHONE);
+  await lucia.goto(order);
+  await lucia.getByRole("button", { name: "Empezar diagnóstico" }).click();
+  for (const page of pages)
+    await expect(
+      page.getByText("Diagnóstico", { exact: true }).first(),
+    ).toBeVisible();
+  // The admin's one button is the next one, and it works from where the order is now.
+  await admin.getByRole("button", { name: "Terminar diagnóstico" }).click();
+  await expect(
+    lucia.getByRole("button", { name: "Empezar reparación" }),
+  ).toBeVisible();
+  for (const page of pages)
+    expect(await page.evaluate(() => "notReloaded" in window)).toBe(true);
+});
+
 test("a correction typed on a page left open keeps the revision it showed through the shop's live fetches: refused, never written over another's (F2-H2)", async ({
   browser,
 }) => {

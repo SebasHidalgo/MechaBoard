@@ -1,4 +1,4 @@
-import type pg from "pg";
+import pg from "pg";
 import { receiveAsOwner } from "../../support/received";
 import { mobile, plateOf } from "../../support/unique";
 

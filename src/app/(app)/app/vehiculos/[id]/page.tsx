@@ -6,6 +6,7 @@ import {
 import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
+import { OrderStateChip } from "@/components/domain/order-state-chip";
 import { PlateBadge } from "@/components/domain/plate-badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
@@ -26,9 +27,11 @@ import { customerById } from "@/server/modules/customers/customers";
 import { vehicleById, vehicleTrail } from "@/server/modules/customers/vehicles";
 import { can } from "@/shared/permissions";
 import { TrailText } from "@/components/ui/trail-text";
+import { orderHref, orderNumber } from "@/lib/orders";
 import { cn } from "@/lib/utils";
 import { COLOR_SWATCH } from "@/lib/vehicle-options";
 import { roleName } from "@/shared/roles";
+import type { OrderState } from "@/lib/tokens";
 import {
   Heading,
   None,
@@ -239,6 +242,7 @@ export default async function Page({
                         })}
                       />
                       <VoidedTag event={e} />
+                      <VisitOrder reception={e.reception} order={e.order} />
                     </span>
                   </li>
                 ))}
@@ -258,6 +262,30 @@ export default async function Page({
         </div>
       </div>
     </div>
+  );
+}
+
+// A visit's work order, and where it is (docs/f3.md); a voided one's says no state.
+function VisitOrder({
+  reception: r,
+  order,
+}: {
+  reception: { number: number | null; status: string } | null;
+  order: { id: string; state: OrderState } | null;
+}) {
+  if (!order || !r || r.number === null) return null;
+  return (
+    <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+      <Link
+        href={orderHref(order.id)}
+        className="inline-flex min-h-tap items-center numeric font-semibold underline underline-offset-4 focus-visible:outline-3 focus-visible:outline-focus sm:min-h-8"
+      >
+        Orden {orderNumber(r.number)}
+      </Link>
+      {r.status === "received" && (
+        <OrderStateChip state={order.state} size="sm" />
+      )}
+    </span>
   );
 }
 

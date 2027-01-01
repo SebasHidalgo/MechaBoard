@@ -2,6 +2,7 @@ import { Hourglass, Prohibit } from "@phosphor-icons/react/dist/ssr";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
+import { OrderStateChip } from "@/components/domain/order-state-chip";
 import { PlateBadge } from "@/components/domain/plate-badge";
 import { KeptForm } from "@/components/kept-form";
 import { LiveRefresh } from "@/components/live/live";
@@ -24,6 +25,7 @@ import {
   voidHref,
 } from "@/lib/corrections";
 import { plateShown } from "@/lib/customer-display";
+import { orderHref, orderNumber } from "@/lib/orders";
 import { estimateHref, LAST_STEP } from "@/lib/reception";
 import { cn } from "@/lib/utils";
 import { newFormToken } from "@/server/actions/once";
@@ -313,6 +315,25 @@ export default async function Page({
                     </Link>
                   )}
                 </Row>
+                {r.order && (
+                  <Row term="Orden de trabajo">
+                    <span className="-my-2.5 flex flex-wrap items-center gap-x-4">
+                      <Link
+                        href={orderHref(r.order.id)}
+                        className={cn(link, "numeric")}
+                      >
+                        {orderNumber(r.number)}
+                      </Link>
+                      {r.voided ? (
+                        <span className="font-semibold">
+                          Anulada con la recepción.
+                        </span>
+                      ) : (
+                        <OrderStateChip state={r.order.state} size="sm" />
+                      )}
+                    </span>
+                  </Row>
+                )}
                 <Row term="Vehículo">
                   <Link
                     href={`/app/vehiculos/${r.vehicle.id}`}
@@ -495,8 +516,9 @@ export default async function Page({
             Anular
           </RegionTitle>
           <p className="max-w-[62ch] text-ink-muted">
-            Si se recibió por error, anúlela. Conserva su número, que no se usa
-            de nuevo, y lo que se anotó queda para consulta.
+            {r.order
+              ? `Si se recibió por error, anúlela: su orden ${orderNumber(r.number)} se anula con ella. Conserva su número, que no se usa de nuevo, y lo que se anotó queda para consulta.`
+              : "Si se recibió por error, anúlela. Conserva su número, que no se usa de nuevo, y lo que se anotó queda para consulta."}
           </p>
           <Link
             href={voidHref(r.id)}

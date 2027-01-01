@@ -186,7 +186,9 @@ export const voidReceptionAction = shopAction(
         ? "recepcion-ya-anulada"
         : answer.codes.includes("cliente.borrado")
           ? "anulacion-borrado"
-          : null;
+          : answer.codes.includes("orden.entregada")
+            ? "anulacion-entregada"
+            : null;
       if (away && UUID.test(id)) {
         revalidatePath(...PAGE);
         redirect(`${receptionHref(id)}?aviso=${away}`);

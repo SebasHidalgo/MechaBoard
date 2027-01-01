@@ -1,5 +1,6 @@
 import "server-only";
 import { ZodError } from "zod";
+import type { OpenOrder } from "../orders/open";
 
 export { CustomerErasedError } from "@/server/db";
 
@@ -19,6 +20,14 @@ export class SameOwnerError extends Error {
 // The name typed to confirm an erasure is not the customer's (R16, F2-K).
 export class OtherNameError extends Error {
   name = "OtherNameError";
+}
+
+// The vehicle is in the shop, in an open order (docs/f3.md, R7, R8): not received again, nor its customer erased, until it is delivered.
+export class VehicleInShopError extends Error {
+  name = "VehicleInShopError";
+  constructor(public order: OpenOrder) {
+    super("open order");
+  }
 }
 
 // A field the database refuses too, said the way the schemas say it.

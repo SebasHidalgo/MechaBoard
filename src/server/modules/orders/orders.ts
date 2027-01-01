@@ -208,7 +208,7 @@ export async function orderById(
 export type Order = NonNullable<Awaited<ReturnType<typeof orderById>>>;
 
 type Form = Partial<Record<string, string>>;
-export type MoveAnswer =
+type MoveAnswer =
   | { ok: true; move: OrderMove }
   // `said`: who moved it meanwhile, and to what; `order`: the open one its vehicle is in.
   | {

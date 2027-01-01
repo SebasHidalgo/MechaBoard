@@ -122,9 +122,36 @@ const FLASH = {
     variant: "warning",
     text: "Los datos del cliente de esta recepción se borraron: ya no se anula.",
   },
+  "anulacion-entregada": {
+    variant: "warning",
+    text: "El vehículo ya se entregó: su recepción ya no se anula.",
+  },
   "recepcion-ya-anulada": {
     variant: "info",
     text: "Esa recepción ya estaba anulada: así quedó.",
+  },
+  // An order moved (docs/f3.md, F3-A).
+  "orden-diagnostico": {
+    variant: "success",
+    text: "La orden pasó a «Diagnóstico».",
+  },
+  "orden-aprobacion": {
+    variant: "success",
+    text: "Diagnóstico terminado: falta que el cliente apruebe.",
+  },
+  "orden-reparacion": {
+    variant: "success",
+    text: "La orden pasó a «En reparación».",
+  },
+  "orden-lista": {
+    variant: "success",
+    text: "La orden quedó lista para entregar.",
+  },
+  "orden-entregada": { variant: "success", text: "Vehículo entregado." },
+  "orden-devuelta": { variant: "success", text: "La orden volvió un paso." },
+  "orden-reabierta": {
+    variant: "success",
+    text: "Entrega reabierta: la orden volvió a donde estaba.",
   },
   "factor-listo": {
     variant: "success",

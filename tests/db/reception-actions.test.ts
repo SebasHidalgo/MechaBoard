@@ -15,6 +15,7 @@ import { missingOf, MOVE_PROBLEM, STEP_PROBLEM } from "@/lib/reception";
 import { type FormStep, STEP_FIELDS } from "@/lib/step-values";
 import type { Role } from "@/shared/permissions";
 import { eraseCustomer } from "./support/erase";
+import { delivered } from "../support/delivered";
 import { teamShop } from "./support/team";
 import { receiveAsOwner } from "../support/received";
 import { giveVehicle } from "./support/open-page";
@@ -1953,6 +1954,7 @@ describe("the plate at step 1", () => {
     await through(first, 3);
     await saved(first, 4, { odometer: "45300", fuel: "2" });
     await receiveAsOwner(owner, "id = $1", [first], { set: "damages = '[]'" });
+    await delivered({ vehicle: c.vehicle });
     const second = await started(c.vehicle);
     await saved(second, 2, {});
     await saved(second, 3, { reported: "Ruido." });

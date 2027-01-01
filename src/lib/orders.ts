@@ -56,7 +56,7 @@ export const NEXT_STEP: Record<
   },
 };
 
-export type OrderEvent = {
+type OrderEvent = {
   action: string;
   from: OrderState | null;
   to: OrderState | null;

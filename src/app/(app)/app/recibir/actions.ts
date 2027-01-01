@@ -8,6 +8,7 @@ import { z } from "zod";
 import { acceptanceErrors } from "@/lib/acceptance";
 import { flashText } from "@/lib/flash";
 import { baseIn } from "@/lib/form-changes";
+import { orderNumber } from "@/lib/orders";
 import { PHOTO_MESSAGES } from "@/lib/photos";
 import {
   conflictHref,
@@ -35,7 +36,10 @@ import {
 } from "@/lib/step-values";
 import { Refusal, shopAction } from "@/server/actions/build";
 import { logUnexpected } from "@/server/log";
-import { NotFoundError } from "@/server/modules/customers/errors";
+import {
+  NotFoundError,
+  VehicleInShopError,
+} from "@/server/modules/customers/errors";
 import { dropTakenOut, removePhoto } from "@/server/modules/receptions/photos";
 import {
   discardDraft,
@@ -147,11 +151,22 @@ function refuse(codes: string[], why?: string): never {
   });
 }
 
+// The flow's pages, drawn again after a change: one kept by the router (the browser's back) shows what was saved.
+const FLOW: [string, "layout"] = ["/app/recibir", "layout"];
+
+// The vehicle is in the shop, in an open order: the page is drawn again with it (docs/f3.md, R7).
+const inShop = (order: { number: number }) =>
+  new Refusal(
+    `Este vehículo ya está en el taller, en la orden ${orderNumber(order.number)}. Entréguelo ahí antes de recibirlo de nuevo.`,
+    { reason: "vehiculo.en-taller", rowChanged: true, tone: "warning" },
+  );
+
 // «Sí, es este», or «Seguir con esa»: one draft per vehicle, so a second start lands on the open one.
 export const startReceptionAction = shopAction(
   {
     schema: z.object({ vehicleId: z.string().max(40) }),
     once: "reception",
+    revalidate: [FLOW],
     page: searchPage,
     refused: (refusal) =>
       refusal?.options.reason === "vehiculo.no-esta"
@@ -167,6 +182,7 @@ export const startReceptionAction = shopAction(
         throw new Refusal("Ese vehículo ya no está en el taller.", {
           reason: "vehiculo.no-esta",
         });
+      if (e instanceof VehicleInShopError) throw inShop(e.order);
       throw e;
     }
   },
@@ -180,6 +196,7 @@ export const restartReceptionAction = shopAction(
       step: z.enum(["2", "3", "4", "5", "6"]),
     }),
     once: "receptionRestart",
+    revalidate: [FLOW],
   },
   async ({ vehicleId, step }, { ctx }) => {
     try {
@@ -200,13 +217,11 @@ export const restartReceptionAction = shopAction(
         throw new Refusal("Ese vehículo ya no está en el taller.", {
           reason: "vehiculo.no-esta",
         });
+      if (e instanceof VehicleInShopError) throw inShop(e.order);
       throw e;
     }
   },
 );
-
-// The flow's pages, drawn again after a change: one kept by the router (the browser's back) shows what was saved.
-const FLOW: [string, "layout"] = ["/app/recibir", "layout"];
 
 // «Seguir»: the step as the page showed it (its revision), then the next step. «Guardar lo mío» (replace, stay): over another's save, on the same step. A move (`ir`, `salir`): saved as typed, then the step chosen, or the page leaves (F2-I3).
 export const saveStepAction = shopAction(
@@ -377,7 +392,10 @@ export const receiveReceptionAction = shopAction(
         fieldErrors,
       });
     }
-    if (!answer.ok) refuse(answer.codes);
+    if (!answer.ok) {
+      if (answer.order) throw inShop(answer.order);
+      refuse(answer.codes);
+    }
     revalidatePath(...FLOW);
     redirect(
       `${receptionHref(id)}?aviso=${answer.pending ? "recepcion-pendiente" : "recepcion-lista"}`,

@@ -11,7 +11,13 @@ import {
 } from "@/server/db";
 import { assertIdCheckAllowed } from "./id-checks";
 import { assertCan, can, type Role } from "@/shared/permissions";
-import { fieldError, NotFoundError, OtherNameError } from "./errors";
+import { openOrderOfCustomer } from "../orders/open";
+import {
+  fieldError,
+  NotFoundError,
+  OtherNameError,
+  VehicleInShopError,
+} from "./errors";
 import {
   customerEditSchema,
   customerEmail,
@@ -370,8 +376,11 @@ export async function erasureOf(ctx: ShopContext, id: string) {
              count(*) FILTER (WHERE r.received_at + interval '12 months' > now())::int AS kept,
              max(r.received_at) FILTER (WHERE r.received_at + interval '12 months' > now()) + interval '12 months' AS kept_until
       FROM receptions r WHERE r.customer_id = ${id}::uuid AND r.status <> 'draft'`;
+    const order = await openOrderOfCustomer(db, id);
     const { kept_until: keptUntil, ...counts } = n;
     return {
+      // Their vehicle is in the shop: not erased until it leaves (docs/f3.md, R8).
+      ...(order && { order }),
       id: c.id,
       name: c.name,
       erased: c.erasedAt !== null,
@@ -401,6 +410,10 @@ export async function eraseCustomer(
       WHERE r.customer_id = ${id}::uuid
          OR r.vehicle_id IN (SELECT v.id FROM vehicles v WHERE v.customer_id = ${id}::uuid)
       ORDER BY r.id) r`;
+    // Held from here, so no vehicle of theirs is received meanwhile: one in the shop keeps them (docs/f3.md, R8).
+    await db.$queryRaw`SELECT 1 FROM customers c WHERE c.id = ${id}::uuid FOR NO KEY UPDATE`;
+    const order = await openOrderOfCustomer(db, id);
+    if (order) throw new VehicleInShopError(order);
     // Renamed or erased while this one waited: nothing goes under a name nobody typed.
     const { count } = await db.customer.updateMany({
       where: { id, name, erasedAt: null },
