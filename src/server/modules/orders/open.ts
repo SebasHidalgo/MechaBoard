@@ -36,7 +36,7 @@ export const openOrderOf = async (
     }),
   );
 
-/** The latest open order of a customer's: their vehicle is in the shop. */
+/** The latest open order of a customer's, received for them or of a vehicle that is theirs now: it is in the shop. */
 export const openOrderOfCustomer = async (
   db: Prisma.TransactionClient,
   customerId: string,
@@ -45,7 +45,10 @@ export const openOrderOfCustomer = async (
     await db.workOrder.findFirst({
       where: {
         ...open,
-        reception: { customerId, customer: { erasedAt: null } },
+        reception: {
+          OR: [{ customerId }, { vehicle: { customerId } }],
+          customer: { erasedAt: null },
+        },
       },
       orderBy: { since: "desc" },
       select,

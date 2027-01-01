@@ -381,6 +381,23 @@ describe("a customer with a vehicle in the shop is not erased (R8)", () => {
     expect(landing(await erase(o.customer))).toMatch(/cliente-borrado$/);
   });
 
+  it("nor who bought it while it is in the shop, until it leaves", async () => {
+    as("owner");
+    const o = await receivedOrder(owner, shop.shopId);
+    const buyer = await draftOf(owner, shop.shopId);
+    await owner.query("UPDATE vehicles SET customer_id = $2 WHERE id = $1", [
+      o.vehicle,
+      buyer.customer,
+    ]);
+    expect((await erasureOf(shop.ctx.owner, buyer.customer))!.order).toEqual({
+      id: o.order,
+      number: await numberOf(o.reception),
+    });
+    expect(await erase(buyer.customer)).toMatchObject({ ok: false });
+    await delivered({ vehicle: o.vehicle });
+    expect(landing(await erase(buyer.customer))).toMatch(/cliente-borrado$/);
+  });
+
   it("their vehicle received at that very moment: the erasure waits for it, and is refused", async () => {
     as("owner");
     const d = await draftOf(owner, shop.shopId);
