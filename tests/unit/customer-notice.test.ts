@@ -13,10 +13,10 @@ const parts = customerNotice(shop);
 const text = parts.flatMap((p) => [p.title, ...p.lines]).join("\n");
 
 describe("the customer's privacy notice", () => {
-  it("is version 1.1", () => {
+  it("is version 1.2", () => {
     expect(NOTICE).toEqual({
-      version: "1.1",
-      date: "23 de diciembre de 2026",
+      version: "1.2",
+      date: "1 de enero de 2027",
     });
   });
 

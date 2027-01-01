@@ -79,10 +79,17 @@ describe("/privacidad", () => {
     expect(html).toContain(name);
   });
 
-  it("is version 1.15", () => {
+  // docs/f3.md, R21: the one place a name outlives its membership.
+  it("says whose name stays in a work order after leaving the shop, and after the account", () => {
+    expect(html).toContain(
+      "salvo en las órdenes de trabajo en las que hizo algo: ahí queda escrito, para que el taller sepa quién lo hizo, también si su cuenta se borra.",
+    );
+  });
+
+  it("is version 1.16", () => {
     expect(PRIVACY).toEqual({
-      version: "1.15",
-      date: "23 de diciembre de 2026",
+      version: "1.16",
+      date: "1 de enero de 2027",
     });
   });
 
@@ -246,7 +253,19 @@ describe("/privacidad", () => {
     ],
     [
       "what the export holds, and no more (R16)",
-      "puede descargar los datos del cliente, de sus vehículos y de sus recepciones, con las fotos, y puede borrarlo",
+      "puede descargar los datos del cliente, de sus vehículos, de sus recepciones, con las fotos, y de sus órdenes, y puede borrarlo",
+    ],
+    [
+      "what a work order keeps (F3-A)",
+      "quién se llevó el vehículo y, si volvió un paso o se fue sin terminar, el motivo",
+    ],
+    [
+      "an order's texts set apart for 12 months after an erasure (docs/f3.md, R27)",
+      "quién se llevó el vehículo y los motivos de la orden quedan aparte, como respaldo, solo para los roles Dueño y Administración del taller, hasta que cada recepción cumple 12 meses",
+    ],
+    [
+      "no erasure with a vehicle in the shop (docs/f3.md, R8)",
+      "Mientras un vehículo suyo esté en el taller, el cliente no se puede borrar",
     ],
     [
       "a missed try's IP hash (R10)",

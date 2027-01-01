@@ -23,6 +23,7 @@ import {
   drawingOf,
   storedDamages,
 } from "./damage";
+import { ORDER_STATE_LABEL, orderNumber } from "./orders";
 import { inStepOrder, photoName } from "./photos";
 import { readingShown } from "./reception";
 import type { OrderState } from "./tokens";
@@ -222,6 +223,34 @@ const estimateRows = (r: Reception) =>
     anotada: when(e.created_at),
   }));
 
+const MOVED: Record<string, string> = {
+  created: "Se abrió la orden",
+  moved: "Pasó al siguiente paso",
+  delivered: "Se entregó el vehículo",
+  sent_back: "Volvió un paso",
+  reopened: "Se reabrió la entrega",
+  voided: "Se anuló con su recepción",
+};
+const state = (s: OrderState | null) => s && ORDER_STATE_LABEL[s];
+// A visit's work order, and its history with no one of the shop (docs/f3.md, R27).
+const orderRow = (r: Reception) =>
+  r.order && {
+    orden: r.number === null ? null : orderNumber(r.number),
+    estado: r.order.voided_at ? "Anulada" : state(r.order.state),
+    desde: when(r.order.voided_at ?? r.order.since),
+  };
+const orderRows = (r: Reception) =>
+  (r.order?.events ?? []).map((e) => ({
+    que: MOVED[e.action] ?? e.action,
+    cuando: when(e.created_at),
+    de: state(e.from_state),
+    a: state(e.to_state),
+    se_lo_llevo: e.delivered_to_bringer
+      ? "Quien trajo el vehículo"
+      : e.delivered_to,
+    motivo: e.reason,
+  }));
+
 type Cell = string | number | null;
 // A spreadsheet runs a cell that starts so as a formula: an apostrophe keeps it text.
 const FORMULA = /^[=+\-@\t\r]/;
@@ -312,6 +341,10 @@ export function exportFiles(
       ...receptionRow(r),
       fechas_estimadas: estimateRows(r),
       correcciones: correctionRows(r),
+      orden_de_trabajo: r.order && {
+        ...orderRow(r),
+        historial: orderRows(r),
+      },
       fotos: filesOf(r).map((f) => ({
         archivo: gone.has(f.path) ? null : f.name,
         que_muestra: f.shows,
@@ -326,6 +359,7 @@ export function exportFiles(
     "cliente.csv: sus datos y las notas del taller.",
     "vehiculos.csv y vehiculos-anteriores.csv: los que tiene y los que tuvo.",
     "recepciones.csv, correcciones.csv y fechas-estimadas.csv: cada recepción, lo que se le corrigió y cada fecha estimada.",
+    "ordenes.csv e historial-de-ordenes.csv: el trabajo de cada recepción, en qué quedó, cada paso, quién se llevó el vehículo y los motivos.",
     "datos.json: lo mismo que las tablas, en un solo archivo.",
     "fotos: las fotos de cada recepción, en una carpeta con su número.",
     "",
@@ -349,6 +383,11 @@ export function exportFiles(
     { name: "recepciones.csv", text: csvOf(data.receptions.map(receptionRow)) },
     { name: "correcciones.csv", text: perReception(correctionRows) },
     { name: "fechas-estimadas.csv", text: perReception(estimateRows) },
+    {
+      name: "ordenes.csv",
+      text: perReception((r) => [orderRow(r)].filter((row) => !!row)),
+    },
+    { name: "historial-de-ordenes.csv", text: perReception(orderRows) },
   ];
 }
 

@@ -112,9 +112,11 @@ export default function Privacidad() {
           </p>
           <p>
             Si usted sale de un taller, o se le quita de él, deja de verlo, y su
-            nombre deja de aparecer en su equipo y en su historial. Su cuenta
-            sigue, para sus otros talleres o para volver: para volver, pida que
-            le inviten de nuevo.
+            nombre deja de aparecer en su equipo y en su historial, salvo en las
+            órdenes de trabajo en las que hizo algo: ahí queda escrito, para que
+            el taller sepa quién lo hizo, también si su cuenta se borra. Su
+            cuenta sigue, para sus otros talleres o para volver: para volver,
+            pida que le inviten de nuevo.
           </p>
           <p>
             Con su correo, le mandamos un código para entrar solo si ya tiene
@@ -224,6 +226,12 @@ export default function Privacidad() {
               enviarla, el teléfono vuelve a dibujar cada foto, así que no lleva
               la ubicación ni los otros datos que la cámara le agrega.
             </li>
+            {/* docs/f3.md, R1, R7, R21, R27. */}
+            <li>
+              La orden de trabajo de cada recepción: en qué paso va, cuándo
+              entró en cada uno y quién del taller lo movió, quién se llevó el
+              vehículo y, si volvió un paso o se fue sin terminar, el motivo.
+            </li>
             {/* R14, R16. */}
             <li>
               La aceptación del cliente: el texto que aceptó, el nombre de quien
@@ -236,15 +244,16 @@ export default function Privacidad() {
           {/* R13. */}
           <p>
             Es para atender el vehículo, mostrarle al cliente lo que se anotó al
-            recibirlo y tener un respaldo de cómo llegó.
+            recibirlo y tener un respaldo de cómo llegó y de quién se lo llevó.
           </p>
           {/* R12. */}
           <p>
             Dentro de la aplicación los ven solo las personas de ese taller,
-            según su rol. Todas ven el nombre del cliente, sus vehículos y sus
-            recepciones, con las fotos. El teléfono, el correo y las notas no
-            los ve el rol Mecánico. La identificación completa la ven los roles
-            Dueño y Administración del taller; Recepción, solo el final.
+            según su rol. Todas ven el nombre del cliente, sus vehículos, sus
+            recepciones, con las fotos, y sus órdenes. El teléfono, el correo y
+            las notas no los ve el rol Mecánico. La identificación completa la
+            ven los roles Dueño y Administración del taller; Recepción, solo el
+            final.
           </p>
           {/* R12: customer_id_checks. */}
           <p>
@@ -276,16 +285,18 @@ export default function Privacidad() {
             después de 7 días sin cambios. Cuando el Dueño del taller borra a un
             cliente, su nombre, sus contactos, su identificación, las notas
             sobre él y quién trajo el vehículo se borran de una vez, y su enlace
-            deja de abrir. Sus vehículos y sus recepciones quedan sin nombre.
+            deja de abrir. Sus vehículos, sus recepciones y sus órdenes quedan
+            sin nombre. Mientras un vehículo suyo esté en el taller, el cliente
+            no se puede borrar: primero se entrega, o se anula su recepción.
           </p>
           {/* R16. */}
           <p>
             Lo que el cliente reportó, las notas de cada recepción, el nombre de
-            quien aceptó, el correo de esa aceptación y las fotos quedan aparte,
-            como respaldo, solo para los roles Dueño y Administración del
-            taller, hasta que cada recepción cumple 12 meses; entonces se borran
-            en la limpieza diaria. Lo de una recepción que ya los había cumplido
-            no se guarda.
+            quien aceptó, el correo de esa aceptación, las fotos, quién se llevó
+            el vehículo y los motivos de la orden quedan aparte, como respaldo,
+            solo para los roles Dueño y Administración del taller, hasta que
+            cada recepción cumple 12 meses; entonces se borran en la limpieza
+            diaria. Lo de una recepción que ya los había cumplido no se guarda.
           </p>
           {/* R10. */}
           <p>
@@ -322,11 +333,11 @@ export default function Privacidad() {
           <p>
             Para ver, corregir o borrar sus datos, el cliente se lo pide a su
             taller. El Dueño del taller puede descargar los datos del cliente,
-            de sus vehículos y de sus recepciones, con las fotos, y puede
-            borrarlo. La descarga no incluye quién trajo el vehículo, que es
-            otra persona, y cada una queda anotada en el historial del taller:
-            quién la hizo, de cuál cliente y cuándo. Si el taller necesita ayuda
-            para responder, nos escribe a{" "}
+            de sus vehículos, de sus recepciones, con las fotos, y de sus
+            órdenes, y puede borrarlo. La descarga no incluye quién trajo el
+            vehículo, que es otra persona, y cada una queda anotada en el
+            historial del taller: quién la hizo, de cuál cliente y cuándo. Si el
+            taller necesita ayuda para responder, nos escribe a{" "}
             <a href={`mailto:${brand.email}`}>{brand.email}</a> y le ayudamos en
             5 días hábiles como máximo.
           </p>

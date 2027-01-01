@@ -35,6 +35,7 @@ export function erasureLines(c: Counts) {
     ...(old
       ? [
           `Lo que reportó, las notas y las fotos de ${of(old, "recepción", "recepciones")} de hace más de 12 meses.`,
+          `Quién se llevó el vehículo y los motivos ${old === 1 ? "de su orden" : "de sus órdenes"}.`,
         ]
       : []),
   ];
@@ -42,6 +43,7 @@ export function erasureLines(c: Counts) {
     c.kept && c.keptUntil
       ? [
           `Lo que reportó, las notas, quién aceptó, su correo y las fotos de ${of(c.kept, "recepción", "recepciones")}.`,
+          `Quién se llevó el vehículo y los motivos ${c.kept === 1 ? "de su orden" : "de sus órdenes"} de trabajo.`,
           `Solo lo ven ${SEEN_BY}.`,
           `${c.kept === 1 ? "Se borra 12 meses después de recibida:" : "Cada una se borra 12 meses después de recibida; la última,"} el ${dayLong(crDay(c.keptUntil))}.`,
         ]
