@@ -6,6 +6,7 @@ import {
 import { setTimeout } from "node:timers/promises";
 import { leavesAnswered } from "./leaving";
 import { clearOfMidnight } from "./midnight";
+import { sheetsStill } from "./sheet";
 import { testIp } from "./unique";
 
 export { expect } from "@playwright/test";
@@ -59,6 +60,7 @@ export const test = base.extend<{ closesContexts: void; oneDay: void }, object>(
         browser.newContext = async (o) => {
           const context = await newContext(ownIp(o));
           if (webkit) context.on("page", leavesAnswered);
+          context.on("page", sheetsStill);
           return context;
         };
         browser.newPage = (o) => newPage(ownIp(o));

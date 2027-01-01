@@ -485,9 +485,8 @@ test("the address's hour full: the code page opens without sending, and says to 
     await expect
       .poll(async () => (await codes(to)).length, { timeout: 15_000 })
       .toBe(sent);
-    // Auth's own pace locally: one code per address a second.
-    await page.waitForTimeout(1100);
   }
+  await freshMinute(to);
   await askCode(page, to);
   await expect(page).toHaveURL(/\/entrar\/codigo\?limite=1$/);
   await expect(

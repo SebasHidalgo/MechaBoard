@@ -42,8 +42,6 @@ async function signInFromDeepPage(page: Page, email: string) {
   await page.goto(deep);
   await expect(page).toHaveURL(new RegExp(`/entrar${deepNext.source}`));
   const before = (await codes(email)).length;
-  // Locally Auth takes one code per address a second; the registration's may have just left.
-  if (before) await page.waitForTimeout(1100);
   await page.getByLabel("Correo").fill(email);
   await freshMinute(email);
   await page.getByRole("button", { name: "Enviarme un código" }).click();

@@ -21,12 +21,12 @@ import { stamp } from "../support/unique";
 // Administración (R11, amendments 2 and 6): two factors, then invitations to open a shop.
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 test.afterAll(() => db.end());
-// The day's 20 count every invitation Administración wrote: earlier runs' go first.
+// The day's 20 count every invitation Administración wrote: earlier runs' go first, never one of a test beside this (two minutes at most).
 test.beforeAll(() =>
   db.query(
     `DELETE FROM shop_invitations
      WHERE email LIKE '%@mechaboard.test' AND used_at IS NULL
-       AND created_at > now() - interval '24 hours'`,
+       AND created_at BETWEEN now() - interval '24 hours' AND now() - interval '3 minutes'`,
   ),
 );
 
@@ -54,6 +54,21 @@ const factors = async (email: string) =>
       [email],
     )
   ).rows[0].n;
+// The platform's log as it stands, its ten newest shops: nobody writes in it meanwhile, and the tests beside this one wait.
+async function logHeld(read: (newest: string[]) => Promise<void>) {
+  const client = await db.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("LOCK TABLE admin_events IN SHARE MODE");
+    const { rows } = await client.query<{ shop_name: string }>(
+      "SELECT shop_name FROM admin_events ORDER BY seq DESC LIMIT 10",
+    );
+    await read(rows.map((r) => r.shop_name));
+  } finally {
+    await client.query("ROLLBACK");
+    client.release();
+  }
+}
 const secretOn = async (page: Page) =>
   (await page.locator("code").innerText()).replace(/\s/g, "");
 
@@ -313,7 +328,8 @@ test("Administración: a listed admin with two factors invites, resends, annuls,
   await shots(page, "admin-talleres");
 
   // Amendment 6: the log as the database wrote it; the address in full, from the invitation while it exists.
-  await page.goto("/admin/registro");
+  // Every row: a page holds the platform's newest five, and the tests beside this one write theirs.
+  await page.goto("/admin/registro?mostrar=todos");
   const log = page.getByRole("main");
   await expect(log).toContainText(
     "Lo escribe solo la base de datos, y ninguna pantalla ni ningún rol de la aplicación lo puede cambiar ni borrar.",
@@ -339,7 +355,7 @@ test("Administración: a listed admin with two factors invites, resends, annuls,
   );
   await named.first().click();
   await expect(page.locator("li:target")).toContainText(invitee);
-  await page.goto("/admin/registro");
+  await page.goto("/admin/registro?mostrar=todos");
   // Once the invitation is deleted (90 days after it closed), only the log's masked address, and that it went.
   await db.query("DELETE FROM shop_invitations WHERE email = $1", [invitee]);
   await page.reload();
@@ -360,20 +376,29 @@ test("Administración: a listed admin with two factors invites, resends, annuls,
      FROM auth.users, generate_series(1, 6) n WHERE email = $1`,
     [admin],
   );
-  await page.reload();
-  await expect(log.getByText(/^Mostrando 1–5 de \d+$/)).toBeVisible();
-  await expect(
-    page.getByRole("combobox", { name: "Registros por página" }),
-  ).toBeVisible();
-  await expect(log).toContainText("Taller Ñ Página 2");
-  await expect(log).not.toContainText("Taller Ñ Página 1");
-  await page
-    .getByRole("navigation", { name: "Páginas del registro" })
-    .getByRole("link", { name: "Página siguiente" })
-    .click();
-  await expect(page).toHaveURL(/\/admin\/registro\?pagina=2$/);
-  await expect(log.getByText(/^Mostrando 6–10 de \d+$/)).toBeVisible();
-  await expect(log).toContainText("Taller Ñ Página 1.");
+  await logHeld(async (newest) => {
+    const lines = log
+      .getByRole("listitem")
+      .filter({ has: page.locator("time") });
+    const shopsOn = async (from: number) => {
+      await expect(lines).toHaveCount(5);
+      for (const [i, name] of newest.slice(from, from + 5).entries())
+        await expect(lines.nth(i)).toContainText(name);
+    };
+    await page.goto("/admin/registro");
+    await expect(log.getByText(/^Mostrando 1–5 de \d+$/)).toBeVisible();
+    await expect(
+      page.getByRole("combobox", { name: "Registros por página" }),
+    ).toBeVisible();
+    await shopsOn(0);
+    await page
+      .getByRole("navigation", { name: "Páginas del registro" })
+      .getByRole("link", { name: "Página siguiente" })
+      .click();
+    await expect(page).toHaveURL(/\/admin\/registro\?pagina=2$/);
+    await expect(log.getByText(/^Mostrando 6–10 de \d+$/)).toBeVisible();
+    await shopsOn(5);
+  });
 
   // Another browser: after the email code, straight to the app's code, with no page between.
   const other = await (await newContext(browser)).newPage();

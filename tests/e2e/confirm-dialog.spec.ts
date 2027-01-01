@@ -1,6 +1,7 @@
-import { expect, test, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { expectCentred, sampleCentres } from "../support/dialog";
 import { openGuide } from "../support/guide";
+import { expect, test } from "../support/test";
 
 // Lives on /design (ConfirmDemo), so it needs the dev routes.
 
@@ -83,4 +84,35 @@ test.describe("the focus once the button that opened the dialog leaves", () => {
     await leaves(page);
     await expect(other).toBeFocused();
   });
+});
+
+// A sheet that rises in steps stands still for several frames, as WebKit's seems to on a busy machine (#79): a tap sent then lands where its button no longer is.
+test("the tests' own taps wait for a rising sheet to stop (support/sheet.ts)", async ({
+  page,
+}) => {
+  await page.setContent(`
+    <style>
+      @keyframes rise { from { transform: translateY(100%) } }
+      [role=dialog] {
+        position: fixed; inset: auto 0 0; height: 60%;
+        animation: rise 900ms steps(3, jump-both);
+      }
+    </style>
+    <button>Abrir</button>`);
+  await page.evaluate(() => {
+    document.querySelector("button")!.onclick = () => {
+      const sheet = document.createElement("div");
+      sheet.setAttribute("role", "dialog");
+      sheet.dataset.state = "open";
+      sheet.innerHTML = "<button>Guardar</button>";
+      sheet.querySelector("button")!.onpointerdown = () => {
+        sheet.dataset.moving = String(sheet.getAnimations().length);
+      };
+      document.body.append(sheet);
+    };
+  });
+  await page.getByRole("button", { name: "Abrir" }).click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByRole("button", { name: "Guardar" }).click();
+  await expect(sheet).toHaveAttribute("data-moving", "0");
 });
