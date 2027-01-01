@@ -520,18 +520,19 @@ test("«No se pudieron tomar fotos» and the slots hold each other both ways; it
 
   // A draft's photo is taken out, and its files go with it.
   const frontRow = (await rowsOf(d.id)).find((r) => r.slot === "front")!;
-  // With no connection first: it says so and stays; the next answer takes what was said away.
+  // With no connection first: it says so and stays; a photo that arrives takes what was said away.
   const out = page.getByRole("button", { name: "Quitar la foto: Frente" });
   const lost = toast(page, "alert", /^No hay conexión/);
   await page.context().setOffline(true);
   await out.click();
   await expect(lost).toBeVisible();
   await page.context().setOffline(false);
+  await take(page, "Tablero", file);
+  await expect(lost).toHaveCount(0);
   await out.click();
   await expect(
     toast(page, "status", "Se quitó la foto: Frente."),
   ).toBeVisible();
-  await expect(lost).toHaveCount(0);
   await expect(frente).toBeVisible();
   await expect
     .poll(async () => {

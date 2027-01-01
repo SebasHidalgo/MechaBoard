@@ -468,10 +468,16 @@ test("a reception discarded or received while someone types: what they typed sta
   await expect(kept).toHaveValue("Chilla al frenar en bajada.");
   await expect(kept).not.toBeEditable();
 
-  // «Empezar otra con esto»: a new draft, on the same step, the text in its field and not saved until «Seguir».
-  await lucia
-    .getByRole("button", { name: "Empezar otra con esto", exact: true })
-    .click();
+  // «Empezar otra con esto», with no connection first: a new draft, on the same step, the text in its field and not saved until «Seguir».
+  const again = lucia.getByRole("button", {
+    name: "Empezar otra con esto",
+    exact: true,
+  });
+  await lucia.context().setOffline(true);
+  await again.click();
+  await expect(toast(lucia, "alert", /^No hay conexión/)).toBeVisible();
+  await lucia.context().setOffline(false);
+  await again.click();
   // The gone page has the old draft's address: wait for another.
   await expect(lucia).toHaveURL(
     (url) =>

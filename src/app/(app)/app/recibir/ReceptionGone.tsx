@@ -27,6 +27,7 @@ import {
   shownValue,
   STEP_FIELDS,
 } from "@/lib/step-values";
+import { answered } from "@/lib/use-action";
 import { ActionBar } from "./ActionBar";
 import { restartReceptionAction } from "./actions";
 import { carryTyped, heardLate, heldTyped } from "./carried";
@@ -136,15 +137,8 @@ export function ReceptionGone({
       form.set("vehicleId", typed.vehicleId);
       form.set("step", String(step));
       form.set("formToken", formToken);
-      const answer = await restartReceptionAction(form).catch(() => null);
-      if (!answer?.ok) {
-        if (answer) toast[answer.tone ?? "error"](answer.error);
-        else
-          toast.error(
-            "No se pudo empezar otra. Revise la conexión e intente de nuevo.",
-          );
-        return;
-      }
+      const answer = await answered(() => restartReceptionAction(form));
+      if (!answer.ok) return;
       const { id, step: reached } = answer.data;
       const at = reached + 1;
       // Its step may come later (the owner was erased): the text waits for it in this tab.
