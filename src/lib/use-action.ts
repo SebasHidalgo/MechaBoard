@@ -24,38 +24,47 @@ export function staleToast() {
   });
 }
 
-// Runs a server action outside a form and toasts its answer (docs/design-system.md).
+type Said<T> = { success?: string | ((data: T) => string) };
+
+/** Runs a server action outside a form and toasts its answer (docs/design-system.md). */
+export async function answered<T>(
+  action: () => Promise<ActionResult<T>>,
+  { success }: Said<T> = {},
+): Promise<ActionResult<T>> {
+  let answer: ActionResult<T>;
+  try {
+    answer = await action();
+    reached();
+  } catch (e) {
+    if (!isNetworkFailure(e)) reached();
+    // Next's redirect goes on; a request that got no answer is a refusal.
+    unstable_rethrow(e);
+    if (isStaleAction(e)) {
+      staleToast();
+      return { ok: false, error: STALE_VERSION, stale: true };
+    }
+    answer = {
+      ok: false,
+      error: isNetworkFailure(e) ? NO_CONNECTION : NO_ANSWER,
+    };
+  }
+  if (answer.ok) {
+    const said = typeof success === "function" ? success(answer.data) : success;
+    if (said) toast.success(said);
+  } else toast[answer.tone ?? "error"](answer.error, { id: answer.error });
+  return answer;
+}
+
+/** The same, with whether it is still on its way. */
 export function useAction<T>(
   action: () => Promise<ActionResult<T>>,
-  { success }: { success?: string | ((data: T) => string) } = {},
+  said?: Said<T>,
 ) {
   const [pending, setPending] = useState(false);
-  const run = async (): Promise<ActionResult<T>> => {
+  const run = async () => {
     setPending(true);
     try {
-      let answer: ActionResult<T>;
-      try {
-        answer = await action();
-        reached();
-      } catch (e) {
-        if (!isNetworkFailure(e)) reached();
-        // Next's redirect goes on; a request that got no answer is a refusal.
-        unstable_rethrow(e);
-        if (isStaleAction(e)) {
-          staleToast();
-          return { ok: false, error: STALE_VERSION, stale: true };
-        }
-        answer = {
-          ok: false,
-          error: isNetworkFailure(e) ? NO_CONNECTION : NO_ANSWER,
-        };
-      }
-      if (answer.ok) {
-        const said =
-          typeof success === "function" ? success(answer.data) : success;
-        if (said) toast.success(said);
-      } else toast[answer.tone ?? "error"](answer.error, { id: answer.error });
-      return answer;
+      return await answered(action, said);
     } finally {
       setPending(false);
     }

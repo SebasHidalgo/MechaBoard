@@ -18,6 +18,7 @@ import { receiveAsOwner } from "../support/received";
 import { hears, liveDoor, presence } from "../support/live";
 import { literal } from "../support/regex";
 import { expect, test } from "../support/test";
+import { toast } from "../support/toasts";
 
 // Step 7, «Fotos» (F2-I; docs/f2.md, R9): the five, a damage's, the extra ones, the send and its retry, what is kept, who sees them, Storage's own refusals.
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
@@ -519,7 +520,18 @@ test("«No se pudieron tomar fotos» and the slots hold each other both ways; it
 
   // A draft's photo is taken out, and its files go with it.
   const frontRow = (await rowsOf(d.id)).find((r) => r.slot === "front")!;
-  await page.getByRole("button", { name: "Quitar la foto: Frente" }).click();
+  // With no connection first: it says so and stays; the next answer takes what was said away.
+  const out = page.getByRole("button", { name: "Quitar la foto: Frente" });
+  const lost = toast(page, "alert", /^No hay conexión/);
+  await page.context().setOffline(true);
+  await out.click();
+  await expect(lost).toBeVisible();
+  await page.context().setOffline(false);
+  await out.click();
+  await expect(
+    toast(page, "status", "Se quitó la foto: Frente."),
+  ).toBeVisible();
+  await expect(lost).toHaveCount(0);
   await expect(frente).toBeVisible();
   await expect
     .poll(async () => {

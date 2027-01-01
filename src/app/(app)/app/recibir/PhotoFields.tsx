@@ -19,7 +19,6 @@ import { FieldError } from "@/components/ui/field-error";
 import { Notice } from "@/components/ui/notice";
 import { PhotoLink, PhotoViewer } from "@/components/ui/photo-viewer";
 import { Textarea } from "@/components/ui/textarea";
-import { toast } from "@/components/ui/toast";
 import {
   EXTRA_PHOTOS_MAX,
   GUIDED,
@@ -31,6 +30,7 @@ import {
   type ShownPhoto,
 } from "@/lib/photos";
 import { PHOTOS_NONE, PHOTOS_REASON_MAX, STEP_PROBLEM } from "@/lib/reception";
+import { answered } from "@/lib/use-action";
 import { useHydrated } from "@/lib/use-hydrated";
 import { cn } from "@/lib/utils";
 import { removePhotoAction } from "./actions";
@@ -182,15 +182,12 @@ export function PhotoFields({
     form.set("shopId", shopId);
     form.set("receptionId", receptionId);
     form.set("photoId", id);
-    const answer = await removePhotoAction(form);
-    if (answer.ok) {
-      forget(list.filter((i) => i.done?.id === id).map((i) => i.key));
-      toast.success(`Se quitó la foto: ${name}.`);
-      fetchAgain();
-      return;
-    }
-    setRemoving((r) => r.filter((x) => x !== id));
-    toast.warning(answer.error);
+    const answer = await answered(() => removePhotoAction(form), {
+      success: `Se quitó la foto: ${name}.`,
+    });
+    if (!answer.ok) return setRemoving((r) => r.filter((x) => x !== id));
+    forget(list.filter((i) => i.done?.id === id).map((i) => i.key));
+    fetchAgain();
   };
 
   const itemOf = (slot: PhotoSlot, zone: string | null = null) =>
