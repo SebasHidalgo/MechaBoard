@@ -18,10 +18,10 @@ export async function codes(to: string): Promise<string[]> {
 
 // The newest code once more than `seen` emails reached the address: counted before the request, or an earlier code is read.
 export async function latestCode(to: string, seen: number): Promise<string> {
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 200; i++) {
     const all = await codes(to);
     if (all.length > seen && all[0]) return all[0];
-    await new Promise((s) => setTimeout(s, 500));
+    await new Promise((s) => setTimeout(s, 100));
   }
   throw new Error("No code email arrived in Mailpit");
 }

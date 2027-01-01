@@ -20,7 +20,9 @@ const job = (name: string) => {
   const next = ci.slice(start + 1).search(/\n {2}[a-z0-9-]+:\n/);
   return next === -1 ? ci.slice(start) : ci.slice(start, start + 1 + next);
 };
-const HEAVY = ["db", "e2e", "auth-e2e-shard"];
+const HEAVY = ["db", "build", "e2e", "auth-e2e-shard"];
+// The two that run the build another job made.
+const ON_BUILD = ["e2e", "auth-e2e-shard"];
 
 describe("the CI workflow", () => {
   it("runs on pull requests, and on pushes to main only", () => {
@@ -36,22 +38,80 @@ describe("the CI workflow", () => {
     );
   });
 
-  it.each(HEAVY)(
-    "%s runs after checks, and only when the change can affect it",
+  // Skipped only on an explicit "false": a missing answer runs everything.
+  it("db runs after checks, and only when the change can affect it", () => {
+    expect(job("db")).toMatch(
+      /\n {4}needs: checks\n {4}if: needs\.checks\.outputs\.code != 'false'\n/,
+    );
+  });
+
+  it.each(["checks", "build"])(
+    "%s tells the jobs after it whether the change touches code",
     (name) => {
-      const text = job(name);
-      expect(text).toMatch(/\n {4}needs: checks\n/);
-      // Skipped only on an explicit "false": a missing answer runs everything.
-      expect(text).toMatch(
-        /\n {4}if: needs\.checks\.outputs\.code != 'false'\n/,
+      expect(job(name)).toMatch(
+        /outputs:\n {6}code: \$\{\{ steps\.changes\.outputs\.code \}\}/,
+      );
+      expect(job(name)).toContain(
+        'run: node tools/ci/changed.mjs "$BASE" >> "$GITHUB_OUTPUT"',
       );
     },
   );
 
-  it("checks tells the others whether the change touches code", () => {
-    expect(job("checks")).toMatch(
-      /outputs:\n {6}code: \$\{\{ steps\.changes\.outputs\.code \}\}/,
-    );
+  // CI-RAPIDO: eleven jobs built the same app.
+  describe("the one build", () => {
+    it("is made once, with the trace check, beside checks", () => {
+      expect(ci.match(/pnpm build\b/g)).toHaveLength(1);
+      expect(job("build")).toMatch(/\n {8}run: pnpm build\n/);
+      expect(job("build")).not.toMatch(/\n {4}needs:/);
+      const { build } = JSON.parse(
+        readFileSync("package.json", "utf8"),
+      ).scripts;
+      expect(build).toMatch(/&& node tools\/build\/check-traces\.mjs$/);
+    });
+
+    it("does nothing after a change to the docs alone", () => {
+      const [, ...after] = job("build")
+        .slice(job("build").indexOf("id: changes"))
+        .split("\n      - ");
+      expect(after.length).toBeGreaterThan(4);
+      for (const step of after)
+        expect(step).toContain("if: steps.changes.outputs.code != 'false'");
+    });
+
+    it("is stamped with its commit, and kept one day without Next's cache", () => {
+      const text = job("build");
+      expect(text).toContain(
+        "run: node tools/ci/built.mjs stamp && tar --zstd -cf build.tar.zst --exclude=.next/cache .next\n",
+      );
+      expect(text).toMatch(
+        /uses: actions\/upload-artifact@[0-9a-f]{40} # v[0-9.]+\n {8}with:\n {10}name: build\n {10}path: build\.tar\.zst\n {10}retention-days: 1\n/,
+      );
+    });
+
+    it.each(ON_BUILD)("%s takes it, and refuses another commit's", (name) => {
+      const text = job(name);
+      expect(text).toMatch(/\n {4}needs: build\n/);
+      expect(text).toMatch(
+        /uses: actions\/download-artifact@[0-9a-f]{40} # v[0-9.]+\n {8}with:\n {10}name: build\n {6}- run: tar --zstd -xf build\.tar\.zst && node tools\/ci\/built\.mjs check\n/,
+      );
+    });
+
+    it("serves the sign-in e2e once its values are the stack's", () => {
+      const config = readFileSync("playwright.auth.config.ts", "utf8");
+      expect(config).toMatch(
+        /process\.env\.CI\s+\? "node tools\/ci\/built\.mjs check"\s+: "pnpm build"/,
+      );
+    });
+
+    // GitHub counts a skipped job as passed: a required check that only waited for the build would let a broken one through.
+    it("broken, turns e2e red: the job runs all the same, and fails at its first step", () => {
+      expect(job("e2e")).toMatch(
+        /\n {4}if: \$\{\{ !cancelled\(\) && needs\.build\.outputs\.code != 'false' \}\}\n/,
+      );
+      expect(job("e2e")).toMatch(
+        /\n {4}steps:\n(?: {6}#.*\n)? {6}- run: test "\$\{\{ needs\.build\.result \}\}" = success\n/,
+      );
+    });
   });
 
   // A job cut off by its time limit still leaves the traces of the tests that failed before (F2-G3).
@@ -73,6 +133,36 @@ describe("the CI workflow", () => {
       expect(job(name)).not.toMatch(/playwright install/);
     },
   );
+
+  // Both wait on the network: the stack starts while the browsers arrive, and its own exit is the step's, kept though bash stops at a failure (CI-RAPIDO).
+  it("starts each part's stack beside its browsers, and waits for it before the tests", () => {
+    const text = job("auth-e2e-shard");
+    const at = (part: string) => {
+      expect(text).toContain(part);
+      return text.indexOf(part);
+    };
+    const order = [
+      at(
+        "run: (node tools/auth/local-stack.mjs && code=0 || code=$?; echo $code > ~/stack.exit) > ~/stack.log 2>&1 &\n",
+      ),
+      at("uses: ./.github/actions/browsers"),
+      at("timeout 300 bash -c 'until [ -s ~/stack.exit ]; do sleep 1; done'"),
+      at('exit "$(cat ~/stack.exit || echo 1)"'),
+      at("playwright test"),
+    ];
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    // apt restarts the services it touches: Docker's would take the stack with it.
+    expect(readFileSync(".github/actions/browsers/action.yml", "utf8")).toMatch(
+      /nrconf\{restart\} = 'l'.*\/etc\/needrestart\/conf\.d\//,
+    );
+  });
+
+  // public.ecr.aws refuses the runners («Data limit exceeded»), and the CLI waited 12 s before the other one (CI-RAPIDO).
+  it("takes the stack's images from the registry that answers the runners", () => {
+    expect(job("auth-e2e-shard")).toMatch(
+      /\n {4}env:\n(?: {6}#.*\n)? {6}SUPABASE_INTERNAL_IMAGE_REGISTRY: ghcr\.io\n/,
+    );
+  });
 
   // On #26 the browsers came from the cache, and WebKit's system packages took the job's 20 minutes.
   describe("the browsers' action", () => {
@@ -172,40 +262,29 @@ describe("the CI workflow", () => {
     });
   });
 
-  // The sign-in e2e runs in parallel shards, each with its own stack (docs/deploy.md §5.10).
-  it("shards the sign-in e2e, every shard running to its end", () => {
+  // The sign-in e2e runs in parallel parts, each with its own stack (docs/deploy.md §5.10).
+  it("cuts the sign-in e2e into parts by time, every part running to its end", () => {
     const shards = job("auth-e2e-shard");
     expect(shards).toMatch(
-      /\n {4}strategy:\n {6}fail-fast: false\n {6}matrix:\n {8}shard: \[1, 2, 3, 4, 5, 6, 7, 8, 9, 10\]\n/,
+      /\n {4}strategy:\n {6}fail-fast: false\n {6}matrix:\n {8}shard: \[1, 2, 3, 4, 5, 6, 7, 8\]\n/,
     );
     expect(shards).toContain(
-      "playwright test -c playwright.auth.config.ts --shard=${{ matrix.shard }}/${{ strategy.job-total }}",
+      "run: node tools/ci/parts.mjs ${{ matrix.shard }}/${{ strategy.job-total }} part.txt\n",
+    );
+    expect(shards).toContain(
+      "run: pnpm exec playwright test -c playwright.auth.config.ts --test-list part.txt\n",
     );
     expect(shards).toMatch(/name: auth-e2e-traces-\$\{\{ matrix\.shard \}\}/);
   });
 
-  // Playwright cuts the shards by count, in the projects' order.
-  it("keeps the two slow wide screens at the ends of the sign-in projects", () => {
-    const config = readFileSync("playwright.auth.config.ts", "utf8");
-    const projects = config.slice(config.indexOf("\n  projects: ["));
-    const names = [...projects.matchAll(/\bname: "([\w-]+)"/g)].map(
-      ([, n]) => n,
-    );
-    expect(names).toHaveLength(5);
-    expect([names[0], names[4]]).toEqual([
-      "desktop-chromium",
-      "desktop-webkit",
-    ]);
-  });
-
-  // The required check keeps its name: it passes only when checks passed and every shard did, or a docs-only change skipped them.
-  it("gathers the shards in the auth-e2e check", () => {
+  // The required check keeps its name: it passes only when the build and every part did, or a docs-only change skipped them.
+  it("gathers the parts in the auth-e2e check", () => {
     const gate = job("auth-e2e");
-    expect(gate).toMatch(/\n {4}needs: \[checks, auth-e2e-shard\]\n/);
+    expect(gate).toMatch(/\n {4}needs: \[build, auth-e2e-shard\]\n/);
     // Even in a cancelled run it reports, red: a required check left skipped would pass.
     expect(gate).toMatch(/\n {4}if: always\(\)\n/);
     expect(gate).toContain(
-      '\n      - run: test "${{ needs.checks.result }}" = success && { test "${{ needs.checks.outputs.code }}" = false || test "${{ needs.auth-e2e-shard.result }}" = success; }\n',
+      '\n      - run: test "${{ needs.build.result }}" = success && { test "${{ needs.build.outputs.code }}" = false || test "${{ needs.auth-e2e-shard.result }}" = success; }\n',
     );
   });
 
@@ -219,7 +298,7 @@ describe("the CI workflow", () => {
     expect(named).toEqual(["auth-e2e-shard"]);
   });
 
-  // Required checks (docs/deploy.md §2.16) must be jobs that always report, or a PR waits forever; a shard reports under its own name.
+  // Required checks (docs/deploy.md §2.16) must be jobs that always report, or a PR waits forever; a shard reports under its own name, and e2e and auth-e2e answer for the build.
   it("names in docs/deploy.md exactly the jobs the workflow runs, as required checks", () => {
     const listed = requiredChecks(readFileSync("docs/deploy.md", "utf8"));
     expect(listed.length).toBeGreaterThan(0);
