@@ -377,10 +377,18 @@ export async function erasureOf(ctx: ShopContext, id: string) {
              max(r.received_at) FILTER (WHERE r.received_at + interval '12 months' > now()) + interval '12 months' AS kept_until
       FROM receptions r WHERE r.customer_id = ${id}::uuid AND r.status <> 'draft'`;
     const order = await openOrderOfCustomer(db, id);
+    const inShop =
+      order &&
+      (await db.workOrder.findUnique({
+        where: { id: order.id },
+        select: { reception: { select: { vehicleId: true } } },
+      }));
     const { kept_until: keptUntil, ...counts } = n;
     return {
       // Their vehicle is in the shop: not erased until it leaves (docs/f3.md, R8).
       ...(order && { order }),
+      // That vehicle, whose signals say it left: its order may be another customer's.
+      vehicleInShop: inShop?.reception.vehicleId,
       id: c.id,
       name: c.name,
       erased: c.erasedAt !== null,

@@ -77,7 +77,7 @@ export default async function Page({
             <LiveRefresh
               topic={topics.customers(ctx.shopId)}
               since={since}
-              ids={[c.id]}
+              ids={c.vehicleInShop ? [c.id, c.vehicleInShop] : [c.id]}
             />
           </>
         }
