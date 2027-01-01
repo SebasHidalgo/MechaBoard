@@ -389,9 +389,9 @@ describe("a customer with a vehicle in the shop is not erased (R8)", () => {
       o.vehicle,
       buyer.customer,
     ]);
-    expect((await erasureOf(shop.ctx.owner, buyer.customer))!.order).toEqual({
-      id: o.order,
-      number: await numberOf(o.reception),
+    expect(await erasureOf(shop.ctx.owner, buyer.customer)).toMatchObject({
+      order: { id: o.order, number: await numberOf(o.reception) },
+      vehicleInShop: o.vehicle,
     });
     expect(await erase(buyer.customer)).toMatchObject({ ok: false });
     await delivered({ vehicle: o.vehicle });
