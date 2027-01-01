@@ -15,7 +15,7 @@ import {
 } from "@/lib/acceptance";
 import { yearOn } from "@/lib/calendar";
 import { NOTICE } from "@/lib/customer-notice";
-import { phoneShown, vehicleLine } from "@/lib/customer-display";
+import { phoneShown } from "@/lib/customer-display";
 import { isCorrectable, type Part, VOID_REASON_MAX } from "@/lib/corrections";
 import { BASE } from "@/lib/form-changes";
 import { phoneE164, plateKey } from "@/lib/normalize";
@@ -76,6 +76,12 @@ import { contactsOf, namesOf } from "../customers/customers";
 import { NotFoundError } from "../customers/errors";
 import { customerEmail } from "../customers/schemas";
 import { revisionOf } from "../revision";
+import {
+  lineOf,
+  ownerAsReceived,
+  type VehicleRow,
+  vehicleSelect,
+} from "./shown";
 
 // Receiving a vehicle (docs/f2.md, R8; F2-F): drafts on the server, a step at a time; the database holds the owner, the number and the trail.
 
@@ -84,29 +90,6 @@ const PLATE_QUERY_MAX = 40;
 // A search's answers: the exact plate and a few that start the same.
 const NEAR = 5;
 
-const vehicleSelect = {
-  id: true,
-  plate: true,
-  noPlate: true,
-  type: true,
-  make: { select: { name: true } },
-  makeOther: true,
-  model: { select: { name: true } },
-  modelOther: true,
-  year: true,
-  color: true,
-  customer: { select: { id: true, name: true, kind: true, erasedAt: true } },
-} as const;
-type VehicleRow = Prisma.VehicleGetPayload<{ select: typeof vehicleSelect }>;
-
-const lineOf = (v: VehicleRow) =>
-  vehicleLine({
-    make: v.make?.name ?? v.makeOther,
-    model: v.model?.name ?? v.modelOther,
-    year: v.year,
-    color: v.color,
-    type: v.type,
-  });
 const vehicleOf = (v: VehicleRow) => ({
   id: v.id,
   plate: v.plate,
@@ -1116,18 +1099,6 @@ export async function voidReception(
     return { ok: true };
   }).catch(laterRefusal);
 }
-
-const snapshotShape = z.object({
-  name: z.string(),
-  kind: z.enum(["person", "company"]),
-});
-// An erased customer's copy is empty (R16): no name.
-const ownerAsReceived = (copy: unknown) => {
-  const read = snapshotShape.safeParse(copy);
-  return read.success
-    ? { name: read.data.name as string | null, kind: read.data.kind }
-    : { name: null, kind: "person" as const };
-};
 
 /** A received or voided reception as recorded (F2-H, F2-H2): every member's (R12), its corrections, why this person may not correct it (null: may) and whether they may void it; contacts only for the roles that see them. */
 export async function receptionById(

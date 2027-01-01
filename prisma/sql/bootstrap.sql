@@ -2680,7 +2680,7 @@ CREATE POLICY reception_estimates_members ON public.reception_estimates
   USING (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) IS NOT NULL);
 -- An erased customer's reception's words (F2-I, R16): the owner and the admin read them until they are 12 months old; the erasure alone writes them.
 GRANT SELECT (shop_id, reception_id, created_at, kept_until, reported, belongings, belongings_note, damages, accepted_by,
-              accepted_email, photos_none_reason, corrections)
+              accepted_email, photos_none_reason, corrections, order_texts)
   ON public.reception_evidence TO app_user;
 DROP POLICY IF EXISTS reception_evidence_managers ON public.reception_evidence;
 CREATE POLICY reception_evidence_managers ON public.reception_evidence

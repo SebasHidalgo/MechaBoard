@@ -133,6 +133,14 @@ export class EstimatePassedError extends Error {
 export class CorrectionClosedError extends Error {
   name = "CorrectionClosedError";
 }
+// An order moved since its page showed it (docs/f3.md): one wins, the other is told who moved it.
+export class OrderMovedError extends Error {
+  name = "OrderMovedError";
+}
+// A delivery no longer reopened: its day over, or its vehicle in another open order (docs/f3.md, R7).
+export class OrderReopenError extends Error {
+  name = "OrderReopenError";
+}
 /** A photo refused by the database (F2-I), in the words the photo's route says. */
 export class PhotoError extends Error {
   constructor(readonly problem: PhotoProblem) {
@@ -218,6 +226,11 @@ const REFUSALS: Record<string, () => Error> = {
   MB054: () => new CatalogDecisionError("exists"),
   MB055: () => new CatalogDecisionError("invalid"),
   MB056: () => new CatalogDecisionError("invalid_make"),
+  // The server checks first (moveOrder): another person, or midnight, a moment before meets the first and the last; only a forged request the other two.
+  MB057: () => new OrderMovedError("order_moved"),
+  MB058: () => new ForbiddenError("order_move"),
+  MB059: () => new ForbiddenError("order_move_not_allowed"),
+  MB060: () => new OrderReopenError("order_reopen_closed"),
   // The database alone counts a person's reloads (docs/forms.md).
   MB035: () => new ReloadLimitError("form_reload_limit"),
   // lock_timeout and statement_timeout (every context, limits.ts), and two saves each waiting for the other.

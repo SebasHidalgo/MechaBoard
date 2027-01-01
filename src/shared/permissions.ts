@@ -1,3 +1,5 @@
+import type { OrderMove } from "./order-moves";
+
 // The map the UI mirrors and the server checks; also app.manages() (docs/tenancy.md, "Roles").
 export const ROLES = ["owner", "admin", "reception", "mechanic"] as const;
 export type Role = (typeof ROLES)[number];
@@ -48,7 +50,9 @@ export type Attempt =
   // The customer's link (R10, F2-J): made, sent and revoked by the roles that see contacts.
   | { action: "sendReceptionLink" }
   // An erased customer's reception's words and photos, kept 12 months (R16, F2-I).
-  | { action: "readEvidence" };
+  | { action: "readEvidence" }
+  // An order's moves (docs/f3.md, R4, R5, R7); in charge, the member the order is assigned to.
+  | { action: "moveOrder"; move: OrderMove; inCharge: boolean };
 
 const manages = (actor: Role, target: Role) => MANAGES[actor].includes(target);
 
@@ -97,6 +101,11 @@ export function can(actor: Role, a: Attempt): boolean {
       );
     case "voidReception":
       return actor === "owner" || actor === "admin";
+    // The approval and the delivery are talked over with the customer: never a mechanic's.
+    case "moveOrder":
+      return actor === "mechanic"
+        ? a.move === "advance" && a.inCharge
+        : a.move !== "reopen" || actor !== "reception";
   }
 }
 
