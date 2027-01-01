@@ -83,6 +83,7 @@ app.invitations_open_per_shop() → integer: sql, immutable, invoker, search_pat
 app.invitations_per_hour() → integer: sql, immutable, invoker, search_path="", owner <owner>
 app.invitations_supersede() → trigger: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.is_admin() → boolean: sql, stable, SECURITY DEFINER, search_path="", owner <owner>
+app.is_bringer(uuid,uuid,text,text) → boolean: sql, stable, invoker, search_path="", owner <owner>
 app.is_member() → boolean: sql, stable, SECURITY DEFINER, search_path="", owner <owner>
 app.job_kind() → text: sql, stable, invoker, search_path="", owner <owner>
 app.link_accept(uuid,uuid,text,text,text,text) → text: plpgsql, volatile, invoker, search_path="", owner <owner>
@@ -120,6 +121,10 @@ app.memberships_log() → trigger: plpgsql, volatile, SECURITY DEFINER, search_p
 app.next_reception_number(uuid) → integer: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.next_revision(integer,integer) → integer: plpgsql, immutable, invoker, search_path="", owner <owner>
 app.notice_due_customers(integer) → integer: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
+app.open_order_of(uuid,uuid,uuid) → uuid: sql, stable, invoker, search_path="", owner <owner>
+app.open_orders(uuid) → integer: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
+app.order_move(order_state,order_state,order_state) → text: sql, stable, invoker, search_path="", owner <owner>
+app.order_move_allowed(role,text,boolean) → boolean: sql, immutable, invoker, search_path="", owner <owner>
 app.pending_invitations() → TABLE(kind text, invitation uuid, shop_name text, invited_role role, expires_at timestamp with time zone): plpgsql, stable, SECURITY DEFINER, search_path="", owner app_onboarding
 app.phone_e164(text) → text: plpgsql, immutable, invoker, search_path="", owner <owner>
 app.phone_line(text) → phone_line: sql, immutable, invoker, search_path="", owner <owner>
@@ -154,6 +159,7 @@ app.reception_receipt(text,text,text,text) → TABLE(shop_name text, shop_phone 
 app.reception_receipt_photo(text,text,uuid,text,text) → text: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.receptions_guard() → trigger: plpgsql, volatile, invoker, search_path="", owner <owner>
 app.receptions_log() → trigger: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
+app.receptions_order() → trigger: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.record_id_check(id_type,text) → void: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.record_invitation_email(uuid,invitation_email_status) → boolean: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.record_shop_invitation_email(uuid,invitation_email_status) → boolean: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
@@ -180,3 +186,4 @@ app.vehicles_log() → trigger: plpgsql, volatile, SECURITY DEFINER, search_path
 app.verified_email() → text: plpgsql, stable, SECURITY DEFINER, search_path="", owner <owner>
 app.was_removed() → boolean: sql, stable, SECURITY DEFINER, search_path="", owner <owner>
 app.without_key(jsonb,text) → jsonb: sql, immutable, invoker, search_path="", owner <owner>
+app.work_order_events_guard() → trigger: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>

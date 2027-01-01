@@ -37,6 +37,7 @@ const reception: CustomerData["receptions"][number] = {
   accepted_by_bringer: false,
   accepted_email: "begona@example.com",
   accepted_at: "2026-12-22T16:00:00Z",
+  order: null,
   terms_version: "1.1",
   terms_text: "El cliente revisó.",
   notice_version: "1.1",

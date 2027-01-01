@@ -295,6 +295,12 @@ column public.vehicles.shop_id: app_user INSERT
 column public.vehicles.type: app_user INSERT, UPDATE
 column public.vehicles.vin: app_user INSERT, UPDATE
 column public.vehicles.year: app_user INSERT, UPDATE
+column public.work_order_events.delivered_to: app_user INSERT
+column public.work_order_events.order_id: app_user INSERT
+column public.work_order_events.reason: app_user INSERT
+column public.work_order_events.revision: app_user INSERT
+column public.work_order_events.shop_id: app_user INSERT
+column public.work_order_events.to_state: app_user INSERT
 function app.aal(): app_operator EXECUTE
 function app.accept_email_invitation(uuid): app_self EXECUTE
 function app.accept_invitation(text,text): app_self EXECUTE
@@ -457,3 +463,5 @@ table public.vehicle_model_types: app_user SELECT
 table public.vehicle_models: app_user SELECT
 table public.vehicle_owners: app_user SELECT
 table public.vehicles: app_user SELECT
+table public.work_order_events: app_user SELECT
+table public.work_orders: app_user SELECT

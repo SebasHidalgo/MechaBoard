@@ -388,6 +388,10 @@ const shopB = {
   vehicleA: randomUUID(),
   idCheck: randomUUID(),
   reception: randomUUID(),
+  // A's reception is of another vehicle: one draft at a time.
+  secondA: randomUUID(),
+  receptionA: randomUUID(),
+  order: randomUUID(),
   photo: randomUUID(),
   // B's link, for its code and its session (F2-J4).
   link: "",
@@ -433,6 +437,23 @@ beforeAll(async () => {
   await owner.query(
     "INSERT INTO receptions (id, shop_id, vehicle_id) VALUES ($1, $2, $3)",
     [shopB.reception, B, shopB.vehicle],
+  );
+  await owner.query(
+    "INSERT INTO vehicles (id, shop_id, customer_id, plate, type) VALUES ($1, $2, $3, $4, 'automobile')",
+    [shopB.secondA, A, shopB.customerA, `ÑC${Date.now() % 10_000_000}`],
+  );
+  await owner.query(
+    "INSERT INTO receptions (id, shop_id, vehicle_id) VALUES ($1, $2, $3)",
+    [shopB.receptionA, A, shopB.secondA],
+  );
+  // B's order, written as the database does when it receives.
+  await owner.query(
+    "INSERT INTO work_orders (id, shop_id, reception_id, since) VALUES ($1, $2, $3, now())",
+    [shopB.order, B, shopB.reception],
+  );
+  await owner.query(
+    "INSERT INTO work_order_events (shop_id, order_id, action, to_state, revision) VALUES ($1, $2, 'created', 'recibido', 1)",
+    [B, shopB.order],
   );
   await owner.query(
     "INSERT INTO reception_conflicts (shop_id, reception_id, profile_id, step, typed) VALUES ($1, $2, $3, 2, '{}')",
@@ -504,9 +525,11 @@ afterAll(async () => {
   await owner.query("DELETE FROM customer_id_checks WHERE id = $1", [
     shopB.idCheck,
   ]);
-  await owner.query("DELETE FROM receptions WHERE id = $1", [shopB.reception]);
+  await owner.query("DELETE FROM receptions WHERE id = ANY($1)", [
+    [shopB.reception, shopB.receptionA],
+  ]);
   await owner.query("DELETE FROM vehicles WHERE id = ANY($1)", [
-    [shopB.vehicle, shopB.vehicleA],
+    [shopB.vehicle, shopB.vehicleA, shopB.secondA],
   ]);
   await owner.query("DELETE FROM customers WHERE id = ANY($1)", [
     [shopB.customer, shopB.customerA],
@@ -541,7 +564,9 @@ type ShopTable = {
     | "receptionLink"
     | "linkCode"
     | "linkSession"
-    | "shopCounter";
+    | "shopCounter"
+    | "workOrder"
+    | "workOrderEvent";
   // A row for shop B that app_user must not be able to write.
   insertForB: () => { sql: string; params: unknown[] };
   // A column app_user may update, so the probe meets RLS rather than a missing grant.
@@ -677,6 +702,20 @@ const SHOP_TABLES: Record<string, ShopTable> = {
   link_sessions: {
     model: "linkSession",
     insertForB: () => sessionRow(B, shopB.link),
+  },
+  work_orders: {
+    model: "workOrder",
+    insertForB: () => ({
+      sql: "INSERT INTO work_orders (shop_id, reception_id, since) VALUES ($1, $2, now())",
+      params: [B, shopB.reception],
+    }),
+  },
+  work_order_events: {
+    model: "workOrderEvent",
+    insertForB: () => ({
+      sql: "INSERT INTO work_order_events (shop_id, order_id, to_state, revision) VALUES ($1, $2, 'diagnostico', 1)",
+      params: [B, shopB.order],
+    }),
   },
   shop_counters: {
     model: "shopCounter",
@@ -866,6 +905,18 @@ const CROSS_SHOP: Record<string, () => { sql: string; params: unknown[] }> = {
     photoRow(A, randomUUID(), shopB.reception),
   "reception_links.reception_id → receptions": () =>
     linkRow(A, shopB.reception),
+  "work_orders.reception_id → receptions": () => ({
+    sql: "INSERT INTO work_orders (shop_id, reception_id, since) VALUES ($1, $2, now())",
+    params: [A, shopB.reception],
+  }),
+  "work_orders.mechanic_id → memberships": () => ({
+    sql: "INSERT INTO work_orders (shop_id, reception_id, since, mechanic_id) VALUES ($1, $2, now(), $3)",
+    params: [A, shopB.receptionA, ownerB],
+  }),
+  "work_order_events.order_id → work_orders": () => ({
+    sql: "INSERT INTO work_order_events (shop_id, order_id, action, to_state, revision) VALUES ($1, $2, 'created', 'recibido', 1)",
+    params: [A, shopB.order],
+  }),
   "link_codes.link_id → reception_links": () => codeRow(A, shopB.link),
   "link_sessions.link_id → reception_links": () => sessionRow(A, shopB.link),
 };

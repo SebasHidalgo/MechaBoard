@@ -25,6 +25,7 @@ import {
 } from "./damage";
 import { inStepOrder, photoName } from "./photos";
 import { readingShown } from "./reception";
+import type { OrderState } from "./tokens";
 
 // An access request's answer (docs/f2.md, R16, F2-K, which lists what it leaves out): a customer's data in the screens' words, as JSON and CSV beside their photos.
 
@@ -112,7 +113,24 @@ export type CustomerData = {
       after: unknown;
       created_at: string;
     }[];
+    // Its order and its history (docs/f3.md, R27); none for a draft, nor one voided before there were orders.
+    order: {
+      state: OrderState;
+      since: string;
+      voided_at: string | null;
+      events: OrderEvent[];
+    } | null;
   }[];
+};
+type OrderEvent = {
+  action: string;
+  from_state: OrderState | null;
+  to_state: OrderState | null;
+  // Null when it was whoever brought the vehicle: another person's name.
+  delivered_to: string | null;
+  delivered_to_bringer: boolean;
+  reason: string | null;
+  created_at: string;
 };
 type Reception = CustomerData["receptions"][number];
 

@@ -41,3 +41,5 @@ vehicle_model_types: rls on, not forced
 vehicle_models: rls on, not forced
 vehicle_owners: rls on, forced
 vehicles: rls on, forced
+work_order_events: rls on, forced
+work_orders: rls on, forced

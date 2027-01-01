@@ -64,6 +64,9 @@ export const REQUIRED_TRIGGERS = [
   "vehicles.vehicles_log",
   "receptions.receptions_guard",
   "receptions.receptions_log",
+  "receptions.receptions_order",
+  "receptions.receptions_order_change",
+  "work_order_events.work_order_events_guard",
   "reception_conflicts.reception_conflicts_guard",
   "reception_photos.reception_photos_guard",
   "reception_links.reception_links_guard",
@@ -73,6 +76,7 @@ export const REQUIRED_TRIGGERS = [
   "vehicles.live_signal",
   "receptions.live_signal",
   "reception_photos.live_signal",
+  "work_orders.live_signal",
   "memberships.live_signal",
   "invitations.live_signal",
   "invitation_emails.live_signal",
@@ -92,6 +96,7 @@ const READ_ONLY_TABLES = [
   "vehicle_model_types",
   "vehicle_models",
   "vehicle_owners",
+  "work_orders",
 ];
 
 // Each contact table's way in, by its function's prefix.

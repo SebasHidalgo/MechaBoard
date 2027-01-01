@@ -2,7 +2,7 @@
 BEGIN;
 
 -- 0. Deploy forward only: where a newer version ran, this one stops first (bootstrap-versions.txt).
-SELECT set_config('app.bootstrap_version', '20270110210000', true);
+SELECT set_config('app.bootstrap_version', '20270110220000', true);
 CREATE SCHEMA IF NOT EXISTS app;
 CREATE TABLE IF NOT EXISTS app.bootstrap_runs (
   version text PRIMARY KEY,
@@ -2226,12 +2226,16 @@ BEGIN
         SELECT v.id FROM public.vehicles v WHERE v.shop_id = NEW.shop_id AND v.customer_id = NEW.id));
     -- Each received reception under 12 months old keeps its words, who accepted and their address, and its corrections' words, for the owner and the admin, until then (F2-I, F2-I2, F2-J4, R16).
     INSERT INTO public.reception_evidence (shop_id, reception_id, kept_until, reported, belongings, belongings_note, damages, accepted_by,
-                                           accepted_email, photos_none_reason, corrections)
+                                           accepted_email, photos_none_reason, corrections, order_texts)
     SELECT r.shop_id, r.id, r.received_at + interval '12 months', r.reported, r.belongings, r.belongings_note, r.damages, r.accepted_by,
            r.accepted_email, r.photos_none_reason,
            coalesce((SELECT jsonb_agg(jsonb_build_object('id', c.id, 'before', c.before, 'after', c.after) ORDER BY c.created_at, c.id)
                      FROM public.reception_corrections c
-                     WHERE c.shop_id = r.shop_id AND c.reception_id = r.id AND c.part IN ('reported', 'damages', 'belongings')), '[]')
+                     WHERE c.shop_id = r.shop_id AND c.reception_id = r.id AND c.part IN ('reported', 'damages', 'belongings')), '[]'),
+           -- Who took the vehicle and why its order moved (docs/f3.md, R27).
+           coalesce((SELECT jsonb_agg(jsonb_build_object('id', e.id, 'delivered_to', e.delivered_to, 'reason', e.reason) ORDER BY e.seq)
+                     FROM public.work_orders o JOIN public.work_order_events e ON e.shop_id = o.shop_id AND e.order_id = o.id
+                     WHERE o.shop_id = r.shop_id AND o.reception_id = r.id AND num_nonnulls(e.delivered_to, e.reason) > 0), '[]')
     FROM public.receptions r
     WHERE r.shop_id = NEW.shop_id AND r.customer_id = NEW.id AND r.status <> 'draft'
       AND r.received_at + interval '12 months' > now()
@@ -2254,6 +2258,11 @@ BEGIN
         phone_before = NULL, phone_after = NULL
     WHERE c.shop_id = NEW.shop_id
       AND c.reception_id IN (SELECT r.id FROM public.receptions r WHERE r.shop_id = NEW.shop_id AND r.customer_id = NEW.id);
+    -- And from their orders' histories (docs/f3.md, R27): what happened, when and by whom stays.
+    UPDATE public.work_order_events e SET delivered_to = NULL, reason = NULL
+    FROM public.work_orders o JOIN public.receptions r ON r.shop_id = o.shop_id AND r.id = o.reception_id
+    WHERE e.shop_id = NEW.shop_id AND o.shop_id = e.shop_id AND o.id = e.order_id AND r.customer_id = NEW.id
+      AND num_nonnulls(e.delivered_to, e.reason) > 0;
   ELSE
     changed := concat_ws(',',
       CASE WHEN NEW.kind IS DISTINCT FROM OLD.kind THEN 'kind' END,
@@ -3002,6 +3011,18 @@ BEGIN
 END
 $$;
 
+-- Whether a name on a reception is that of whoever brought the vehicle, now or before a correction, and not the customer's: someone else, whom the copy handed over never names.
+CREATE OR REPLACE FUNCTION app.is_bringer(shop uuid, reception uuid, person text, customer_name text) RETURNS boolean
+  LANGUAGE sql STABLE SET search_path = ''
+  AS $$
+  SELECT coalesce(app.search_key(person) <> app.search_key(customer_name)
+    AND app.search_key(person) IN (
+      SELECT app.search_key(r.brought_by_name) FROM public.receptions r WHERE r.shop_id = shop AND r.id = reception
+      UNION ALL
+      SELECT app.search_key(n.name) FROM public.reception_corrections x
+      CROSS JOIN LATERAL (VALUES (x.before ->> 'name'), (x.after ->> 'name')) n (name)
+      WHERE x.shop_id = shop AND x.reception_id = reception AND x.part = 'brought_by'), false)
+  $$;
 -- What the shop holds of a customer, to hand over when they ask (R16, F2-K; what it leaves out is in docs/f2.md): the owner's alone (R12), in their shop; nothing once erased. Each one leaves its line in both histories (F2-K2).
 CREATE OR REPLACE FUNCTION app.customer_export(customer uuid) RETURNS jsonb
   LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = ''
@@ -3064,17 +3085,19 @@ BEGIN
             SELECT jsonb_agg(jsonb_build_object('part', x.part, 'before', x.before, 'after', x.after,
                              'phone_before', x.phone_before, 'phone_after', x.phone_after, 'created_at', x.created_at)
                              ORDER BY x.created_at, x.id)
-            FROM public.reception_corrections x WHERE x.shop_id = shop AND x.reception_id = r.id AND x.part <> 'brought_by'), '[]'))
+            FROM public.reception_corrections x WHERE x.shop_id = shop AND x.reception_id = r.id AND x.part <> 'brought_by'), '[]'),
+          -- Its order (docs/f3.md, R27): where it is, and its history; who took the vehicle, unless it is who brought it.
+          'order', (
+            SELECT jsonb_build_object('state', o.state, 'since', o.since, 'voided_at', o.voided_at, 'events', coalesce((
+              SELECT jsonb_agg(jsonb_build_object('action', e.action, 'from_state', e.from_state, 'to_state', e.to_state,
+                               'delivered_to', CASE WHEN NOT app.is_bringer(r.shop_id, r.id, e.delivered_to, c.name) THEN e.delivered_to END,
+                               'delivered_to_bringer', app.is_bringer(r.shop_id, r.id, e.delivered_to, c.name),
+                               'reason', e.reason, 'created_at', e.created_at) ORDER BY e.seq)
+              FROM public.work_order_events e WHERE e.shop_id = o.shop_id AND e.order_id = o.id), '[]'))
+            FROM public.work_orders o WHERE o.shop_id = shop AND o.reception_id = r.id))
           ORDER BY r.received_at NULLS LAST, r.created_at, r.id)
         FROM public.receptions r JOIN public.vehicles v ON v.shop_id = r.shop_id AND v.id = r.vehicle_id
-        CROSS JOIN LATERAL (
-          SELECT coalesce(app.search_key(r.accepted_by) <> app.search_key(c.name)
-            AND app.search_key(r.accepted_by) IN (
-              SELECT app.search_key(r.brought_by_name)
-              UNION ALL
-              SELECT app.search_key(n.name) FROM public.reception_corrections x
-              CROSS JOIN LATERAL (VALUES (x.before ->> 'name'), (x.after ->> 'name')) n (name)
-              WHERE x.shop_id = shop AND x.reception_id = r.id AND x.part = 'brought_by'), false) AS accepted) b
+        CROSS JOIN LATERAL (SELECT app.is_bringer(r.shop_id, r.id, r.accepted_by, c.name) AS accepted) b
         -- One in progress is its vehicle's owner's now, whoever it had when last saved (F2-K2).
         WHERE r.shop_id = shop AND CASE WHEN r.status = 'draft' THEN v.customer_id ELSE r.customer_id END = c.id), '[]'))
     FROM public.customers c
@@ -4548,6 +4571,16 @@ BEGIN
   ELSIF TG_TABLE_NAME = 'reception_links' THEN
     -- Made, revoked (F2-K) or locked by wrong codes (F2-J5): its reception's page shows it.
     PERFORM app.live_send(people, 'reception', NEW.reception_id);
+  ELSIF TG_TABLE_NAME = 'work_orders' THEN
+    -- Moved (docs/f3.md): its reception's pages and its own, and the ones of its vehicle and customer.
+    DECLARE
+      r record;
+    BEGIN
+      SELECT x.id, x.vehicle_id, x.customer_id INTO r FROM public.receptions x WHERE x.shop_id = NEW.shop_id AND x.id = NEW.reception_id;
+      PERFORM app.live_send(people, 'reception', r.id);
+      PERFORM app.live_send(people, 'vehicle', r.vehicle_id);
+      PERFORM app.live_send(people, 'customer', r.customer_id);
+    END;
   ELSIF TG_TABLE_NAME = 'customer_retention' THEN
     -- Noticed, kept or no longer due (R15, F2-K2): the owner's list in Inicio.
     PERFORM app.live_send(people, 'customer', CASE WHEN TG_OP = 'DELETE' THEN OLD.customer_id ELSE NEW.customer_id END);
@@ -4948,6 +4981,190 @@ ALTER FUNCTION app.pending_invitations() OWNER TO app_onboarding;
 ALTER FUNCTION app.accept_email_invitation(uuid) OWNER TO app_onboarding;
 ALTER FUNCTION app.create_profile(text, text, public.role_form) OWNER TO app_onboarding;
 REVOKE CREATE ON SCHEMA app FROM app_onboarding;
+
+-- 21. Work orders (docs/f3.md): born and voided with their reception, moved by adding an event, which the guard checks and applies; nobody writes an order itself.
+GRANT SELECT ON public.work_orders TO app_user;
+DROP POLICY IF EXISTS work_orders_members ON public.work_orders;
+CREATE POLICY work_orders_members ON public.work_orders
+  FOR SELECT TO app_user
+  USING (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) IS NOT NULL);
+-- A move names its order, the state it goes to, the revision its page showed, and who takes the vehicle or why; the rest is the guard's.
+GRANT SELECT, INSERT (shop_id, order_id, to_state, revision, delivered_to, reason) ON public.work_order_events TO app_user;
+DROP POLICY IF EXISTS work_order_events_members ON public.work_order_events;
+CREATE POLICY work_order_events_members ON public.work_order_events
+  FOR SELECT TO app_user
+  USING (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) IS NOT NULL);
+DROP POLICY IF EXISTS work_order_events_move ON public.work_order_events;
+CREATE POLICY work_order_events_move ON public.work_order_events
+  FOR INSERT TO app_user
+  WITH CHECK (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) IS NOT NULL);
+
+-- The move between two states, orderMove's own (src/shared/order-moves.ts; tests/db/order-moves.test.ts holds them alike); null when there is none.
+CREATE OR REPLACE FUNCTION app.order_move(was public.order_state, becomes public.order_state, delivered_from public.order_state) RETURNS text
+  LANGUAGE sql STABLE SET search_path = ''
+  AS $$
+  SELECT CASE
+    WHEN was = 'entregado' THEN CASE WHEN becomes = delivered_from THEN 'reopen' END
+    WHEN becomes = 'entregado' THEN CASE WHEN was = 'listo' THEN 'deliver' ELSE 'early' END
+    WHEN s.goes = s.at + 1 THEN CASE WHEN was = 'aprobacion' THEN 'approve' ELSE 'advance' END
+    WHEN s.goes = s.at - 1 THEN 'back' END
+  FROM (SELECT array_position(enum_range(NULL::public.order_state), was) AS at,
+               array_position(enum_range(NULL::public.order_state), becomes) AS goes) s
+  $$;
+-- Who makes each move, as can()'s moveOrder: the office all but reopening, which is the owner's and the admin's; the mechanic in charge only what goes ahead by hand.
+CREATE OR REPLACE FUNCTION app.order_move_allowed(acting public.role, move text, in_charge boolean) RETURNS boolean
+  LANGUAGE sql IMMUTABLE SET search_path = ''
+  AS $$
+  SELECT coalesce(CASE acting
+    WHEN 'owner' THEN true
+    WHEN 'admin' THEN true
+    WHEN 'reception' THEN move <> 'reopen'
+    WHEN 'mechanic' THEN move = 'advance' AND in_charge END, false)
+  $$;
+
+-- An open order of a vehicle, another than the one given: not delivered nor voided, its customer not erased (docs/f3.md, R7).
+CREATE OR REPLACE FUNCTION app.open_order_of(shop uuid, vehicle uuid, except_order uuid) RETURNS uuid
+  LANGUAGE sql STABLE SET search_path = ''
+  AS $$
+  SELECT o.id FROM public.receptions r
+  JOIN public.work_orders o ON o.shop_id = r.shop_id AND o.reception_id = r.id
+  JOIN public.customers c ON c.shop_id = r.shop_id AND c.id = r.customer_id
+  WHERE r.shop_id = shop AND r.vehicle_id = vehicle AND o.state <> 'entregado' AND o.voided_at IS NULL
+    AND c.erased_at IS NULL AND o.id IS DISTINCT FROM except_order
+  ORDER BY r.received_at DESC LIMIT 1
+  $$;
+
+-- Each event as it is added: who and when are the database's; a move, checked under the order's lock against its page's revision, its role and what it asks, moves the order here and nowhere else.
+CREATE OR REPLACE FUNCTION app.work_order_events_guard() RETURNS trigger
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
+  AS $$
+DECLARE
+  o record;
+  move text;
+  acting public.role := app.actor_role();
+BEGIN
+  NEW.actor_id := coalesce(app.profile_id(), NEW.actor_id);
+  NEW.actor_name := (SELECT p.name FROM public.profiles p WHERE p.id = NEW.actor_id);
+  -- Its birth and its voiding are written by app.open_orders and app.receptions_order alone: no role may name an action.
+  IF NEW.action IS NOT NULL THEN
+    RETURN NEW;
+  END IF;
+  NEW.created_at := now();
+  -- Another shop's: the policy refuses the row, which says nothing of it here.
+  IF app.shop_id() IS NOT NULL AND (NEW.shop_id IS DISTINCT FROM app.shop_id() OR acting IS NULL) THEN
+    RETURN NEW;
+  END IF;
+  -- The customer held before the order, so an erasure under way ends first and misses no text (R27).
+  SELECT r.vehicle_id, c.erased_at IS NOT NULL AS erased INTO o
+  FROM public.work_orders x
+  JOIN public.receptions r ON r.shop_id = x.shop_id AND r.id = x.reception_id
+  JOIN public.customers c ON c.shop_id = r.shop_id AND c.id = r.customer_id
+  WHERE x.shop_id = NEW.shop_id AND x.id = NEW.order_id
+  FOR SHARE OF c;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'order_missing' USING ERRCODE = 'foreign_key_violation', CONSTRAINT = 'work_order_events_shop_id_order_id_fkey';
+  END IF;
+  IF o.erased THEN
+    RAISE EXCEPTION 'customer_erased' USING ERRCODE = 'MB029';
+  END IF;
+  -- A vehicle's reopening and its next receiving one at a time: receiving holds the vehicle too.
+  IF NEW.to_state <> 'entregado' THEN
+    PERFORM 1 FROM public.vehicles v JOIN public.work_orders x ON x.shop_id = v.shop_id AND x.id = NEW.order_id
+    WHERE v.shop_id = NEW.shop_id AND v.id = o.vehicle_id AND x.state = 'entregado' FOR NO KEY UPDATE OF v;
+  END IF;
+  SELECT x.id, x.state, x.since, x.mechanic_id, x.revision, x.delivered_from, x.voided_at, o.vehicle_id INTO o
+  FROM public.work_orders x WHERE x.shop_id = NEW.shop_id AND x.id = NEW.order_id FOR UPDATE;
+  -- Someone moved it since this page showed it: one wins, and the other is told (docs/f3.md, "The moves").
+  IF NEW.revision IS DISTINCT FROM o.revision THEN
+    RAISE EXCEPTION 'order_moved' USING ERRCODE = 'MB057';
+  END IF;
+  move := app.order_move(o.state, NEW.to_state, o.delivered_from);
+  IF move IS NULL OR o.voided_at IS NOT NULL THEN
+    RAISE EXCEPTION 'order_move' USING ERRCODE = 'MB058';
+  END IF;
+  -- The role's, for a member; the database's owner has none.
+  IF app.shop_id() IS NOT NULL AND NOT app.order_move_allowed(acting, move, o.mechanic_id IS NOT DISTINCT FROM app.profile_id()) THEN
+    RAISE EXCEPTION 'order_move_not_allowed' USING ERRCODE = 'MB059';
+  END IF;
+  -- The day it was delivered, in Costa Rica, and never beside another open order of the same vehicle.
+  IF move = 'reopen' AND (app.cr_day(o.since) <> app.cr_day(now()) OR app.open_order_of(NEW.shop_id, o.vehicle_id, o.id) IS NOT NULL) THEN
+    RAISE EXCEPTION 'order_reopen_closed' USING ERRCODE = 'MB060';
+  END IF;
+  NEW.delivered_to := CASE WHEN move IN ('deliver', 'early') THEN nullif(btrim(NEW.delivered_to, E' \t\r\n'), '') END;
+  NEW.reason := CASE WHEN move IN ('early', 'back') THEN nullif(btrim(NEW.reason, E' \t\r\n'), '') END;
+  IF move IN ('deliver', 'early') AND NEW.delivered_to IS NULL THEN
+    RAISE EXCEPTION 'order_delivered_to_missing' USING ERRCODE = 'check_violation', CONSTRAINT = 'work_order_events_delivered_to';
+  END IF;
+  IF move IN ('early', 'back') AND NEW.reason IS NULL THEN
+    RAISE EXCEPTION 'order_reason_missing' USING ERRCODE = 'check_violation', CONSTRAINT = 'work_order_events_reason';
+  END IF;
+  NEW.action := CASE move WHEN 'deliver' THEN 'delivered' WHEN 'early' THEN 'delivered' WHEN 'back' THEN 'sent_back'
+                          WHEN 'reopen' THEN 'reopened' ELSE 'moved' END;
+  NEW.from_state := o.state;
+  NEW.revision := o.revision + 1;
+  UPDATE public.work_orders x
+  SET state = NEW.to_state, since = NEW.created_at, revision = NEW.revision,
+      delivered_from = CASE WHEN NEW.to_state = 'entregado' THEN o.state END
+  WHERE x.shop_id = NEW.shop_id AND x.id = o.id;
+  RETURN NEW;
+END
+$$;
+CREATE OR REPLACE TRIGGER work_order_events_guard BEFORE INSERT ON public.work_order_events
+  FOR EACH ROW EXECUTE FUNCTION app.work_order_events_guard();
+
+-- Opens the order of each received reception without one (or of the one given), dated when it was received; none for a voided one nor an erased customer's. Run again, it finds none (R2).
+CREATE OR REPLACE FUNCTION app.open_orders(only_reception uuid) RETURNS integer
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
+  AS $$
+DECLARE
+  born record;
+  opened integer := 0;
+BEGIN
+  FOR born IN
+    INSERT INTO public.work_orders (shop_id, reception_id, since)
+    SELECT r.shop_id, r.id, r.received_at
+    FROM public.receptions r JOIN public.customers c ON c.shop_id = r.shop_id AND c.id = r.customer_id
+    WHERE r.status = 'received' AND c.erased_at IS NULL AND (only_reception IS NULL OR r.id = only_reception)
+      AND NOT EXISTS (SELECT 1 FROM public.work_orders o WHERE o.shop_id = r.shop_id AND o.reception_id = r.id)
+    ON CONFLICT DO NOTHING
+    RETURNING shop_id, id, reception_id, since
+  LOOP
+    INSERT INTO public.work_order_events (shop_id, order_id, action, to_state, revision, created_at, actor_id)
+    VALUES (born.shop_id, born.id, 'created', 'recibido', 1, born.since,
+            (SELECT e.actor_id FROM public.customer_events e
+             WHERE e.shop_id = born.shop_id AND e.reception_id = born.reception_id AND e.action = 'reception.received' LIMIT 1));
+    opened := opened + 1;
+  END LOOP;
+  RETURN opened;
+END
+$$;
+-- In the transaction that receives or voids a reception, whoever writes it: production's code knows nothing of orders (R2, R8).
+CREATE OR REPLACE FUNCTION app.receptions_order() RETURNS trigger
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
+  AS $$
+BEGIN
+  IF NEW.status = 'received' THEN
+    PERFORM app.open_orders(NEW.id);
+  ELSIF NEW.status = 'voided' THEN
+    WITH ended AS (
+      UPDATE public.work_orders o SET voided_at = NEW.voided_at, revision = o.revision + 1
+      WHERE o.shop_id = NEW.shop_id AND o.reception_id = NEW.id AND o.voided_at IS NULL
+      RETURNING o.shop_id, o.id, o.state, o.revision)
+    INSERT INTO public.work_order_events (shop_id, order_id, action, from_state, revision)
+    SELECT e.shop_id, e.id, 'voided', e.state, e.revision FROM ended e;
+  END IF;
+  RETURN NULL;
+END
+$$;
+CREATE OR REPLACE TRIGGER receptions_order AFTER INSERT ON public.receptions
+  FOR EACH ROW WHEN (NEW.status <> 'draft') EXECUTE FUNCTION app.receptions_order();
+CREATE OR REPLACE TRIGGER receptions_order_change AFTER UPDATE ON public.receptions
+  FOR EACH ROW WHEN (OLD.status IS DISTINCT FROM NEW.status) EXECUTE FUNCTION app.receptions_order();
+-- A voiding is its reception's signal already.
+CREATE OR REPLACE TRIGGER live_signal AFTER UPDATE ON public.work_orders
+  FOR EACH ROW WHEN (OLD.voided_at IS NOT DISTINCT FROM NEW.voided_at) EXECUTE FUNCTION app.live_signal();
+-- The receptions from before, and any received between the migration and here: the triggers above hold receptions' writers until this commits, so none falls between (docs/deploy.md §5.1).
+SELECT app.open_orders(NULL);
 
 -- Each role runs only the helpers its policies and guards use, and its own jobs; mechaboard_runtime none.
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA app

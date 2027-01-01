@@ -3,10 +3,13 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import pg from "pg";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { findProblems } from "../../tools/db/rls-rules.mjs";
 import { pnpm } from "../../tools/pnpm.mjs";
+import { receiveAsOwner } from "../support/received";
+import { draftOf, orderOf } from "./support/orders";
 import { newProfile } from "./support/profiles";
+import { teamShop } from "./support/team";
 
 // bootstrap.sql runs as the deploy runs it (prisma db execute), on the local test database only.
 const url = process.env.DIRECT_URL!;
@@ -194,6 +197,57 @@ describe("bootstrap.sql", () => {
       await pool.query(`DROP TABLE IF EXISTS ${probe}`);
     }
   }, 60_000);
+
+  // The seconds between F3-A's migration and its bootstrap (docs/f3.md, R2): no trigger yet, and the app in production receives.
+  it("gives its order to a reception received before it, and to one still being received when it starts", async () => {
+    const shop = await teamShop("Ventana");
+    const [early, late] = [
+      await draftOf(pool, shop.shopId),
+      await draftOf(pool, shop.shopId),
+    ];
+    await pool.query("DROP TRIGGER receptions_order_change ON receptions");
+    const c = await pool.connect();
+    const deploy = new pg.Client({ connectionString: url });
+    await deploy.connect();
+    try {
+      const set = { set: "damages = '[]'" };
+      await receiveAsOwner(pool, "id = $1", [early.reception], set);
+      await c.query("BEGIN");
+      await receiveAsOwner(c, "id = $1", [late.reception], set);
+      const pid = (await deploy.query("SELECT pg_backend_pid() AS pid")).rows[0]
+        .pid as number;
+      const done = deploy.query(
+        readFileSync("prisma/sql/bootstrap.sql", "utf8"),
+      );
+      await vi.waitFor(
+        async () =>
+          expect(
+            (
+              await pool.query(
+                "SELECT cardinality(pg_blocking_pids($1)) AS n",
+                [pid],
+              )
+            ).rows[0].n,
+          ).toBeGreaterThan(0),
+        { timeout: 30_000, interval: 50 },
+      );
+      await c.query("COMMIT");
+      await done;
+      for (const d of [early, late])
+        expect(await orderOf(pool, d.reception)).toMatchObject({
+          state: "recibido",
+          revision: 1,
+        });
+    } finally {
+      await c.query("ROLLBACK");
+      c.release();
+      await deploy.end();
+      expect(bootstrap(readFileSync("prisma/sql/bootstrap.sql", "utf8"))).toBe(
+        0,
+      );
+      await shop.cleanUp();
+    }
+  }, 90_000);
 
   // A profile whose Auth user went while the link had no trigger (a failed deploy's window) is never left behind.
   it("stops, applying nothing, while a profile has no Auth user", async () => {
