@@ -3,7 +3,7 @@
 import { ArrowLeft, ArrowRight } from "@phosphor-icons/react/dist/ssr";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useState, useTransition } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Notice } from "@/components/ui/notice";
@@ -27,8 +27,6 @@ import {
   shownValue,
   STEP_FIELDS,
 } from "@/lib/step-values";
-import { answered } from "@/lib/use-action";
-import { useAsksToLeave } from "@/lib/use-asks-to-leave";
 import { ActionBar } from "./ActionBar";
 import { restartReceptionAction } from "./actions";
 import { carryTyped, heardLate, heldTyped } from "./carried";
@@ -58,10 +56,6 @@ export function ReceptionGone({
     const kept = STEP_FIELDS[step].some((f) => t.values[f].trim());
     return !kept || sameStep(step, t.values, t.saved) ? null : { ...t, step };
   });
-  // The text is in this tab's memory alone: «Recargar» after a deploy, or a closed tab, asks first.
-  useAsksToLeave(!!typed);
-  // Its first send's token stays until a draft is opened (docs/forms.md): that draft's own signal draws this page again, with another.
-  const sentToken = useRef<string>(undefined);
   // This page says what happened: the step's last refusal is about nothing here.
   useEffect(() => toast.dismiss("recepcion"), []);
   // Nothing typed: Recibir says it is gone, or the received reception shows itself.
@@ -141,10 +135,16 @@ export function ReceptionGone({
       form.set("shopId", shopId);
       form.set("vehicleId", typed.vehicleId);
       form.set("step", String(step));
-      form.set("formToken", (sentToken.current ??= formToken));
-      const answer = await answered(() => restartReceptionAction(form));
-      if (!answer.ok) return;
-      sentToken.current = undefined;
+      form.set("formToken", formToken);
+      const answer = await restartReceptionAction(form).catch(() => null);
+      if (!answer?.ok) {
+        if (answer) toast[answer.tone ?? "error"](answer.error);
+        else
+          toast.error(
+            "No se pudo empezar otra. Revise la conexión e intente de nuevo.",
+          );
+        return;
+      }
       const { id, step: reached } = answer.data;
       const at = reached + 1;
       // Its step may come later (the owner was erased): the text waits for it in this tab.

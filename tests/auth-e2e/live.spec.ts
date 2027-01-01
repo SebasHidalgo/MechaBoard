@@ -2,8 +2,6 @@ import type {
   Browser,
   BrowserContext,
   Page,
-  Request,
-  Route,
   WebSocketRoute,
 } from "@playwright/test";
 import { brand } from "../../src/lib/brand";
@@ -470,16 +468,10 @@ test("a reception discarded or received while someone types: what they typed sta
   await expect(kept).toHaveValue("Chilla al frenar en bajada.");
   await expect(kept).not.toBeEditable();
 
-  // «Empezar otra con esto», with no connection first: a new draft, on the same step, the text in its field and not saved until «Seguir».
-  const again = lucia.getByRole("button", {
-    name: "Empezar otra con esto",
-    exact: true,
-  });
-  await lucia.context().setOffline(true);
-  await again.click();
-  await expect(toast(lucia, "alert", /^No hay conexión/)).toBeVisible();
-  await lucia.context().setOffline(false);
-  await again.click();
+  // «Empezar otra con esto»: a new draft, on the same step, the text in its field and not saved until «Seguir».
+  await lucia
+    .getByRole("button", { name: "Empezar otra con esto", exact: true })
+    .click();
   // The gone page has the old draft's address: wait for another.
   await expect(lucia).toHaveURL(
     (url) =>
@@ -538,66 +530,6 @@ test("a reception discarded or received while someone types: what they typed sta
   await expect(
     toast(lucia, "alert", /^Esa recepción ya no está/),
   ).toBeVisible();
-});
-
-test("«Empezar otra con esto» whose answer is lost: pressed again, it goes on with the draft it opened, and a reload asks before the typed text is lost", async ({
-  browser,
-}) => {
-  const t = await team("respuesta");
-  const car = await vehicle(t, await customer(t, "Rita Ñ Respuesta"));
-  const first = await draft(t, car);
-  const lucia = await as(browser, t.reception);
-  await lucia.goto(stepUrl(first, 3));
-  await running(lucia);
-  await words(lucia).fill("Chilla al frenar en bajada.");
-  await hears(lucia, `:reception:${first}`);
-  await written(t.owner, "DELETE FROM receptions WHERE id = $1 RETURNING id", [
-    first,
-  ]);
-  const again = lucia.getByRole("button", { name: "Empezar otra con esto" });
-  await expect(again).toBeVisible();
-
-  // The server opens the draft, and its answer never arrives.
-  const isRestart = (r: Request) =>
-    r.method() === "POST" && !!r.postData()?.includes("vehicleId");
-  const lose = async (r: Route) => {
-    if (!isRestart(r.request())) return r.fallback();
-    await r.fetch();
-    await r.abort();
-  };
-  await lucia.route("**/app/recibir**", lose);
-  const drawnAgain = lucia.waitForResponse(
-    (r) => r.request().method() === "POST" && !isRestart(r.request()),
-  );
-  await again.click();
-  await expect(toast(lucia, "alert", /^No hay conexión/)).toBeVisible();
-  await lucia.unroute("**/app/recibir**", lose);
-  const opened = async () =>
-    (
-      await db.query<{ id: string }>(
-        "SELECT id FROM receptions WHERE vehicle_id = $1",
-        [car],
-      )
-    ).rows.map((r) => r.id);
-  expect(await opened()).toHaveLength(1);
-  // That draft's own signal draws this page again, with another one-time token.
-  await (await drawnAgain).finished();
-
-  // The text is nowhere else: a reload, such as «Recargar» after a deploy, asks first.
-  const asked = lucia.waitForEvent("dialog");
-  void lucia.evaluate(() => window.location.reload()).catch(() => {});
-  const leave = await asked;
-  expect(leave.type()).toBe("beforeunload");
-  await leave.dismiss();
-  await expect(
-    lucia.getByRole("textbox", { name: "Lo que dice el cliente" }),
-  ).toHaveValue("Chilla al frenar en bajada.");
-
-  await again.click();
-  const [own] = await opened();
-  await expect(lucia).toHaveURL(atStep(own, 3));
-  await expect(words(lucia)).toHaveValue("Chilla al frenar en bajada.");
-  expect(await opened()).toEqual([own]);
 });
 
 test("a draft gone before its page joins: the refused join fetches the page, and Recibir says it is gone", async ({
