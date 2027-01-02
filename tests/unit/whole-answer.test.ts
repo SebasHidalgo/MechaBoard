@@ -30,6 +30,27 @@ describe("a live fetch's answer", () => {
     const fetch = wholeAnswers(vi.fn(async () => cut()));
     await expect(fetch("/app", live)).rejects.toThrow(TypeError);
   });
+  it.each([
+    ["never comes", () => new Promise<Response>(() => {})],
+    ["stops halfway", async () => new Response(new ReadableStream())],
+  ])("is given up, as no connection, when it %s", async (_, silent) => {
+    // As a browser's fetch: its signal ends the wait and the body.
+    const own: typeof window.fetch = (_input, init) =>
+      new Promise((done, failed) => {
+        const signal = init!.signal!;
+        signal.addEventListener("abort", () => failed(signal.reason));
+        void silent().then((answer) => {
+          const body = new ReadableStream({
+            start: (c) =>
+              signal.addEventListener("abort", () => c.error(signal.reason)),
+          });
+          done(new Response(body, answer));
+        });
+      });
+    await expect(wholeAnswers(own, 50)("/app", live)).rejects.toThrow(
+      TypeError,
+    );
+  });
   it("is given whole, as it came", async () => {
     const own = new Response("all of it", { headers: { a: "b" } });
     const answer = await wholeAnswers(vi.fn(async () => own))("/app", live);

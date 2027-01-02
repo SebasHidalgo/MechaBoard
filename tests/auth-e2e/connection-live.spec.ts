@@ -109,6 +109,27 @@ test("a form keeps what was being written, and then says what someone else saved
   expect(errors).toEqual([]);
 });
 
+test("a save pressed while a live fetch has gone silent goes out once that one is given up", async ({
+  browser,
+}) => {
+  const t = await forms.team("corte-g");
+  const f = EDIT_FORMS[0];
+  const it = await f.arrange(forms, t);
+  const page = await as(browser, t[f.me].email);
+  await page.goto(it.href);
+  await running(page);
+  await hears(page, f.topic(t));
+  await f.field(page).fill(f.mine);
+
+  const silent = line.set("held");
+  await nudge(forms.db, t[f.me].id);
+  await silent;
+  await page.getByRole("button", { name: f.save, exact: true }).click();
+  await expect
+    .poll(it.now, { timeout: 40_000 })
+    .toMatchObject({ notes: f.mine });
+});
+
 test("changing shop and signing out halfway through a live fetch's answer never show the error page", async ({
   browser,
 }) => {

@@ -7,12 +7,21 @@ const isLiveFetch = (init?: RequestInit) =>
   [...init.body.keys()].length === 1 &&
   init.body.get("0") === ONLY_AN_EMPTY_FORM;
 
+// A connection gone silent: given up by then, so a person's own save behind it goes out.
+const LIMIT_MS = 20_000;
+
 /** A live fetch's answer reaches the page whole or not at all (docs/realtime.md, "An answer cut short"). */
 export const wholeAnswers =
-  (fetch: typeof window.fetch): typeof window.fetch =>
+  (fetch: typeof window.fetch, limit = LIMIT_MS): typeof window.fetch =>
   async (input, init) => {
-    const answer = await fetch(input, init);
-    // Cut short, this refuses as a request that never got there.
-    if (isLiveFetch(init)) await answer.clone().arrayBuffer();
-    return answer;
+    if (!isLiveFetch(init)) return fetch(input, init);
+    const signal = AbortSignal.timeout(limit);
+    try {
+      const answer = await fetch(input, { ...init, signal });
+      await answer.clone().arrayBuffer();
+      return answer;
+    } catch (e) {
+      // As a request that never got there.
+      throw signal.aborted ? new TypeError("Too late", { cause: e }) : e;
+    }
   };
