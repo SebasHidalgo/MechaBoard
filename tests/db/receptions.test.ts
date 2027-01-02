@@ -6,6 +6,7 @@ import { as } from "./support/contexts";
 import { ANSWERED, receiveAsOwner } from "../support/received";
 import { teamShop } from "./support/team";
 import { mobile, plateOf, serial } from "../support/unique";
+import { delivered } from "../support/delivered";
 
 // The receptions table (docs/f2.md, F2-F): drafts step by step, the owner rule, roles, the number on receiving, the trail, erasure and expiry.
 
@@ -753,6 +754,7 @@ describe("erasing the customer", () => {
       d.customer,
     ]);
     await receive(done.id);
+    await delivered({ customer: d.customer });
     await as(
       "app_user",
       ctx(shop, "owner"),
@@ -812,6 +814,7 @@ describe("erasing the customer", () => {
     if (typeof estimated === "string") throw new Error(estimated);
     const received = await row(d.id);
     expect(received.promised_at).not.toBeNull();
+    await delivered({ customer: d.customer });
     await as(
       "app_user",
       ctx(shop, "owner"),
@@ -887,13 +890,15 @@ describe("erasing the customer", () => {
 describe("an erased customer's evidence (F2-I, R16)", () => {
   const EVIDENCE =
     "SELECT reception_id, kept_until, reported, belongings, belongings_note, damages, accepted_by FROM reception_evidence WHERE reception_id = $1";
-  const erase = (customerId: string) =>
-    as(
+  const erase = async (customerId: string) => {
+    await delivered({ customer: customerId });
+    return as(
       "app_user",
       ctx(shop, "owner"),
       "UPDATE customers SET erased_at = now() WHERE id = $1",
       [customerId],
     );
+  };
   // Received at the counter with a word of its own in each free text.
   async function worded(token: string) {
     const d = await draft();

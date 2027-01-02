@@ -2,7 +2,7 @@
 BEGIN;
 
 -- 0. Deploy forward only: where a newer version ran, this one stops first (bootstrap-versions.txt).
-SELECT set_config('app.bootstrap_version', '20270110220000', true);
+SELECT set_config('app.bootstrap_version', '20270110230000', true);
 CREATE SCHEMA IF NOT EXISTS app;
 CREATE TABLE IF NOT EXISTS app.bootstrap_runs (
   version text PRIMARY KEY,
@@ -2098,10 +2098,33 @@ BEGIN
 END
 $$;
 
+-- The latest open order of a customer's (docs/f3.md, R8), received for them or of a vehicle that is theirs now: they are not erased until it leaves.
+CREATE OR REPLACE FUNCTION app.open_order_of_customer(shop uuid, customer uuid) RETURNS uuid
+  LANGUAGE sql STABLE SET search_path = ''
+  AS $$
+  SELECT o.id FROM (
+    SELECT r.id, r.customer_id FROM public.receptions r WHERE r.shop_id = shop AND r.customer_id = customer
+    UNION
+    SELECT r.id, r.customer_id FROM public.vehicles v JOIN public.receptions r ON r.shop_id = v.shop_id AND r.vehicle_id = v.id
+    WHERE v.shop_id = shop AND v.customer_id = customer) x
+  JOIN public.work_orders o ON o.shop_id = shop AND o.reception_id = x.id
+  JOIN public.customers c ON c.shop_id = shop AND c.id = x.customer_id
+  WHERE o.state <> 'entregado' AND o.voided_at IS NULL AND c.erased_at IS NULL
+  ORDER BY o.since DESC LIMIT 1
+  $$;
+-- OT-0142: an order as a refusal names it, by its reception's number.
+CREATE OR REPLACE FUNCTION app.order_name(work_order uuid) RETURNS text
+  LANGUAGE sql STABLE SET search_path = ''
+  AS $$
+  SELECT 'OT-' || lpad(r.number::text, greatest(4, length(r.number::text)), '0') FROM public.work_orders o
+  JOIN public.receptions r ON r.shop_id = o.shop_id AND r.id = o.reception_id WHERE o.id = work_order
+  $$;
 -- As the caller: normalizes, dates, and lets only an owner erase; an erased customer never changes (amendment 3).
 CREATE OR REPLACE FUNCTION app.customers_guard() RETURNS trigger
   LANGUAGE plpgsql SET search_path = ''
   AS $$
+DECLARE
+  in_shop uuid;
 BEGIN
   IF TG_OP = 'UPDATE' THEN
     IF OLD.erased_at IS NOT NULL THEN
@@ -2112,6 +2135,11 @@ BEGIN
     IF NEW.erased_at IS NOT NULL THEN
       IF current_user = 'app_user' AND app.actor_role() IS DISTINCT FROM 'owner' THEN
         RAISE EXCEPTION 'customer_erase_not_allowed' USING ERRCODE = 'MB028';
+      END IF;
+      -- Never with a vehicle in the shop (docs/f3.md, R8): the row is held, so none is received meanwhile.
+      in_shop := app.open_order_of_customer(OLD.shop_id, OLD.id);
+      IF in_shop IS NOT NULL THEN
+        RAISE EXCEPTION 'customer_in_shop' USING ERRCODE = 'MB063', DETAIL = app.order_name(in_shop);
       END IF;
       -- Every personal column goes; receptions' copies go in customers_log.
       NEW.erased_at := now();
@@ -3112,7 +3140,7 @@ BEGIN
 END
 $$;
 
--- A customer's data ends with time (R15, F2-K2). Due: 5 years since their last reception, a voided one too, or since they were added with none; never with one in progress.
+-- A customer's data ends with time (R15, F2-K2). Due: 5 years since their last reception, a voided one too, or since they were added with none; never with one in progress, nor with a vehicle in the shop (docs/f3.md, R8).
 CREATE OR REPLACE FUNCTION app.customer_due(shop uuid, customer uuid) RETURNS boolean
   LANGUAGE sql STABLE SET search_path = ''
   AS $$
@@ -3123,7 +3151,8 @@ CREATE OR REPLACE FUNCTION app.customer_due(shop uuid, customer uuid) RETURNS bo
                       WHERE r.shop_id = c.shop_id AND r.customer_id = c.id
                         AND (r.status = 'draft' OR r.received_at > now() - interval '5 years'))
       AND NOT EXISTS (SELECT 1 FROM public.vehicles v JOIN public.receptions r ON r.shop_id = v.shop_id AND r.vehicle_id = v.id
-                      WHERE v.shop_id = c.shop_id AND v.customer_id = c.id AND r.status = 'draft'))
+                      WHERE v.shop_id = c.shop_id AND v.customer_id = c.id AND r.status = 'draft')
+      AND app.open_order_of_customer(c.shop_id, c.id) IS NULL)
   $$;
 -- The owner's alone (R12): the list in Inicio, and «Conservar» on one noticed.
 GRANT SELECT (shop_id, customer_id, noticed_at, kept_until), UPDATE (kept_until) ON public.customer_retention TO app_user;
@@ -3187,6 +3216,12 @@ BEGIN
                         AND (r.status = 'draft' OR r.received_at > now() - interval '5 years'))
       AND NOT EXISTS (SELECT 1 FROM public.vehicles v JOIN public.receptions r ON r.shop_id = v.shop_id AND r.vehicle_id = v.id
                       WHERE v.shop_id = c.shop_id AND v.customer_id = c.id AND r.status = 'draft')
+      AND NOT EXISTS (SELECT 1 FROM public.receptions r JOIN public.work_orders o ON o.shop_id = r.shop_id AND o.reception_id = r.id
+                      WHERE r.shop_id = c.shop_id AND r.customer_id = c.id AND o.state <> 'entregado' AND o.voided_at IS NULL)
+      AND NOT EXISTS (SELECT 1 FROM public.vehicles v JOIN public.receptions r ON r.shop_id = v.shop_id AND r.vehicle_id = v.id
+                      JOIN public.work_orders o ON o.shop_id = r.shop_id AND o.reception_id = r.id
+                      JOIN public.customers b ON b.shop_id = r.shop_id AND b.id = r.customer_id
+                      WHERE v.shop_id = c.shop_id AND v.customer_id = c.id AND o.state <> 'entregado' AND o.voided_at IS NULL AND b.erased_at IS NULL)
     ORDER BY c.created_at, c.id LIMIT most) x
   WHERE app.customer_due(x.shop_id, x.id)
   ON CONFLICT (shop_id, customer_id) DO UPDATE SET noticed_at = now(), kept_until = NULL;
@@ -3451,6 +3486,8 @@ DECLARE
   -- The steps whose answers this save must hold: none for a move, all for receiving.
   due integer;
   reason text;
+  -- The order its vehicle is in the shop with.
+  in_shop uuid;
 BEGIN
   IF TG_OP = 'UPDATE' THEN
     NEW.vehicle_id := OLD.vehicle_id;
@@ -3614,6 +3651,16 @@ BEGIN
   -- A draft's save or receiving and its photos' sends one at a time (app.hold_reception), so neither misses the other.
   IF TG_OP = 'UPDATE' THEN
     PERFORM app.hold_reception(NEW.id);
+  END IF;
+  -- Receiving holds the vehicle, then whoever owns it once held: neither a delivery reopened nor an erasure slips in between (docs/f3.md, R7, R8).
+  IF NEW.status <> 'draft' THEN
+    PERFORM 1 FROM public.vehicles v WHERE v.shop_id = NEW.shop_id AND v.id = NEW.vehicle_id FOR SHARE;
+    PERFORM 1 FROM public.customers c WHERE c.shop_id = NEW.shop_id
+      AND c.id = (SELECT v.customer_id FROM public.vehicles v WHERE v.shop_id = NEW.shop_id AND v.id = NEW.vehicle_id) FOR SHARE;
+    in_shop := app.open_order_of(NEW.shop_id, NEW.vehicle_id, NULL);
+    IF in_shop IS NOT NULL THEN
+      RAISE EXCEPTION 'vehicle_in_shop' USING ERRCODE = 'MB061', DETAIL = app.order_name(in_shop);
+    END IF;
   END IF;
   SELECT v.customer_id, c.erased_at IS NOT NULL, v.plate, v.type INTO owner_id, erased, car_plate, car_type
   FROM public.vehicles v JOIN public.customers c ON c.shop_id = v.shop_id AND c.id = v.customer_id
@@ -5031,7 +5078,7 @@ CREATE OR REPLACE FUNCTION app.open_order_of(shop uuid, vehicle uuid, except_ord
   JOIN public.customers c ON c.shop_id = r.shop_id AND c.id = r.customer_id
   WHERE r.shop_id = shop AND r.vehicle_id = vehicle AND o.state <> 'entregado' AND o.voided_at IS NULL
     AND c.erased_at IS NULL AND o.id IS DISTINCT FROM except_order
-  ORDER BY r.received_at DESC LIMIT 1
+  ORDER BY o.since DESC LIMIT 1
   $$;
 
 -- Each event as it is added: who and when are the database's; a move, checked under the order's lock against its page's revision, its role and what it asks, moves the order here and nowhere else.
@@ -5140,7 +5187,7 @@ BEGIN
   RETURN opened;
 END
 $$;
--- In the transaction that receives or voids a reception, whoever writes it: production's code knows nothing of orders (R2, R8).
+-- In the transaction that receives or voids a reception, whoever writes it: the code that receives or voids names no order (R2, R8).
 CREATE OR REPLACE FUNCTION app.receptions_order() RETURNS trigger
   LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
   AS $$
@@ -5148,6 +5195,11 @@ BEGIN
   IF NEW.status = 'received' THEN
     PERFORM app.open_orders(NEW.id);
   ELSIF NEW.status = 'voided' THEN
+    -- A delivered one is never voided: the vehicle left, and the visit happened (R8). Held, so a delivery under way ends first.
+    PERFORM 1 FROM public.work_orders o WHERE o.shop_id = NEW.shop_id AND o.reception_id = NEW.id FOR UPDATE;
+    IF EXISTS (SELECT 1 FROM public.work_orders o WHERE o.shop_id = NEW.shop_id AND o.reception_id = NEW.id AND o.state = 'entregado') THEN
+      RAISE EXCEPTION 'order_delivered' USING ERRCODE = 'MB062';
+    END IF;
     WITH ended AS (
       UPDATE public.work_orders o SET voided_at = NEW.voided_at, revision = o.revision + 1
       WHERE o.shop_id = NEW.shop_id AND o.reception_id = NEW.id AND o.voided_at IS NULL
@@ -5209,11 +5261,11 @@ GRANT EXECUTE ON FUNCTION app.strip_separators(text), app.plate_key(text, boolea
   app.phone_line(text), app.id_number_key(public.id_type, text), app.search_key(text),
   app.record_id_check(public.id_type, text), app.id_checks_from(), app.customer_contacts(uuid[]),
   app.customer_conflicts(text, public.id_type, text, uuid), app.customer_email_twins(text, uuid), app.customer_due(uuid, uuid),
-  app.search_customers(text, boolean, boolean) TO app_user;
+  app.search_customers(text, boolean, boolean), app.open_order_of_customer(uuid, uuid), app.order_name(uuid) TO app_user;
 -- Receptions (section 18): the number, which refuses any caller but the guard, and the phone of whoever brought one in.
 GRANT EXECUTE ON FUNCTION app.next_reception_number(uuid), app.damage_drawing(public.vehicle_type), app.damage_zones(text),
   app.damage_kinds(text, text), app.marked_kinds(jsonb, text), app.damages_ok(text, jsonb, jsonb), app.belonging_items(), app.belongings_ok(jsonb), app.without_key(jsonb, text),
-  app.cr_day(timestamptz), app.hold_reception(uuid) TO app_user;
+  app.cr_day(timestamptz), app.hold_reception(uuid), app.open_order_of(uuid, uuid, uuid) TO app_user;
 GRANT EXECUTE ON FUNCTION app.reception_contacts(uuid[]), app.correction_contacts(uuid[]), app.customer_export(uuid),
   app.photo_seen(uuid, uuid), app.photo_kept(uuid, uuid), app.customer_has_email(uuid, uuid) TO app_user;
 -- Live updates (section 19): Realtime's check runs as the JWT's role, authenticated; the Data API's roles run nothing else of ours.

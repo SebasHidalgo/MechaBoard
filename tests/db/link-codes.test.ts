@@ -23,6 +23,7 @@ import {
 } from "./support/link-session";
 import { teamShop } from "./support/team";
 import { mobile, plateOf } from "../support/unique";
+import { delivered } from "../support/delivered";
 
 // The link's own layer (docs/f2.md, R10, F2-J4): a code by email before the customer's page, then a 30-minute session; the database holds every rule.
 
@@ -435,13 +436,15 @@ describe("a session", () => {
     > = {
       replaced: (p) => linkOf(shop, p.id),
       voided: (p) => voided(p.id),
-      erased: (p) =>
-        as(
+      erased: async (p) => {
+        await delivered({ customer: p.customer });
+        return as(
           "app_user",
           ctx(shop, "owner"),
           "UPDATE customers SET erased_at = now() WHERE id = $1 RETURNING id",
           [p.customer],
-        ),
+        );
+      },
       address: (p) => emailSet(p.customer, "nueva@example.com"),
       "address, then the one before again": async (p) => {
         await emailSet(p.customer, "nueva@example.com");
@@ -893,6 +896,7 @@ describe("«Acepto» within a session", () => {
     const s = await sessionOn(p.token);
     expect(await accept(p.token, s, await seenOf(p.id))).toBe("aceptada");
     await codeFor(p.token).catch(() => null);
+    await delivered({ customer: p.customer });
     const e = await as(
       "app_user",
       ctx(shop, "owner"),
