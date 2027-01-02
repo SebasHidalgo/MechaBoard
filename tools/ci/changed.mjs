@@ -8,8 +8,8 @@ const DOCS_ONLY = [/\.md$/i, /^docs\//, /^\.claude\//];
 export const touchesCode = (files) =>
   files.some((f) => !DOCS_ONLY.some((r) => r.test(f)));
 
-// When the base is unknown or unreachable, everything runs.
-function changedSince(base) {
+/** The files changed since a commit; null when it is unknown or unreachable: then everything runs. */
+export function changedSince(base) {
   if (!/^[0-9a-f]{40}$/.test(base ?? "") || /^0+$/.test(base)) return null;
   try {
     const have = () =>

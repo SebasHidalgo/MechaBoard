@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { touchesCode } from "../../tools/ci/changed.mjs";
+import { shotSpecs } from "../../tools/ci/shots.mjs";
 import { ciJobs, requiredChecks } from "../../tools/env/guide.mjs";
 
 // CI fits the monthly minutes (docs/deploy.md §5.10).
@@ -123,6 +124,28 @@ describe("the CI workflow", () => {
       );
     },
   );
+
+  // F3-B: the pictures a review looks at, never a fork's, and soon gone.
+  it("keeps the pictures of a change's own screens a few days, for this repository's pull requests", () => {
+    const text = job("auth-e2e-shard");
+    expect(text).toMatch(
+      /- if: github\.event_name == 'pull_request' && github\.event\.pull_request\.head\.repo\.full_name == github\.repository\n(?: {8,}.*\n)+? {8}run: node tools\/ci\/shots\.mjs "\$BASE" >> "\$GITHUB_ENV"\n/,
+    );
+    expect(text).toMatch(
+      /if: \$\{\{ !cancelled\(\) && env\.AUTH_SHOTS != '' \}\}\n {8}with:\n {10}name: pantallas-\$\{\{ matrix\.shard \}\}\n {10}path: pantallas\/\n {10}retention-days: 5\n/,
+    );
+  });
+  it("takes them of the sign-in specs the change touches, and of no other file", () => {
+    expect(
+      shotSpecs([
+        "tests/auth-e2e/board.spec.ts",
+        "tests/support/board.ts",
+        "tests/e2e/smoke.spec.ts",
+        "src/app/page.tsx",
+      ]),
+    ).toEqual(["board.spec.ts"]);
+    expect(shotSpecs(null)).toEqual([]);
+  });
 
   it.each(["e2e", "auth-e2e-shard"])(
     "%s installs its browsers through the cached action",

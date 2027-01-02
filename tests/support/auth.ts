@@ -173,6 +173,10 @@ export async function shopInvitationLink(
   return `/registro/${token}`;
 }
 
+/** The bar's name of the shop the person is in. */
+export const inShop = (page: Page, name: string) =>
+  page.getByRole("banner").getByText(name, { exact: true }).first();
+
 // Su taller: the shop's details on a registration page, ending in the new shop.
 export async function fillShop(page: Page, shopName: string) {
   await page.getByLabel("Nombre del taller").fill(shopName);
