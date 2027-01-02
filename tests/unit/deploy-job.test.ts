@@ -1,5 +1,11 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
@@ -7,6 +13,7 @@ import { hostedTarget } from "../../tools/deploy/apply.mjs";
 import { DEPLOY_STEPS } from "../../tools/hosted/hosted.mjs";
 import { lastWords, steps } from "../../tools/deploy/steps.mjs";
 import { Stop } from "../../tools/deploy/stop.mjs";
+import { applyPending } from "../../tools/db/migrations.mjs";
 import { causes } from "../../tools/deploy/cause.mjs";
 import {
   APPROVAL,
@@ -229,6 +236,32 @@ describe("what a failed step may say in public", () => {
       "migration 20260101000000_rule",
       "SQLSTATE 23505, table customers, constraint customers_phone, line 12 of its file",
     ]);
+  });
+  it("finds the line that tools/db/migrations.mjs gives it", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "mechaboard-line-"));
+    try {
+      const name = repo.migrations[0];
+      mkdirSync(join(dir, name));
+      const sql = "SELECT 1;\n\nSELECT nothing;";
+      writeFileSync(join(dir, name, "migration.sql"), sql);
+      const query = async (q: string) => {
+        if (q === sql)
+          throw Object.assign(new Error("no such column"), {
+            code: "42703",
+            position: String(sql.indexOf("nothing") + 1),
+          });
+        return { rows: [] };
+      };
+      const said = await applyPending({ query } as never, dir, {
+        prismaDeploy: () => {},
+      }).catch((e: Error) => e.message);
+      expect(causes(String(said), repo)).toEqual([
+        `migration ${name}`,
+        "SQLSTATE 42703, line 3 of its file",
+      ]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
   it("leaves out a name the repository doesn't hold", () => {
     expect(

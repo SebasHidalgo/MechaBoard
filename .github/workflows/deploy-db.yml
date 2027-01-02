@@ -14,7 +14,7 @@ permissions:
   actions: read
   contents: read
 
-# No cache and no install script in any job here: with the key runs what the lockfile names, as the registry serves it, and Prisma's engine.
+# No cache and no install script in any job here: with the key run pnpm, what the lockfile names, as the registry serves it, and Prisma's engine.
 jobs:
   # Without the key: CI passed on this commit, and nothing newer is deployed.
   ready:

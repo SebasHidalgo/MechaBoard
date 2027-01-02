@@ -20,7 +20,7 @@ const git = (/** @type {string[]} */ ...args) =>
   });
 const catalogIn = (/** @type {string} */ json) => JSON.parse(json).version;
 
-/** @typedef {{ migrations: string[], bootstraps: string[], catalog: string | null }} State what a database has: its migrations, each text its last bootstrap may have had, the catalog's version */
+/** @typedef {{ migrations: string[], bootstrap: string | null, catalog: string | null }} State what a database has: its migrations, its last bootstrap's version, the catalog's */
 
 /** What the base has, read only. @param {Pick<import("pg").ClientBase, "query">} db @returns {Promise<State>} */
 export async function databaseState(db) {
@@ -46,7 +46,7 @@ export async function databaseState(db) {
     );
     return {
       migrations,
-      bootstraps: bootstrapsOf(version),
+      bootstrap: version ?? null,
       catalog: catalog ?? null,
     };
   } finally {
@@ -57,17 +57,28 @@ export async function databaseState(db) {
 const versionOf = (/** @type {string} */ sql) =>
   sql.match(/'app\.bootstrap_version', '(\d{14})'/)?.[1];
 
-/** Every text a bootstrap version had, in main or in a branch merged to it: a deploy by hand may have run any of them. @param {string | null | undefined} version */
-function bootstrapsOf(version) {
+/** The bootstrap of a commit, or null. @param {string} commit */
+function bootstrapAt(commit) {
+  try {
+    return git("show", `${commit}:${BOOTSTRAP}`);
+  } catch {
+    return null;
+  }
+}
+
+/** The texts a bootstrap version may have run there with: the one of the last deploy, or, when that one had another version, every text it had in main or in a branch merged to it, since a deploy by hand may have run any. @param {string | null} version @param {string | null} since */
+function bootstrapsOf(version, since) {
   if (!version) return [];
+  const last = since && bootstrapAt(since);
+  if (last && versionOf(last) === version) return [last];
   const commits = git("rev-list", "--full-history", "HEAD", "--", BOOTSTRAP)
     .split("\n")
     .filter(Boolean);
   const texts = new Set([
     readFileSync(BOOTSTRAP, "utf8"),
-    ...commits.map((c) => git("show", `${c}:${BOOTSTRAP}`)),
+    ...commits.map(bootstrapAt),
   ]);
-  return [...texts].filter((sql) => versionOf(sql) === version);
+  return [...texts].filter((sql) => sql && versionOf(sql) === version);
 }
 
 /** What a commit's deploy leaves, for a pull request: main, before its own. @param {string} commit @returns {State} */
@@ -76,12 +87,14 @@ export function commitState(commit) {
     migrations: git("ls-tree", "--name-only", `${commit}:prisma/migrations`)
       .split("\n")
       .filter((m) => /^\d{14}_/.test(m)),
-    bootstraps: [git("show", `${commit}:${BOOTSTRAP}`)],
+    bootstrap: versionOf(git("show", `${commit}:${BOOTSTRAP}`)) ?? null,
     catalog: catalogIn(git("show", `${commit}:${CATALOG}`)),
   };
 }
 
-/** The locks' files that differ from a commit's, by its list and by this one: a list cut short hides nothing. Null when that commit can't be read. @param {string} commit */
+const pnpmIn = (/** @type {string} */ json) => JSON.parse(json).packageManager;
+
+/** The locks' files that differ from a commit's, by its list and by this one: a list cut short hides nothing; and pnpm's own version. Null when that commit can't be read. @param {string} commit */
 function locksChanged(commit) {
   try {
     const held = git("ls-tree", "--name-only", commit, "--", LOCKS).trim();
@@ -89,7 +102,7 @@ function locksChanged(commit) {
       ...JSON.parse(readFileSync(LOCKS, "utf8")),
       ...(held ? JSON.parse(git("show", `${commit}:${LOCKS}`)) : []),
     ];
-    return git(
+    const changed = git(
       "--literal-pathspecs",
       "diff",
       "--name-only",
@@ -97,9 +110,14 @@ function locksChanged(commit) {
       commit,
       "--",
       ...files,
-    )
-      .split("\n")
-      .filter(Boolean);
+    );
+    const pnpm =
+      pnpmIn(readFileSync("package.json", "utf8")) !==
+      pnpmIn(git("show", `${commit}:package.json`));
+    return [
+      ...changed.split("\n").filter(Boolean),
+      ...(pnpm ? ["package.json (packageManager)"] : []),
+    ];
   } catch {
     return null;
   }
@@ -129,8 +147,9 @@ export function pendingOver(state, since) {
   );
   // Known only if it is in every text that database may have run; with none, nothing is.
   const now = readFileSync(BOOTSTRAP, "utf8");
+  const texts = bootstrapsOf(state.bootstrap, since);
   const found = new Map(
-    (state.bootstraps.length ? state.bootstraps : [null])
+    (texts.length ? texts : [null])
       .flatMap((ran) => bootstrapFindings(now, ran))
       .map((f) => [`${f.line} ${f.why}`, f]),
   );

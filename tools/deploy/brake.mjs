@@ -165,7 +165,6 @@ const DEFINES = [
   /^create schema (if not exists )?\S+$/,
   /^create type \S+( \. \S+)? as enum /,
   /^alter type \S+( \. \S+)? add value /,
-  /^alter index (\S+ \. )?\S+ rename to \S+$/,
   /^alter function .* owner to \S+$/,
   /^alter default privileges /,
   /^(grant|revoke|comment on) /,
@@ -271,7 +270,7 @@ export function fileFindings(sql, made = new Set()) {
 }
 
 const VERSION =
-  /^select\u0001set_config\u0001sign\(\u0001text'app\.bootstrap_version'\u0001sign,\u0001text'\d{14}'\u0001sign,\u0001true\u0001sign\)$/;
+  /^select\u0001set_config\u0001sign\u0002\(\u0001text\u0002'app\.bootstrap_version'\u0001sign\u0002,\u0001text\u0002'\d{14}'\u0001sign\u0002,\u0001true\u0001sign\u0002\)$/;
 const CALL = /(?<!\w)app ?\. ?(\w+) ?\(/g;
 
 /** What an SQL says in one spacing and without comments, with what its bodies and strings say. @param {Token[]} t @returns {string} */

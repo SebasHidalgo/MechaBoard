@@ -64,9 +64,7 @@ describe("the brake on a migration", () => {
       "ALTER TABLE t ALTER COLUMN a SET DEFAULT 1, ALTER a DROP DEFAULT, ALTER a SET NOT NULL, ALTER a DROP NOT NULL;",
     ],
     ["ALTER TABLE t ENABLE ROW LEVEL SECURITY;"],
-    [
-      'ALTER TABLE "t" RENAME CONSTRAINT "a" TO "b"; ALTER INDEX "i" RENAME TO "j"; ALTER INDEX app.i RENAME TO j;',
-    ],
+    ['ALTER TABLE "t" RENAME CONSTRAINT "a" TO "b";'],
     ["CREATE TABLE n (a text CHECK (a LIKE 'x%'));"],
     ["DROP INDEX i; DROP POLICY IF EXISTS p ON t; DROP FUNCTION f(int);"],
     ["GRANT SELECT, DELETE ON t TO r; REVOKE TRUNCATE ON t FROM r;"],
@@ -160,7 +158,8 @@ describe("the brake on a migration", () => {
     ["CREATE TABLE n AS SELECT app.purge();", /no conoce/],
     ["CREATE TABLE n (b int, LIKE t INCLUDING ALL);", /no conoce/],
     ["CREATE TABLE n (a int) INHERITS (t);", /no conoce/],
-    ["ALTER INDEX i SET (fillfactor = 70);", /no conoce/],
+    // Postgres renames a table this way too.
+    ["ALTER INDEX customers RENAME TO old;", /no conoce/],
     ["ALTER TABLE t ENABLE ROW LEVEL SECURITY DROP a;", /no conoce/],
     ["DO $$ BEGIN NULL; END $$ LANGUAGE plperl;", /no conoce/],
     ["DO $$ DECLARE a int; BEGIN a int; END $$;", /DO con «a»/],
@@ -302,6 +301,8 @@ SELECT app.outer();`,
       file("20260102000000", `UPDATE t SET a = '' WHERE ${who} = 'x';`);
     expect(bootstrapFindings(by("user"), by('"user"'))).toHaveLength(1);
     expect(bootstrapFindings(by("user"), by("USER"))).toEqual([]);
+    const all = (t: string) => file("20260102000000", `DELETE FROM ${t};`);
+    expect(bootstrapFindings(all("names"), all('"s"'))).toHaveLength(1);
   });
 
   it.each(["BEGIN;", "COMMIT;"])("stops at a %s in the middle", (end) => {

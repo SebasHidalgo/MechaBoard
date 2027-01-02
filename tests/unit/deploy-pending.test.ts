@@ -74,6 +74,7 @@ beforeEach(() => {
   put("prisma/migrations/20260101000000_a/migration.sql", "SELECT 1;");
   put("prisma/catalog/catalog.json", '{"version":"one"}');
   put("prisma/sql/lockdown.sql", "REVOKE ALL ON t FROM r;");
+  put("package.json", '{"packageManager":"pnpm@1.0.0"}');
   bootstrap(V1, REPAIR);
   git("init", "-q");
 });
@@ -127,6 +128,16 @@ describe("what stops a deploy", () => {
       ).toBe(true);
   });
 
+  it("is another version of pnpm, and no other change of package.json", () => {
+    const last = commit();
+    put("package.json", '{"packageManager":"pnpm@1.0.0","name":"x"}');
+    expect(reasons(last)).toEqual([]);
+    put("package.json", '{"packageManager":"pnpm@1.0.1"}');
+    expect(reasons(last)).toEqual([
+      "package.json (packageManager): cambió, y es parte del deploy o de su freno",
+    ]);
+  });
+
   it("is a lock taken off the list, whatever the new list says", () => {
     put("prisma.config.ts", "// one\n");
     const last = commit();
@@ -156,20 +167,53 @@ describe("the bootstrap that database ran last", () => {
     ]);
   });
 
-  // A deploy by hand may have run a branch before its last commit, under the same version.
-  it("is every text a merged branch gave it: known in all, or not known", () => {
-    commit();
+  // A branch whose bootstrap changed after its version, merged: what the last deploy says of it decides.
+  const merged = (...bodies: string[]) => {
+    const before = commit();
     const main = git("branch", "--show-current");
     git("switch", "-qc", "b");
-    bootstrap(V2, "GRANT SELECT ON t TO r;");
-    commit();
-    bootstrap(V2, `GRANT SELECT ON t TO r;\nDELETE FROM u;`);
-    commit();
+    for (const body of bodies) {
+      bootstrap(V2, body);
+      commit();
+    }
     git("switch", "-q", main);
     git("merge", "-q", "--no-ff", "-m", "m", "b");
-    expect(reasons(git("rev-parse", "HEAD"), V2)).toEqual([
+    return { before, after: git("rev-parse", "HEAD") };
+  };
+
+  it("is every text it had, when a deploy by hand may have run it", () => {
+    const { before } = merged(
+      "GRANT SELECT ON t TO r;",
+      "GRANT SELECT ON t TO r;\nDELETE FROM u;",
+    );
+    expect(reasons(before, V2)).toEqual([
       "prisma/sql/bootstrap.sql, línea 4: DELETE en u",
     ]);
+  });
+
+  it("is every one of them, also a text the branch took back", () => {
+    bootstrap(V2, REPAIR);
+    const { before } = merged("GRANT SELECT ON t TO r;", REPAIR);
+    expect(reasons(before, V2)).toEqual([]);
+    expect(reasons(null, V2)).toContain(
+      "prisma/sql/bootstrap.sql, línea 3: UPDATE en t",
+    );
+  });
+
+  it("is the last deploy's own text, when it had that version: approved once, it passes", () => {
+    const { before, after } = merged("SELECT 1 WHERE false;", "DELETE FROM u;");
+    expect(reasons(before)).toEqual([
+      "prisma/sql/bootstrap.sql, línea 3: DELETE en u",
+    ]);
+    expect(reasons(after, V2)).toEqual([]);
+  });
+
+  it("is read past a commit that had no such file", () => {
+    commit();
+    rmSync(join(dir, "prisma/sql/bootstrap.sql"));
+    commit();
+    bootstrap(V2, REPAIR);
+    expect(reasons(commit())).toEqual([]);
   });
 });
 
@@ -181,6 +225,21 @@ it("stops at a folder that only Prisma would take for a migration", () => {
   expect(reasons(last)).toEqual([
     expect.stringMatching(/^prisma\/migrations\/20260109_fix: no empieza con/),
   ]);
+  // CI refuses it before the merge.
+  put(
+    "tools/ci/migration-names.mjs",
+    readFileSync("tools/ci/migration-names.mjs", "utf8"),
+  );
+  put("prisma/sql/bootstrap-versions.txt", "");
+  const ci = spawnSync(
+    process.execPath,
+    ["tools/ci/migration-names.mjs", commit()],
+    { cwd: dir, encoding: "utf8" },
+  );
+  expect(ci.status).toBe(1);
+  expect(ci.stderr).toBe(
+    "20260109_fix: a migration's name starts with its 14 digits, as in 20270115093000_limits.\n",
+  );
 });
 
 it("looks inside a transaction that only reads, and leaves it", () => {
@@ -202,7 +261,7 @@ it("looks inside a transaction that only reads, and leaves it", () => {
       "SELECT to_regclass($1) IS",
       "ROLLBACK",
     ],
-    { migrations: [], bootstraps: [], catalog: null },
+    { migrations: [], bootstrap: null, catalog: null },
   ]);
 });
 
