@@ -227,7 +227,7 @@ export default async function Page({
         ids={[r.id, r.vehicle.id, ...(r.owner.id ? [r.owner.id] : [])]}
       />
       <PageHeader
-        back={{ href: "/app", label: "Inicio" }}
+        back={{ href: "/app", label: "La pizarra" }}
         title={
           <span className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <span className="numeric">

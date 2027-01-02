@@ -1,0 +1,185 @@
+"use client";
+
+import {
+  Component,
+  createContext,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
+import { LiveContext } from "@/components/live/context";
+import { Notice } from "@/components/ui/notice";
+import { waited } from "@/lib/board";
+import { land, sectionsOf } from "@/lib/return-focus";
+
+// What the board does on screen (docs/realtime.md, "The board"): its clock, its columns' ids, and the focus and the scroll when another person's move draws it again.
+
+const Now = createContext(0);
+const Ids = createContext("");
+
+const MINUTE = 60_000;
+// How often the board looks at itself, and how long it may be behind before it says so.
+const LOOK = 5_000;
+const BEHIND = 10_000;
+
+/** The board's clock, from the server's: how long each card waits goes on by itself, and at `turn` (a date that comes, or the day's end) the board is read again. It says when it may be behind, and keeps asking. */
+export function BoardClock({
+  topic,
+  now,
+  turn,
+  children,
+}: {
+  topic: string;
+  // When the server read the board, and when it next reads otherwise.
+  now: number;
+  turn: number;
+  children: ReactNode;
+}) {
+  const live = useContext(LiveContext);
+  const [passed, setPassed] = useState({ since: now, ms: 0 });
+  const [behind, setBehind] = useState(false);
+  // When the topic was last heard; null while it is.
+  const silent = useRef<number | null>(null);
+  useEffect(() => {
+    const hub = live?.hub();
+    if (!hub) return;
+    return hub.follow(topic, (up) => {
+      silent.current = up ? null : (silent.current ?? Date.now());
+    });
+  }, [live, topic]);
+  useEffect(() => {
+    // Counted from here: a phone's own clock may be wrong.
+    const drawn = Date.now();
+    let asked = false;
+    const tick = () => {
+      const ms = Math.max(0, Date.now() - drawn);
+      setPassed({ since: now, ms });
+      // Unheard, a board a minute old is read again.
+      const old = silent.current !== null && ms >= MINUTE;
+      if (asked || (now + ms < turn && !old)) return;
+      asked = true;
+      live?.refresh();
+    };
+    const look = () => {
+      const at = Date.now();
+      const cut = silent.current !== null && at - silent.current > BEHIND;
+      // Asked for, and not here: its answer draws the board with another `now`.
+      const from = live?.refreshedAt.current ?? 0;
+      const unanswered = from > drawn && at - from > BEHIND;
+      setBehind(cut || unanswered);
+      if (unanswered) live?.refresh();
+    };
+    const every = setInterval(tick, MINUTE);
+    const looks = setInterval(look, LOOK);
+    const at = setTimeout(tick, Math.max(0, turn - now));
+    // A phone put away stops its timers.
+    const back = () => document.visibilityState === "visible" && tick();
+    document.addEventListener("visibilitychange", back);
+    const online = () => live?.refresh();
+    addEventListener("online", online);
+    return () => {
+      clearInterval(every);
+      clearInterval(looks);
+      clearTimeout(at);
+      document.removeEventListener("visibilitychange", back);
+      removeEventListener("online", online);
+    };
+  }, [live, now, turn]);
+  return (
+    <Now value={now + (passed.since === now ? passed.ms : 0)}>
+      <div role="status" className="empty:hidden">
+        {behind && (
+          <Notice tone="warning" title="La pizarra puede estar atrasada">
+            Se cortó la conexión. Cuando vuelva, la pizarra se pone al día sola.
+          </Notice>
+        )}
+      </div>
+      {children}
+    </Now>
+  );
+}
+
+/** «3 h»: since when, by the board's clock. */
+export const Waited = ({ since }: { since: number }) =>
+  waited(new Date(since), new Date(useContext(Now)));
+
+/** The columns' ids, this board's own: the router keeps another one hidden in the page. */
+export const BoardIds = ({ children }: { children: ReactNode }) => (
+  <Ids value={useId()}>{children}</Ids>
+);
+type Of = { state: string };
+export function Column({ state, ...props }: ComponentProps<"li"> & Of) {
+  return (
+    <li id={`${useContext(Ids)}${state}`} data-column={state} {...props} />
+  );
+}
+export function ToColumn({ state, ...props }: ComponentProps<"a"> & Of) {
+  return <a href={`#${useContext(Ids)}${state}`} {...props} />;
+}
+
+const ORDER = "[data-order]";
+type Seen = {
+  focused: { order: string; column: string; around: Element[] } | null;
+  // The cards on screen, and where each was.
+  cards: { at: HTMLElement; top: number }[];
+};
+
+/** The board drawn again under someone: the focus follows its card to its new column, and what they were reading stays where it was. */
+export class BoardKept extends Component<{ children: ReactNode }> {
+  root: HTMLDivElement | null = null;
+  getSnapshotBeforeUpdate(): Seen | null {
+    if (!this.root) return null;
+    const at = document.activeElement?.closest<HTMLElement>(ORDER);
+    const cards = [...this.root.querySelectorAll<HTMLElement>(ORDER)].flatMap(
+      (card) => {
+        const { top, bottom } = card.getBoundingClientRect();
+        return bottom > 0 && top < innerHeight ? [{ at: card, top }] : [];
+      },
+    );
+    return {
+      focused:
+        at && this.root.contains(at)
+          ? {
+              order: at.dataset.order!,
+              column:
+                at.closest<HTMLElement>("[data-column]")?.dataset.column ?? "",
+              around: sectionsOf(at),
+            }
+          : null,
+      cards,
+    };
+  }
+  componentDidUpdate(_: unknown, __: unknown, seen: Seen | null) {
+    if (!this.root || !seen) return;
+    // Safari keeps no place by itself when rows come or go above it.
+    if (!CSS.supports("overflow-anchor", "auto")) {
+      const stays = seen.cards.find((c) => c.at.isConnected);
+      const moved = stays && stays.at.getBoundingClientRect().top - stays.top;
+      if (moved) scrollBy({ top: moved, behavior: "instant" });
+    }
+    if (!seen.focused || document.activeElement !== document.body) return;
+    const { order, column, around } = seen.focused;
+    const next =
+      this.root.querySelector<HTMLElement>(
+        `[data-order="${CSS.escape(order)}"] a`,
+      ) ??
+      this.root.querySelector<HTMLElement>(
+        `[data-column="${CSS.escape(column)}"] h2`,
+      );
+    // The last card gone, the columns too.
+    if (!next) return land(around, { preventScroll: true });
+    if (next.matches("h2")) next.tabIndex = -1;
+    next.focus({ preventScroll: true });
+  }
+  render() {
+    return (
+      <div ref={(el) => void (this.root = el)} className="contents">
+        {this.props.children}
+      </div>
+    );
+  }
+}

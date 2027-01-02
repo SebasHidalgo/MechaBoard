@@ -62,7 +62,7 @@ test("a confirmation after a deploy: a toast that stays, with Recargar", async (
   await page.keyboard.press("Escape");
   await page
     .getByRole("navigation", { name: "Secciones" })
-    .getByRole("link", { name: "Inicio", exact: true })
+    .getByRole("link", { name: "Pizarra", exact: true })
     .first()
     .click();
   await expect(page).toHaveURL(/\/app$/);

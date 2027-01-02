@@ -177,7 +177,7 @@ export function Frame({
   const last = STEPS.length;
   // A required step without its answer (marks off a type changed since; F2-H3) is marked until answered.
   const missing = draft ? missingOf(draft) : [];
-  // No draft yet: nothing to keep. A draft stays in «En curso» on Inicio.
+  // No draft yet: nothing to keep. A draft stays in «En curso» on the board's page.
   const out = (
     <>
       <X aria-hidden="true" weight="bold" className="size-4.5" />

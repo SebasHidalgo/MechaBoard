@@ -47,7 +47,7 @@ test.describe.serial("a shop's toasts show once", () => {
     );
     await neverAgain(page, /quedó creado/, {
       away: settings,
-      back: () => sections(page, "Inicio"),
+      back: () => sections(page, "Pizarra"),
       here: /\/app$/,
     });
   });

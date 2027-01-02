@@ -208,7 +208,7 @@ export const restartReceptionAction = shopAction(
       // A refusal, not an answer: the page's token is given back, so a later tap finds the draft gone (F2-F4).
       if (!d.fresh)
         throw new Refusal(
-          "Ya hay otra recepción de este vehículo en curso: siga en esa, desde «En curso» en Inicio.",
+          "Ya hay otra recepción de este vehículo en curso: siga en esa, desde «En curso» en la pizarra.",
           { reason: "recepcion.otra-abierta", tone: "warning" },
         );
       return { id: d.id, step: d.step };

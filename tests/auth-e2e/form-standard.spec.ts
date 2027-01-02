@@ -751,13 +751,13 @@ test("what was typed survives a reload, is gone after leaving, and leaving with 
   // Nothing typed: leaving asks nothing.
   await page.getByRole("link", { name: "Agregar cliente" }).click();
   await expect(field(page, "Nombre completo")).toBeVisible();
-  await nav(page, "Inicio").click();
+  await nav(page, "Pizarra").click();
   await expect(page).toHaveURL(/\/app$/);
   // Typed and taken back, while the identification waits for its type: nothing changed.
   await page.goto("/app/clientes/nuevo");
   await field(page, "Nombre completo").fill("Ñ");
   await field(page, "Nombre completo").fill("");
-  await nav(page, "Inicio").click();
+  await nav(page, "Pizarra").click();
   await expect(page).toHaveURL(/\/app$/);
 
   // An untouched form whose masks shaped what the page gave: nothing changed.
@@ -768,7 +768,7 @@ test("what was typed survives a reload, is gone after leaving, and leaving with 
   });
   await page.goto(`/app/clientes/${id}/editar`);
   await expect(field(page, "Teléfono")).toHaveValue(/^\d{4}-\d{4}$/);
-  await nav(page, "Inicio").click();
+  await nav(page, "Pizarra").click();
   await expect(page).toHaveURL(/\/app$/);
 
   // Typed before the scripts arrive (a slow phone): still a change, kept.

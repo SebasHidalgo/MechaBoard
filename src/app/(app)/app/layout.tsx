@@ -57,8 +57,14 @@ export default async function ShellLayout({ children }: LayoutProps<"/app">) {
   const receives = can(s.ctx.role, { action: "receiveVehicles" });
   const inProgress = receives ? await draftCount(s.ctx) : 0;
   const items: NavItem[] = [
-    { href: "/app", label: "Inicio", icon: "home", exact: true },
-    // The most-used screen (F2-F), right after Inicio; a mechanic does not receive.
+    {
+      href: "/app",
+      label: "Pizarra",
+      icon: "board",
+      exact: true,
+      also: ["/app/ordenes"],
+    },
+    // The most-used screen (F2-F), right after the board; a mechanic does not receive.
     ...(receives
       ? [
           {
@@ -108,7 +114,7 @@ export default async function ShellLayout({ children }: LayoutProps<"/app">) {
           nav={items}
         />
         {/* One centred column at every width; phones keep room for the tab bar. */}
-        <main className="mx-auto w-full max-w-6xl min-w-0 flex-1 px-4 pt-6 pb-28 sm:px-6 md:pt-10 md:pb-16 lg:px-8">
+        <main className="mx-auto w-full max-w-(--shell) min-w-0 flex-1 px-4 pt-6 pb-28 sm:px-6 md:pt-10 md:pb-16 lg:px-8">
           <CreatedToast shopId={s.active.shopId} shopName={s.active.shopName} />
           {children}
         </main>

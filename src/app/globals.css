@@ -388,6 +388,8 @@
   --toast-top: 0.5rem;
   --toast-left: 0px;
   --top-bar: calc(4rem + 2px);
+  /* The shell's column, its bar's too: 72rem; the board's (data-wide), 90rem. */
+  --shell: 72rem;
   /* From the screen's sides, the page's own gutter: main's px-4, sm:px-6, lg:px-8. */
   --toast-inset: 1rem;
   @media (width >= 40rem) {
@@ -409,6 +411,10 @@
 :root:has(.top-bar:not([style*="display: none"], [style*="display: none"] *)) {
   --toast-top: calc(var(--top-bar) + 0.5rem);
   scroll-padding-top: calc(var(--top-bar) + var(--spacing-app-lg));
+}
+/* Five columns need the room; only the page shown counts, as above. */
+:root:has([data-wide]:not([style*="display: none"] *)) {
+  --shell: 90rem;
 }
 /* Below 64rem a step's action bar is fixed at the bottom (ActionBar.tsx: its rule, padding and 56 px button): a focused field lands above it. */
 @media (width < 64rem) {

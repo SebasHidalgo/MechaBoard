@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { Component, type ComponentType } from "react";
+import { Component, Suspense, type ComponentType } from "react";
 import { type Drawing, DRAWINGS, type Mark } from "@/lib/damage";
 import { corners } from "./Corners";
 import type { DrawingProps, Pick } from "./picking";
@@ -54,8 +54,11 @@ export function VehicleDrawing({
 }) {
   const Drawn = DRAWN[drawing];
   return (
-    <Loaded key={drawing} onFailed={onFailed}>
-      <Drawn zones={DRAWINGS[drawing]} marks={marks} pick={pick} />
-    </Loaded>
+    // Its file is waited for here alone: waited by the whole page, one that failed as a live fetch was answered left it dead (F3-B).
+    <Suspense>
+      <Loaded key={drawing} onFailed={onFailed}>
+        <Drawn zones={DRAWINGS[drawing]} marks={marks} pick={pick} />
+      </Loaded>
+    </Suspense>
   );
 }

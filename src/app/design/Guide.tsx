@@ -8,7 +8,7 @@ import {
   CircleNotch,
   Clock,
   GearSix,
-  House,
+  Kanban,
   Plus,
   ShieldCheck,
   SignOut,
@@ -714,24 +714,30 @@ export function Guide({ today }: { today: string }) {
       <Section id="tarjetas" title="Tarjetas">
         <div className="grid max-w-4xl gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <BoardCard
+            href="#tarjetas"
             plate="BÑT-482"
             vehicle="Toyota Hilux 2015"
-            state="reparacion"
-            time="7 h"
-            mine
+            reported="Cambio de aceite y revisión general."
+            waited="7 h"
+            due="Para mañana, 4:00 p. m."
           />
           <BoardCard
+            href="#tarjetas"
             plate={board[2].plate}
             vehicle="Suzuki Vitara 2008"
-            state="diagnostico"
-            time="2 días"
+            reported="Suena al frenar."
+            waited="2 días"
+            due="Era para ayer, 10:00 a. m."
             late
+            pending
           />
           <BoardCard
+            href="#tarjetas"
             plate={board[3].plate}
             vehicle="Nissan Frontier 2017"
-            state="listo"
-            time="1 h"
+            reported={null}
+            waited="1 h"
+            due="Lista desde hoy, 9:15 a. m."
           />
         </div>
         <div className="mt-6 max-w-md rounded-panel border-2 border-border-strong bg-surface-raised p-app-xl">
@@ -804,7 +810,7 @@ export function Guide({ today }: { today: string }) {
             <span className="ml-auto flex items-center gap-1">
               {(
                 [
-                  ["Inicio", House, true],
+                  ["Pizarra", Kanban, true],
                   ["Ajustes", GearSix, false],
                 ] as const
               ).map(([label, Glyph, current]) => (
@@ -863,10 +869,10 @@ export function Guide({ today }: { today: string }) {
           </div>
           <ul className="flex border-t-2 border-border-strong bg-surface-paper">
             {[
-              ["Inicio", House, true],
+              ["Pizarra", Kanban, true],
               ["Ajustes", GearSix, false],
             ].map(([label, Icon, current]) => {
-              const Glyph = Icon as typeof House;
+              const Glyph = Icon as typeof Kanban;
               return (
                 <li
                   key={label as string}

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
+import { KeepsFocus } from "@/components/live/keeps-focus";
 import { NotFoundHere } from "@/components/page-answers";
 import { ShopShown } from "@/components/session-guard";
 import { orderHref } from "@/lib/orders";
@@ -41,53 +42,57 @@ export default async function Page({
       inCharge: o.inCharge,
     });
     return (
-      <Closed
-        order={o}
-        shown={<ShopShown shopId={ctx.shopId} />}
-        header={stepHeader(o, TITLE)}
-        title={
-          o.voided
-            ? "Esta orden está anulada"
-            : o.state === "entregado"
-              ? "Este vehículo ya se entregó"
-              : o.erased
-                ? "Los datos de su cliente se borraron"
-                : !may
-                  ? `Devolver un paso es para ${roleName("owner")}, ${roleName("admin")} y ${roleName("reception")}`
-                  : "Esta orden está en el primer paso"
-        }
-      >
-        {o.erased && !o.voided && o.state !== "entregado"
-          ? ERASED_ORDER
-          : may || o.voided || o.state === "entregado"
-            ? undefined
-            : `Si hay que volver atrás, avísele a ${roleName("reception")}.`}
-      </Closed>
+      <KeepsFocus>
+        <Closed
+          order={o}
+          shown={<ShopShown shopId={ctx.shopId} />}
+          header={stepHeader(o, TITLE)}
+          title={
+            o.voided
+              ? "Esta orden está anulada"
+              : o.state === "entregado"
+                ? "Este vehículo ya se entregó"
+                : o.erased
+                  ? "Los datos de su cliente se borraron"
+                  : !may
+                    ? `Devolver un paso es para ${roleName("owner")}, ${roleName("admin")} y ${roleName("reception")}`
+                    : "Esta orden está en el primer paso"
+          }
+        >
+          {o.erased && !o.voided && o.state !== "entregado"
+            ? ERASED_ORDER
+            : may || o.voided || o.state === "entregado"
+              ? undefined
+              : `Si hay que volver atrás, avísele a ${roleName("reception")}.`}
+        </Closed>
+      </KeepsFocus>
     );
   }
   return (
-    <StepPage
-      order={o}
-      shown={<ShopShown shopId={ctx.shopId} />}
-      shopId={ctx.shopId}
-      profileId={ctx.profileId}
-      since={since}
-      title={TITLE}
-      name="devolver"
-      answer={await carriedAnswer(await searchParams)}
-      how={[
-        "La orden vuelve un solo paso, al anterior.",
-        "El motivo queda en el historial, para que nadie se pregunte por qué volvió.",
-      ]}
-    >
-      <SendBackForm
+    <KeepsFocus>
+      <StepPage
+        order={o}
+        shown={<ShopShown shopId={ctx.shopId} />}
         shopId={ctx.shopId}
-        orderId={o.id}
-        revision={o.revision}
-        state={o.state}
-        formToken={newFormToken()}
-        cancelHref={orderHref(o.id)}
-      />
-    </StepPage>
+        profileId={ctx.profileId}
+        since={since}
+        title={TITLE}
+        name="devolver"
+        answer={await carriedAnswer(await searchParams)}
+        how={[
+          "La orden vuelve un solo paso, al anterior.",
+          "El motivo queda en el historial, para que nadie se pregunte por qué volvió.",
+        ]}
+      >
+        <SendBackForm
+          shopId={ctx.shopId}
+          orderId={o.id}
+          revision={o.revision}
+          state={o.state}
+          formToken={newFormToken()}
+          cancelHref={orderHref(o.id)}
+        />
+      </StepPage>
+    </KeepsFocus>
   );
 }
