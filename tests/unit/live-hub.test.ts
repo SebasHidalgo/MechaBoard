@@ -353,6 +353,32 @@ describe("live hub", () => {
     offline.close();
   });
 
+  it("says whether a topic is heard: joined, cut, back, and through a new channel", async () => {
+    const up: boolean[] = [];
+    const stop = hub.follow(topic, (u) => up.push(u));
+    hub.listen(topic, () => {}, T0 + SKEW);
+    await settle();
+    expect(up).toEqual([false]);
+    made[0].join();
+    made[0].status!("CHANNEL_ERROR");
+    made[0].status!("CHANNEL_ERROR");
+    made[0].join();
+    expect(up).toEqual([false, true, false, true]);
+    made[0].status!("CLOSED");
+    await settle();
+    made[1].join();
+    // The channel that was replaced has no more to say.
+    made[0].status!("CLOSED");
+    expect(up).toEqual([false, true, false, true, false, true]);
+    const late: boolean[] = [];
+    hub.follow(topic, (u) => late.push(u));
+    expect(late).toEqual([true]);
+    stop();
+    made[1].status!("CHANNEL_ERROR");
+    expect(up).toHaveLength(6);
+    expect(late).toEqual([true, false]);
+  });
+
   it("reads the token's expiry by the server's clock", async () => {
     const ahead = 120_000;
     const fetched = vi.fn(async () => ({

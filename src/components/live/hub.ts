@@ -69,6 +69,9 @@ const SEEN_MAX = 500;
 export class LiveHub {
   private client: RealtimeClient;
   private entries = new Map<string, Entry>();
+  // Who asks whether a topic is heard now, and the answer.
+  private asking = new Map<string, Set<(up: boolean) => void>>();
+  private up = new Set<string>();
   // Topics being left: a new channel for one waits until Realtime has let the old one go.
   private leaving = new Map<string, Promise<unknown>>();
   private token: { value: string; expiresAt: number | null } | null = null;
@@ -152,6 +155,21 @@ export class LiveHub {
       }
       this.release(topic, held);
     };
+  }
+
+  /** Whether a topic is heard, now and at each change, until the returned function is called: a screen that lives by it says when it may be behind. */
+  follow(topic: string, asks: (up: boolean) => void): () => void {
+    const all = this.asking.get(topic) ?? new Set();
+    this.asking.set(topic, all.add(asks));
+    asks(this.up.has(topic));
+    return () => void all.delete(asks);
+  }
+
+  private turn(topic: string, up: boolean) {
+    if (this.up.has(topic) === up) return;
+    if (up) this.up.add(topic);
+    else this.up.delete(topic);
+    for (const asks of this.asking.get(topic) ?? []) asks(up);
   }
 
   /** Where this person is now, on a topic they watch. */
@@ -275,6 +293,9 @@ export class LiveHub {
         for (const w of e.watchers) w(others);
       });
     channel.subscribe((status, err) => {
+      // One that was replaced says nothing of the topic.
+      if (this.entries.get(topic) === e)
+        this.turn(topic, status === REALTIME_SUBSCRIBE_STATES.SUBSCRIBED);
       if (status === REALTIME_SUBSCRIBE_STATES.SUBSCRIBED) {
         e.errors = 0;
         e.refused = false;
@@ -343,6 +364,7 @@ export class LiveHub {
   private drop(topic: string, e: Entry) {
     if (this.entries.get(topic) !== e) return;
     this.entries.delete(topic);
+    this.turn(topic, false);
     if (e.retry) clearTimeout(e.retry);
     this.leave(topic, e);
   }
