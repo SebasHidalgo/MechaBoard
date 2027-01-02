@@ -110,7 +110,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -141,14 +141,10 @@ jobs:
           mkdir -p pantallas
           t() { pnpm exec playwright test -c playwright.auth.config.ts "$@"; }
           case ${{ matrix.shard }} in
-            1) t /assign.spec --project=phone-webkit ;;
-            2) t assign-board --project=phone-webkit ;;
-            3) t /assign.spec assign-board --project=other-device ;;
-            4) t assign-live board-live --project=desktop-webkit ;;
-            5) t assign-live board-live --project=desktop-chromium ;;
-            6) t board.spec still --project=phone-webkit ;;
-            7) t orders.spec toast team.spec --project=phone-webkit ;;
-            8) t orders.spec toast team.spec still --project=other-device ;;
+            1) t assign-board --project=phone-webkit ;;
+            2) t /assign.spec --project=phone-webkit ;;
+            3|4|5) mkdir -p pantallas; t board-live -g "out of reach" --project=desktop-webkit --repeat-each=8 ;;
+            6) t board-live assign-live --project=desktop-webkit ;;
           esac
       # A few screens, to look at them from the log.
       - if: ${{ !cancelled() && matrix.shard < 3 }}

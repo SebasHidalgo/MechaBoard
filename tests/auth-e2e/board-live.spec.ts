@@ -222,10 +222,20 @@ test("the server out of reach while the board still hears: it says so, without b
     expect(await notice.isVisible()).toBe(true);
     await page.waitForTimeout(500);
   }
+  page.on("request", (r) => r.method() === "POST" && console.log("DIAG post", Date.now() % 1e6, r.url()));
+  page.on("response", (r) => r.request().method() === "POST" && console.log("DIAG resp", Date.now() % 1e6, r.status()));
+  page.on("requestfailed", (r) => r.method() === "POST" && console.log("DIAG fail", Date.now() % 1e6));
+  page.on("websocket", () => console.log("DIAG ws open", Date.now() % 1e6));
   await page.unroute("**/app");
   await expect(inColumn(page, "diagnostico", o)).toBeVisible({
     timeout: 30_000,
   });
+  const t0 = Date.now();
+  for (let i = 0; i < 24; i += 1) {
+    const b = await page.locator("[data-behind]").first().getAttribute("data-behind", { timeout: 300 }).catch(() => "none");
+    console.log(`DIAG ${Date.now() - t0} ${b}`);
+    await page.waitForTimeout(700);
+  }
   await expect(notice).toHaveCount(0);
 });
 
