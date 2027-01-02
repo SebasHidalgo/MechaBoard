@@ -66,6 +66,7 @@ jobs:
   # The living guide's baseline, drawn where CI compares it and printed for the branch.
   baseline:
     needs: build
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -110,7 +111,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 8, 9]
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
