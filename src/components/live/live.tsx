@@ -59,7 +59,7 @@ function fetchAgain(
       waiting.current = null;
     })
     .catch((e) => {
-      if (isNetworkFailure(e))
+      if (isNetworkFailure(e) && !s.over)
         s.retry = setTimeout(() => fetchAgain(s, at, waiting), RETRY_MS);
       if (!isStaleAction(e)) return;
       s.stale = true;
