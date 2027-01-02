@@ -82,6 +82,16 @@ F2-F5. At the counter, a save that silently never goes out is the worst failure 
 - **Limit, in Safari.** WebKit drops a page's requests as soon as it starts to leave with a full load, before `pagehide`: a typed address, «Cerrar sesión», changing shops. Next takes a dropped fetch of its own (a link's page still on its way, the new page's second fetch under "How it works" 4) for a failed one and loads its address, which can win over the new one: the person stays where they were and goes again. It needs both within the milliseconds that fetch takes; following a link of the app never does it, and neither does a live fetch or a photo's, which are actions (until F2-M a photo's was a refresh, so signing out as one arrived could be undone). In the tests, `goto` on WebKit leaves a page once what it asked for has answered (`tests/support/leaving.ts`, F2-L); a reload and Back do not wait.
 - **Limit.** A server action cannot be aborted: a live fetch that never answers (a connection gone silent) holds the person's action behind it, as a slow save of their own would.
 
+## An answer cut short
+
+A live fetch's answer streams: Next applies its first rows while the rest is on its way. Until F3-B's second PR (`f3b-conexion`), a connection lost in between reached the page as an error of its own, met while drawing: the error page (`src/app/error.tsx`) took the place of the screen and of whatever was being written, and the same happened on Safari for an instant as the person changed shops or signed out, since it drops what a page is fetching as it leaves.
+
+- **Whole or not at all.** While a shop's page is open, `LiveProvider` puts `wholeAnswers` (`src/components/live/whole-answer.ts`) before the browser's `fetch`: a live fetch's answer is read to its end before Next gets it. Cut short, it is refused as a request that never got there: the screen stays as it was. Nothing else passes through it: a person's own action, a link's page and any other request go as they came. An error the server answers with is whole, so it is still shown and reported as before, and so is a version the server no longer knows.
+- **It asks again by itself,** on any live screen, 10 s after each try with no connection (`RETRY_MS`). The board also says that it may be behind ("The board", above).
+- **Not in Next's patch:** the patch's hash is in `pnpm-lock.yaml`. Were Next to read an action's answer whole some day, this goes.
+- **Tests:** `tests/auth-e2e/connection-live.spec.ts`, on both desktop engines, through a real line that a test cuts (`tests/support/line.ts`); `tests/unit/whole-answer.test.ts`.
+- **Limit.** A person's own save whose answer is cut short still gives the error page, with the save made: reading those whole too would say «No hay conexión» instead, and a second send finds the first one done (`docs/forms.md`).
+
 ## The address and the scroll
 
 F2-I, from `main`'s red run after #57. A live update never moves the page (rule 6 below), even after the scripts rewrote the address.
