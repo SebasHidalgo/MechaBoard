@@ -158,8 +158,8 @@ test("a new person signs in with a code, names the shop and lands in /app", asyn
   });
   await page.getByRole("link", { name: "Ajustes" }).first().click();
   await expect(page).toHaveURL(/\/app\/ajustes$/);
-  // The shop's data, as typed.
-  await expect(sent(page, "canton")).toHaveValue("103");
+  // The shop's data, as typed; the router keeps the registration's form, hidden.
+  await expect(sent(page.getByRole("main"), "canton")).toHaveValue("103");
   await page.getByRole("link", { name: "Pizarra" }).first().click();
   await expect(page).toHaveURL(/\/app$/);
   await expect(inShop(page, "Taller Ñ E2E")).toBeVisible();
