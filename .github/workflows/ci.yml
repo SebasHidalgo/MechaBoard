@@ -25,6 +25,72 @@ env:
   DATABASE_URL: postgresql://mechaboard_runtime@127.0.0.1:1/placeholder
 
 jobs:
+  # Always runs (its tests read the docs); tells db whether the change touches code.
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      code: ${{ steps.changes.outputs.code }}
+    steps:
+      # Keeps the read-only token: changed.mjs fetches the base commit, which a private repository refuses without it.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: changes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: node tools/ci/changed.mjs "$BASE" >> "$GITHUB_OUTPUT"
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm format:check
+      - run: pnpm env:check
+      # The base commit is here since changed.mjs fetched it.
+      - run: node tools/ci/migration-names.mjs "$BASE"
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+      - run: node tools/ci/brake.mjs "$BASE"
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm knip
+      - run: pnpm test
+
+  # Tenant isolation against a throwaway Postgres on Supabase's major version; never the Supabase project.
+  db:
+    needs: checks
+    if: needs.checks.outputs.code != 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s --health-timeout 5s --health-retries 30
+    env:
+      # Tests run as a mirror of Supabase's non-superuser postgres: superuser-only SQL fails here first.
+      TEST_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/postgres
+      TEST_DATABASE_URL: postgresql://postgres_supabase:postgres@localhost:5432/mechaboard_test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Supabase roles → lockdown → migrations, each in one transaction → bootstrap → RLS and grants check → seed.
+      - run: node tools/db/test-db.mjs --no-docker
+      - run: pnpm exec vitest run --config vitest.db.config.mts
+
   # The app, built once for e2e and every part of auth-e2e, beside checks; not a required check: those two fail when it does (docs/deploy.md §5.10).
   build:
     runs-on: ubuntu-latest

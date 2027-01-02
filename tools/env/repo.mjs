@@ -38,6 +38,7 @@ const PLATFORM = [
   "VERCEL_BRANCH_URL",
   "VERCEL_REGION",
   "NEXT_RUNTIME",
+  "GITHUB_REF",
   "MSYSTEM",
 ];
 // Every app variable but these is set on Vercel (docs/deploy.md §3, "Nunca" on Production).

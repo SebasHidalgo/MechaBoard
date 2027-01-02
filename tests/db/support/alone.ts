@@ -2,6 +2,7 @@
 export const ALONE = [
   "bootstrap.test.ts",
   "check-rls.test.ts",
+  "deploy-job.test.ts",
   "migrate.test.ts",
   "runtime-password.test.ts",
   "startup-guard.test.ts",
