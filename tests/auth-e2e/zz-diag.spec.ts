@@ -19,35 +19,52 @@ test("drawing sweep", async ({ browser }) => {
   await signIn(first, t.reception.email);
   const state = await context.storageState();
   const own = await fileOf(first, "suv", stepUrl(d.id));
-  for (let n = 0; n < 60; n += 1) {
-    const mode = n % 3;
-    const delay = Math.floor(n / 3) * 40;
+  const waits = [0, 15, 40, 100, 300];
+  for (let n = 0; n < 40; n += 1) {
+    const mode = ["fails", "slow"][n % 2];
+    const delay = waits[Math.floor(n / 2) % waits.length];
     const c = await browser.newContext({ ...use, storageState: state });
     const page = await c.newPage();
     const t0 = Date.now();
     const log: string[] = [];
     const note = (x: string) => log.push(`${Date.now() - t0} ${x}`);
-    page.on("console", (m) => m.text().includes("PostHog") || note(`console ${m.type()} ${m.text().slice(0, 400)}`));
+    page.on("console", (m) => m.text().includes("PostHog") || note(`console ${m.type()} ${m.text().slice(0, 600)}`));
+    page.on("pageerror", (e) => note(`pageerror ${e.message.slice(0, 600)}`));
+    let answered = () => {};
+    const answer = new Promise<void>((r) => (answered = r));
     page.on("request", (r) => r.method() === "POST" && note(`POST ${r.url().slice(21, 80)}`));
-    page.on("response", (r) => r.request().method() === "POST" && note(`answer ${r.status()}`));
-    page.on("requestfinished", (r) => r.method() === "POST" && note(`finished`));
+    page.on("requestfinished", (r) => {
+      if (r.method() !== "POST" || !r.url().includes("/app/recibir")) return;
+      note("finished");
+      answered();
+    });
+    const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
     let seen = 0;
     await page.route(own, async (r) => {
       seen += 1;
-      note(`abort ${seen}`);
-      // 1: nothing else; 0: a live fetch at some point after the preload; 2: two of them.
-      if (seen === 1 && mode !== 1)
-        setTimeout(() => void nudge(db, t.reception.id).then(() => note("nudged")), delay);
-      if (seen === 2 && mode === 2)
-        setTimeout(() => void nudge(db, t.reception.id).then(() => note("nudged")), delay);
+      note(`ask ${seen}`);
+      if (seen === (mode === "fails" ? 3 : 2)) {
+        await nudge(db, t.reception.id);
+        await Promise.race([answer, sleep(3000)]);
+        await sleep(delay);
+      }
+      note(`reply ${seen}`);
+      if (mode === "slow" && seen >= 2) return r.continue();
       await r.abort();
     });
     await page.goto(stepUrl(d.id));
     const ok = await page
-      .getByText("No se pudo cargar el dibujo. Marque los daños en la lista.")
-      .waitFor({ timeout: 6000 })
+      .waitForFunction(
+        (slow) => {
+          const live = (el: Element | null) => !!el && Object.keys(el).some((k) => k.startsWith("__reactProps"));
+          const said = document.body.innerText.includes("No se pudo cargar el dibujo");
+          return live(document.querySelector("main form")) && (slow ? live(document.querySelector("[data-drawing] *")) : said);
+        },
+        mode === "slow",
+        { timeout: 7000 },
+      )
       .then(() => true, () => false);
-    note(ok ? "said" : "NOT SAID");
+    note(ok ? "good" : "NOT GOOD");
     const dom = await page.evaluate(() => {
       const marks: string[] = [];
       const w = document.createTreeWalker(document.querySelector("main")!, NodeFilter.SHOW_COMMENT);
@@ -55,15 +72,13 @@ test("drawing sweep", async ({ browser }) => {
       const live = (el: Element | null) => !!el && Object.keys(el).some((k) => k.startsWith("__reactProps"));
       return {
         parts: document.querySelectorAll("[data-part]").length,
-        drawing: document.querySelectorAll("[data-drawing]").length,
-        open: (document.querySelector("main details") as HTMLDetailsElement)?.open,
         marks: marks.join(" ").slice(0, 200),
         form: live(document.querySelector("main form")),
-        part: live(document.querySelector("[data-part]")),
-        main: document.querySelector("main")!.innerText.slice(0, 200).replace(/\n/g, "|"),
+        drawn: live(document.querySelector("[data-drawing] *")),
+        said: document.body.innerText.includes("No se pudo cargar el dibujo"),
       };
     });
-    console.log(`DIAG SWEEP ${ok ? "ok" : "LOST"} mode ${mode} delay ${delay} aborts ${seen} ${JSON.stringify(dom)}`);
+    console.log(`DIAG CASE ${ok ? "ok" : "LOST"} ${mode} wait ${delay} asks ${seen} ${JSON.stringify(dom)}`);
     if (!ok) console.log(log.map((l) => `DIAG   ${l}`).join("\n"));
     await c.close();
   }

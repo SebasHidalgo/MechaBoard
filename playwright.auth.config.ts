@@ -38,7 +38,7 @@ const COPY = /@copy/;
 
 // The team page's dialogs, the history's pages and live updates on a wide screen, on both engines.
 const wide = (device: "Desktop Chrome" | "Desktop Safari") => ({
-  testMatch: /(team-dialog|history|live|selects)\.spec/,
+  testMatch: /(zz-diag|team-dialog|history|live|selects)\.spec/,
   use: {
     ...devices[device],
     viewport: { width: 1440, height: 900 },
