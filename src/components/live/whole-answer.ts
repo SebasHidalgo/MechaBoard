@@ -15,13 +15,16 @@ export const wholeAnswers =
   (fetch: typeof window.fetch, limit = LIMIT_MS): typeof window.fetch =>
   async (input, init) => {
     if (!isLiveFetch(init)) return fetch(input, init);
-    const signal = AbortSignal.timeout(limit);
+    const late = new AbortController();
+    const timer = setTimeout(() => late.abort(), limit);
     try {
-      const answer = await fetch(input, { ...init, signal });
+      const answer = await fetch(input, { ...init, signal: late.signal });
       await answer.clone().arrayBuffer();
       return answer;
     } catch (e) {
       // As a request that never got there.
-      throw signal.aborted ? new TypeError("Too late", { cause: e }) : e;
+      throw late.signal.aborted ? new TypeError("Too late", { cause: e }) : e;
+    } finally {
+      clearTimeout(timer);
     }
   };

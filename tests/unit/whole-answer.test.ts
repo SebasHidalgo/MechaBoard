@@ -48,7 +48,7 @@ describe("a live fetch's answer", () => {
         });
       });
     await expect(wholeAnswers(own, 50)("/app", live)).rejects.toThrow(
-      TypeError,
+      new TypeError("Too late"),
     );
   });
   it("is given whole, as it came", async () => {
