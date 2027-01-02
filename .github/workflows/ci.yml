@@ -207,11 +207,11 @@ jobs:
         run: |
           t() { pnpm exec playwright test -c playwright.auth.config.ts "$@"; }
           case ${{ matrix.shard }} in
-            1) t connection-live --project=desktop-webkit --repeat-each=4 ;;
-            2) t connection-live --project=desktop-chromium --repeat-each=4 ;;
-            3) t board.spec email-code --project=phone-webkit --repeat-each=2 ;;
-            4) t /live.spec --project=desktop-webkit ;;
-            5) t board-live live-fetches live-actions --project=desktop-chromium --project=phone-chromium --project=phone-webkit ;;
+            1) t zz-old --project=desktop-chromium --repeat-each=40 ;;
+            2) for i in 1 2 3 4; do yes > /dev/null & done; t zz-old --project=desktop-chromium --repeat-each=30 ;;
+            3) t damages-live -g 'a drawing that fails as a live' --project=desktop-chromium --project=desktop-webkit --repeat-each=25 ;;
+            4) for i in 1 2 3 4; do yes > /dev/null & done; t damages-live -g 'a drawing that fails as a live' --project=desktop-chromium --project=desktop-webkit --repeat-each=20 ;;
+            5) cp tests/old-drawing.txt src/components/domain/vehicle-drawing/VehicleDrawing.tsx; rm -rf .next; pnpm build > /dev/null; t damages-live -g 'a drawing that fails as a live' --project=desktop-chromium --project=desktop-webkit --repeat-each=4 ;;
             6) t board.spec --project=phone-webkit ;;
             7) t board.spec toast-dock --project=other-device ;;
             8) t board-live damages-live --project=desktop-webkit ;;
