@@ -19,8 +19,8 @@ test("drawing sweep", async ({ browser }) => {
   await signIn(first, t.reception.email);
   const state = await context.storageState();
   const own = await fileOf(first, "suv", stepUrl(d.id));
-  const waits = [0, 15, 40, 100, 300];
-  for (let n = 0; n < 40; n += 1) {
+  const waits = [0, 3, 6, 9, 12, 15, 18, 22, 26, 30, 36, 45];
+  for (let n = 0; n < 96; n += 1) {
     const mode = ["fails", "slow"][n % 2];
     const delay = waits[Math.floor(n / 2) % waits.length];
     const c = await browser.newContext({ ...use, storageState: state });
@@ -33,11 +33,12 @@ test("drawing sweep", async ({ browser }) => {
     let answered = () => {};
     const answer = new Promise<void>((r) => (answered = r));
     page.on("request", (r) => r.method() === "POST" && note(`POST ${r.url().slice(21, 80)}`));
-    page.on("requestfinished", (r) => {
-      if (r.method() !== "POST" || !r.url().includes("/app/recibir")) return;
-      note("finished");
+    page.on("response", (r) => {
+      if (r.request().method() !== "POST" || !r.url().includes("/app/recibir")) return;
+      note("answer");
       answered();
     });
+    page.on("requestfinished", (r) => r.method() === "POST" && note("finished"));
     const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
     let seen = 0;
     await page.route(own, async (r) => {

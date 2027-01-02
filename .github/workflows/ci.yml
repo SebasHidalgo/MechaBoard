@@ -77,7 +77,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -103,7 +103,7 @@ jobs:
           cat ~/stack.log
           exit "$(cat ~/stack.exit || echo 1)"
       - run: |
-          pnpm exec playwright test -c playwright.auth.config.ts zz-diag --project=${{ matrix.shard == 1 && 'phone-webkit' || 'desktop-chromium' }}
+          pnpm exec playwright test -c playwright.auth.config.ts zz-diag --project=${{ matrix.shard != 4 && 'phone-webkit' || 'desktop-chromium' }}
       # Cut off by its time limit too: the traces of the tests that failed before it.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure() || cancelled()
