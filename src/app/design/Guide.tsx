@@ -712,7 +712,7 @@ export function Guide({ today }: { today: string }) {
       </Section>
 
       <Section id="tarjetas" title="Tarjetas">
-        <div className="grid max-w-4xl gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid max-w-4xl items-start gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <BoardCard
             href="#tarjetas"
             plate="BÑT-482"

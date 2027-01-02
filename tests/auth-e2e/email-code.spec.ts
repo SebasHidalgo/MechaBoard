@@ -142,13 +142,6 @@ test("a new person signs in with a code, names the shop and lands in /app", asyn
 
   await expect(page).toHaveURL(/\/app$/);
   await expect(inShop(page, "Taller Ñ E2E")).toBeVisible();
-  // The account menu's panel names the role too, so the sidebar's.
-  await expect(
-    page.getByRole("complementary").getByText("Dueño", { exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("complementary").getByText("Desamparados, San José"),
-  ).toBeVisible();
   // A one-time confirmation that the shop was created.
   await expect(page.getByText("«Taller Ñ E2E» quedó creado")).toBeVisible();
   await shot(page, "5-app");
@@ -158,6 +151,8 @@ test("a new person signs in with a code, names the shop and lands in /app", asyn
   });
   await page.getByRole("link", { name: "Ajustes" }).first().click();
   await expect(page).toHaveURL(/\/app\/ajustes$/);
+  // The shop's data, as typed.
+  await expect(sent(page, "canton")).toHaveValue("103");
   await page.getByRole("link", { name: "Pizarra" }).first().click();
   await expect(page).toHaveURL(/\/app$/);
   await expect(inShop(page, "Taller Ñ E2E")).toBeVisible();
@@ -187,6 +182,7 @@ test("a new person signs in with a code, names the shop and lands in /app", asyn
 
   // Signed out, /app sends back to sign-in; signing in again asks which shop.
   await menu.click();
+  await expect(page.getByText("Dueño", { exact: true })).toBeVisible();
   await shot(page, "7-menu");
   await page.getByRole("button", { name: "Cerrar sesión" }).click();
   await expect(page).toHaveURL(/\/entrar$/);
