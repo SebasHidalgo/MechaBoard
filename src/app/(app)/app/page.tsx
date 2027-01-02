@@ -32,13 +32,15 @@ const today = new Intl.DateTimeFormat("es-CR", {
   timeZone: "America/Costa_Rica",
 });
 
-// Pizarra (docs/f3.md, R25): the shop's open orders, the same for the four roles; under them, for who receives, the customers whose data ends soon, the receptions waiting for acceptance and those in progress.
+// Pizarra (docs/f3.md, R25): the shop's open orders, the same for the four roles, a mechanic's opening on their own; under them, for who receives, the customers whose data ends soon, the receptions waiting for acceptance and those in progress.
 export default async function Page({ searchParams }: PageProps<"/app">) {
   await connection();
   const since = liveSince();
   const now = new Date();
   const { ctx } = await requireShopSession();
-  const ask = filterOf(await searchParams);
+  // A mechanic's board opens on «Mías» (R12).
+  const mine = ctx.role === "mechanic" ? ctx.profileId : null;
+  const ask = filterOf(await searchParams, mine);
   const receives = can(ctx.role, { action: "receiveVehicles" });
   const [board, due, drafts, awaiting] = await Promise.all([
     boardOrders(ctx, ask, now),
@@ -85,6 +87,7 @@ export default async function Page({ searchParams }: PageProps<"/app">) {
           ask={ask}
           board={board}
           receives={receives}
+          mine={mine}
         />
       </div>
 

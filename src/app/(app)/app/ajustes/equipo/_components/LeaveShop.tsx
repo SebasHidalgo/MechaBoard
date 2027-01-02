@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { leavesOrders } from "@/lib/orders";
 import { fields } from "@/lib/use-action";
 import { leaveAction } from "../actions";
 
@@ -11,11 +12,14 @@ export function LeaveShop({
   lastOwner,
   feminine,
   shopId,
+  openOrders,
 }: {
   lastOwner: boolean;
   // How the person writes their role: this is said to them.
   feminine: boolean;
   shopId: string;
+  // Left without a mechanic if they go (docs/f3.md, R16).
+  openOrders: number;
 }) {
   const [asking, setAsking] = useState(false);
   return (
@@ -33,7 +37,7 @@ export function LeaveShop({
         open={asking}
         onOpenChange={setAsking}
         title="¿Salir de este taller?"
-        description="Deja de ver este taller en cuanto confirme. Para volver, alguien tendrá que invitarle de nuevo."
+        description={`Deja de ver este taller en cuanto confirme. Para volver, alguien tendrá que invitarle de nuevo.${leavesOrders("Usted", openOrders)}`}
         confirmLabel="Sí, salir"
         destructive
         eyebrow="Usted sale del taller"

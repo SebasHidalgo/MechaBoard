@@ -12,6 +12,7 @@ import {
 import { madeAdmin } from "../support/admin";
 import { arranged, stepUrl, type Team } from "../support/damages";
 import { codeField, codeMails, linkCode, linked } from "../support/link-code";
+import { ordersOf } from "../support/orders";
 import { receiveAsOwner } from "../support/received";
 import { expect, test } from "../support/test";
 import { choose } from "../support/select";
@@ -145,10 +146,15 @@ for (const width of [390, 1440]) {
 
     test("signing in, the shop's pages and its settings", async ({ page }) => {
       const t = await team(`quieto-a${width}`);
+      const order = await ordersOf(db, written).open(t, { to: t.mechanic });
       await still(page, ["/entrar"]);
       await signIn(page, t.owner.email);
       await still(page, [
         "/app",
+        // By mechanic, whose button goes as the scripts come (F3-C).
+        `/app?ver=mecanico&mecanico=${t.mechanic.id}`,
+        `${order.at}/asignar`,
+        order.at,
         "/app/ajustes",
         "/app/ajustes/equipo",
         "/app/ajustes/equipo/historial",

@@ -149,6 +149,13 @@ const FLASH = {
   },
   "orden-entregada": { variant: "success", text: "Vehículo entregado." },
   "orden-devuelta": { variant: "success", text: "La orden volvió un paso." },
+  // Who has it (F3-C).
+  "orden-tomada": { variant: "success", text: "La orden quedó a su cargo." },
+  "orden-asignada": { variant: "success", text: "Mecánico asignado." },
+  "orden-sin-asignar": {
+    variant: "success",
+    text: "La orden quedó sin asignar.",
+  },
   "orden-reabierta": {
     variant: "success",
     text: "Entrega reabierta: la orden volvió a donde estaba.",

@@ -720,6 +720,7 @@ export function Guide({ today }: { today: string }) {
             reported="Cambio de aceite y revisión general."
             waited="7 h"
             due="Para mañana, 4:00 p. m."
+            mechanic="Ana Lucía Ñurinda"
           />
           <BoardCard
             href="#tarjetas"
@@ -728,6 +729,7 @@ export function Guide({ today }: { today: string }) {
             reported="Suena al frenar."
             waited="2 días"
             due="Era para ayer, 10:00 a. m."
+            mechanic="José Fabián Rodríguez de la O y Quirós"
             late
             pending
           />
@@ -738,6 +740,7 @@ export function Guide({ today }: { today: string }) {
             reported={null}
             waited="1 h"
             due="Listo desde hoy, 9:15 a. m."
+            mechanic={null}
           />
         </div>
         <div className="mt-6 max-w-md rounded-panel border-2 border-border-strong bg-surface-raised p-app-xl">

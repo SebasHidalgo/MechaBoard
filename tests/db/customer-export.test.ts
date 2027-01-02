@@ -630,6 +630,11 @@ describe("what it holds", () => {
         "created_at",
       ],
       work_order_events: [
+        // Who works on it is the shop's (F3-C).
+        "to_mechanic_id",
+        "to_mechanic_name",
+        "from_mechanic_id",
+        "from_mechanic_name",
         "id",
         "seq",
         "shop_id",

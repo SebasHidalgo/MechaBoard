@@ -9,7 +9,7 @@ import { staleSafe } from "@/lib/stale-action";
 import { ORDER_STATES, type OrderState } from "@/lib/tokens";
 import { useFieldErrors } from "@/lib/use-field-errors";
 import { moveOrderAction } from "./actions";
-import { useDrawnOrder } from "./Drawn";
+import { useDrawnMove } from "./Drawn";
 import { FormActions } from "./FormActions";
 import { ReasonField } from "./ReasonField";
 import { hearChanged, leftToSay } from "./said";
@@ -38,8 +38,11 @@ export function SendBackForm({
   const { errors, onChange, onPaste } = useFieldErrors(state);
   const id = useId();
   const form = useRef<HTMLFormElement>(null);
-  const drawn = useDrawnOrder({ revision, state: now }, form, state, pending);
-  const to = ORDER_STATES[ORDER_STATES.indexOf(drawn.state) - 1];
+  const drawn = useDrawnMove(
+    { revision, state: now },
+    { form, answer: state, pending },
+  );
+  const to = ORDER_STATES[ORDER_STATES.indexOf(drawn.is) - 1];
   const sent = state?.ok === false ? state.values : kept.typed;
   const refused = refusalToast(leftToSay(state), ["reason"]);
   return (

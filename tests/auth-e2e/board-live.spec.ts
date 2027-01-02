@@ -38,7 +38,7 @@ test("a move, a vehicle received, a date, a delivery and a voiding show in anoth
   const o = await orders.open(t);
   const other = await orders.open(t, { state: "reparacion" });
   const wall = await as(browser, t.mechanic);
-  await wall.goto("/app");
+  await wall.goto("/app?ver=todas");
   await wall.evaluate(() => {
     (window as { __same?: true }).__same = true;
   });
@@ -85,7 +85,7 @@ test("a date changed in the app shows on the board", async ({ browser }) => {
   const t = await team("fecha");
   const o = await orders.open(t);
   const wall = await as(browser, t.mechanic);
-  await wall.goto("/app");
+  await wall.goto("/app?ver=todas");
   await expect(inColumn(wall, "recibido", o)).toContainText(
     "Sin fecha todavía",
   );

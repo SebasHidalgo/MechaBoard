@@ -33,6 +33,20 @@ export function ordersOf(db: pg.Pool, written: Written) {
       [t.shopId, order, to, rows[0].revision, reason, who],
     );
   }
+  /** Given to someone, or to nobody, by the office (F3-C). */
+  async function assign(
+    t: Team,
+    order: string,
+    to: Person | null,
+    by: Person = t.reception,
+  ) {
+    await written(
+      by,
+      `INSERT INTO work_order_events (shop_id, order_id, to_mechanic_id, revision)
+       SELECT shop_id, id, $3, revision FROM work_orders WHERE shop_id = $1 AND id = $2 RETURNING id`,
+      [t.shopId, order, to?.id ?? null],
+    );
+  }
   /** What the reception says of an order, whatever its guard allows: its date, when it came, an acceptance still to come. */
   const dated = (reception: string, set: string, params: unknown[] = []) =>
     pastGuard(db, "receptions", ["receptions_guard"], (c) =>
@@ -49,6 +63,7 @@ export function ordersOf(db: pg.Pool, written: Written) {
       name = "Dora Ñ Daños",
       plate = plateOf("PÑ"),
       reported = "Ruido al frenar.",
+      to = null as Person | null,
     } = {},
   ) {
     const customer = (await written(
@@ -77,9 +92,10 @@ export function ordersOf(db: pg.Pool, written: Written) {
       [reception],
     );
     const { id, number } = rows[0];
-    for (const to of ORDER_STATES.slice(1, ORDER_STATES.indexOf(state) + 1))
-      await move(t, id, to, {
-        who: to === "entregado" ? name : null,
+    if (to) await assign(t, id, to);
+    for (const next of ORDER_STATES.slice(1, ORDER_STATES.indexOf(state) + 1))
+      await move(t, id, next, {
+        who: next === "entregado" ? name : null,
       });
     return {
       id,
@@ -92,5 +108,5 @@ export function ordersOf(db: pg.Pool, written: Written) {
       reception,
     };
   }
-  return { open, move, dated };
+  return { open, move, assign, dated };
 }

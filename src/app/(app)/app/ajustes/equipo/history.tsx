@@ -46,6 +46,12 @@ function describeEvent(e: Event, team: boolean): Line {
   // No one's form is known here: each role by its own name.
   const to = e.toRole ? roleName(e.toRole) : "";
   const from = e.fromRole ? roleName(e.fromRole) : "";
+  // How many open orders they had (R25, F3-C).
+  const left = !e.detail
+    ? ""
+    : e.detail === "1"
+      ? " 1 orden quedó sin asignar."
+      : ` ${e.detail} órdenes quedaron sin asignar.`;
   const self = e.actorId !== null && e.actorId === e.subjectId;
   switch (e.action) {
     case "member.added":
@@ -57,9 +63,9 @@ function describeEvent(e: Event, team: boolean): Line {
         ? line`${actor} pasó del rol ${from} al rol ${to}.`
         : line`${actor} cambió a ${subject} del rol ${from} al rol ${to}.`;
     case "member.removed":
-      return line`${actor} quitó del taller a ${subject} (rol ${from}).`;
+      return line`${actor} quitó del taller a ${subject} (rol ${from}).${left}`;
     case "member.left":
-      return line`${subject} salió del taller (rol ${from}).`;
+      return line`${subject} salió del taller (rol ${from}).${left}`;
     case "invitation.created":
       return e.detail
         ? line`${actor} invitó por correo a ${e.detail} con el rol ${to}.`

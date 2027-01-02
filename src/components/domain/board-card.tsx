@@ -2,10 +2,13 @@ import {
   CalendarBlank,
   Clock,
   Hourglass,
+  User,
   Warning,
 } from "@phosphor-icons/react/dist/ssr";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
+import type { OrderState } from "@/lib/tokens";
+import { OrderStateChip } from "./order-state-chip";
 import { PlateBadge } from "./plate-badge";
 
 /** A vehicle on the board (docs/f3.md, R11): the whole card opens its order; its customer's name is inside it, never here. */
@@ -16,6 +19,8 @@ export function BoardCard({
   reported,
   waited,
   due,
+  mechanic,
+  state,
   late = false,
   pending = false,
 }: {
@@ -27,6 +32,10 @@ export function BoardCard({
   waited: React.ReactNode;
   // Its date in words, or since when a ready one waits (dueShown).
   due: string;
+  // Who has it in charge; null, nobody.
+  mechanic: string | null;
+  // Its state, where no column says it.
+  state?: OrderState;
   late?: boolean;
   // Its customer has not accepted the reception yet.
   pending?: boolean;
@@ -54,8 +63,9 @@ export function BoardCard({
           </span>
         )}
       </span>
-      {(late || pending) && (
+      {(state || late || pending) && (
         <span className="flex flex-wrap gap-1.5">
+          {state && <OrderStateChip state={state} size="sm" />}
           {late && (
             <Badge tone="late" icon={Warning} size="sm" tail={false}>
               Atrasado
@@ -68,13 +78,26 @@ export function BoardCard({
           )}
         </span>
       )}
-      <span className="flex items-start gap-1.5 border-t-2 border-border-subtle pt-2 text-app-label">
-        <CalendarBlank
-          aria-hidden="true"
-          weight="bold"
-          className="mt-0.5 size-4 shrink-0"
-        />
-        <span className={late ? "numeric font-bold" : "numeric"}>{due}</span>
+      <span className="grid gap-1 border-t-2 border-border-subtle pt-2 text-app-label">
+        <span className="flex items-start gap-1.5">
+          <CalendarBlank
+            aria-hidden="true"
+            weight="bold"
+            className="mt-0.5 size-4 shrink-0"
+          />
+          <span className={late ? "numeric font-bold" : "numeric"}>{due}</span>
+        </span>
+        <span className="flex min-w-0 items-center gap-1.5">
+          <User aria-hidden="true" weight="bold" className="size-4 shrink-0" />
+          {mechanic ? (
+            <span className="truncate font-bold">
+              <span className="sr-only">A cargo: </span>
+              {mechanic}
+            </span>
+          ) : (
+            <span className="text-ink-muted">Sin asignar</span>
+          )}
+        </span>
       </span>
     </Link>
   );

@@ -2,6 +2,7 @@ import {
   CarProfile,
   Kanban,
   MagnifyingGlass,
+  UserCircleDashed,
 } from "@phosphor-icons/react/dist/ssr";
 import type { Icon } from "@phosphor-icons/react";
 import Link from "next/link";
@@ -9,15 +10,24 @@ import { BoardCard } from "@/components/domain/board-card";
 import { ORDER_STATE_META } from "@/components/domain/order-state-chip";
 import { LiveRefresh, LiveRows } from "@/components/live/live";
 import { buttonVariants } from "@/components/ui/button";
-import { BOARD_STATES, type BoardAsk, boardHref, dueShown } from "@/lib/board";
+import {
+  BOARD_HREF,
+  BOARD_STATES,
+  type BoardAsk,
+  boardHref,
+  dueShown,
+  filterParams,
+} from "@/lib/board";
 import { plateShown } from "@/lib/customer-display";
-import { orderHref } from "@/lib/orders";
+import { orderHref, ordersShown } from "@/lib/orders";
 import type { OrderState } from "@/lib/tokens";
 import { cn } from "@/lib/utils";
+import { Region, RegionList, RegionTitle } from "@/components/ui/region";
 import type { boardOrders } from "@/server/modules/orders/board";
 import { topics } from "@/shared/live";
 import { CustomerSearch } from "../clientes/CustomerSearch";
 import { BoardClock, BoardIds, Column, ToColumn, Waited } from "./live";
+import { MechanicFilter } from "./MechanicFilter";
 
 // The board (docs/f3.md, R9 to R12): five columns by width, one list by state on a phone; the filters are the address's, so it works before the scripts.
 
@@ -32,7 +42,10 @@ const tile =
   "grid min-h-tap-lg content-center gap-0.5 rounded-control border-2 px-2.5 py-1.5";
 const link = `inline-flex min-h-tap items-center font-bold text-ink underline underline-offset-4 hover:no-underline ${ring}`;
 
-const orders = (n: number) => (n === 1 ? "1 orden" : `${n} órdenes`);
+// How many that nobody has show under an empty «Mías».
+const AT_HAND = 6;
+
+type Shown = Awaited<ReturnType<typeof boardOrders>>;
 
 export function Board({
   shopId,
@@ -41,23 +54,27 @@ export function Board({
   ask,
   board,
   receives,
+  mine,
 }: {
   shopId: string;
   since: number;
   now: Date;
   ask: BoardAsk;
-  board: Awaited<ReturnType<typeof boardOrders>>;
+  board: Shown;
   // Who receives vehicles has the empty board's one action.
   receives: boolean;
+  // The reader, when their board opens on «Mías» (R12).
+  mine: string | null;
 }) {
   const { query, only } = ask;
+  const all = boardHref({ query: "", only: null }, mine);
   const filtered = !!query || !!only;
   const shown = board.orders.length;
   const in_ = (state: OrderState) =>
     board.orders.filter((o) => o.state === state);
   return (
     <BoardClock
-      at={boardHref(ask)}
+      at={boardHref(ask, mine)}
       topic={topics.customers(shopId)}
       now={now.getTime()}
       turn={board.turn.getTime()}
@@ -93,7 +110,7 @@ export function Board({
           </Empty>
         ) : (
           <BoardIds>
-            <Filters ask={ask} board={board} />
+            <Filters ask={ask} board={board} mine={mine} />
             <nav aria-label="Ir a un estado" className="md:hidden">
               <ul className="grid grid-cols-3 gap-2">
                 {BOARD_STATES.map((state) => {
@@ -143,7 +160,7 @@ export function Board({
                   );
                 })}
                 <li>
-                  <LateTile ask={ask} late={board.late} />
+                  <LateTile ask={ask} late={board.late} mine={mine} />
                 </li>
               </ul>
             </nav>
@@ -153,30 +170,21 @@ export function Board({
                 <p className="flex flex-wrap items-center gap-x-3 text-ink-muted">
                   <span className="numeric">
                     {shown === 1 ? "Se ve" : "Se ven"} {shown} de{" "}
-                    {orders(board.total)}.
+                    {ordersShown(board.total)}.
                   </span>
-                  <Link
-                    href={boardHref({ query: "", only: null })}
-                    className={link}
-                  >
+                  <Link href={all} className={link}>
                     Ver todas
                   </Link>
                 </p>
               )}
             </div>
             {shown === 0 ? (
-              <Empty
-                icon={MagnifyingGlass}
-                title={
-                  query
-                    ? `Ninguna orden${only ? " atrasada" : ""} con «${query}»`
-                    : "Ninguna orden atrasada"
-                }
-              >
-                {query
-                  ? "Revise la placa o el nombre del cliente. Los vehículos ya entregados no están en la pizarra."
-                  : "Ninguna ha pasado su fecha estimada."}
-              </Empty>
+              <>
+                <Nothing ask={ask} board={board} mine={mine} />
+                {!query && mine && ask.mechanic === mine && (
+                  <AtHand free={board.free} now={now} mine={mine} />
+                )}
+              </>
             ) : (
               // Mounted with the board: a card that arrives, or changes column, is marked.
               <LiveRows>
@@ -213,19 +221,7 @@ export function Board({
                                 data-live-key={`${o.id} ${state}`}
                                 className="min-w-0 rounded-[1.125rem]"
                               >
-                                <BoardCard
-                                  href={orderHref(o.id)}
-                                  plate={plateShown(
-                                    o.vehicle.plate,
-                                    o.vehicle.noPlate,
-                                  )}
-                                  vehicle={o.vehicle.line}
-                                  reported={o.reported}
-                                  waited={<Waited since={o.since.getTime()} />}
-                                  due={dueShown(o, now)}
-                                  late={o.late}
-                                  pending={o.pending}
-                                />
+                                <OrderCard o={o} now={now} />
                               </li>
                             ))}
                           </ul>
@@ -254,63 +250,234 @@ export function Board({
   );
 }
 
+function OrderCard({
+  o,
+  now,
+  alone = false,
+}: {
+  o: Shown["orders"][number];
+  now: Date;
+  // Out of its column: the card says its state.
+  alone?: boolean;
+}) {
+  return (
+    <BoardCard
+      href={orderHref(o.id)}
+      plate={plateShown(o.vehicle.plate, o.vehicle.noPlate)}
+      vehicle={o.vehicle.line}
+      reported={o.reported}
+      waited={<Waited since={o.since.getTime()} />}
+      due={dueShown(o, now)}
+      mechanic={o.mechanic}
+      state={alone ? o.state : undefined}
+      late={o.late}
+      pending={o.pending}
+    />
+  );
+}
+
+/** What a filter that finds nothing says; a search inside one offers the whole board. */
+function Nothing({
+  ask: { query, only, mechanic },
+  board,
+  mine,
+}: {
+  ask: BoardAsk;
+  board: Shown;
+  mine: string | null;
+}) {
+  const name = board.mechanics.find((m) => m.id === mechanic)?.name;
+  const own = mechanic !== undefined && mechanic === mine;
+  const of = {
+    atrasadas: " atrasada",
+    "sin-asignar": " sin asignar",
+    mecanico: own ? " suya" : ` a cargo de ${name ?? "esa persona"}`,
+  };
+  if (query)
+    return (
+      <Empty
+        icon={MagnifyingGlass}
+        title={`Ninguna orden${only ? of[only] : ""} con «${query}»`}
+        action={
+          only && (
+            <Link
+              href={boardHref({ query, only: null }, mine)}
+              className={buttonVariants({ variant: "outline" })}
+            >
+              Buscar en todas
+            </Link>
+          )
+        }
+      >
+        Revise la placa o el nombre del cliente. Los vehículos ya entregados no
+        están en la pizarra.
+      </Empty>
+    );
+  if (only === "sin-asignar")
+    return (
+      <Empty icon={UserCircleDashed} title="Ninguna orden sin asignar">
+        Todas tienen a alguien a cargo.
+      </Empty>
+    );
+  if (only === "mecanico")
+    return (
+      <Empty
+        icon={Kanban}
+        title={
+          own
+            ? "Usted no tiene órdenes a cargo"
+            : `${name ?? "Esa persona"} no tiene órdenes a cargo`
+        }
+      >
+        {!own
+          ? name
+            ? "Cuando tenga una, aparece aquí sola."
+            : "Puede que ya no esté en el taller."
+          : board.free.length
+            ? "Cuando le asignen una, aparece aquí sola. También puede tomar una de las que nadie tiene."
+            : "Cuando le asignen una, aparece aquí sola. Por ahora todas las del taller tienen a alguien a cargo."}
+      </Empty>
+    );
+  return (
+    <Empty icon={MagnifyingGlass} title="Ninguna orden atrasada">
+      Ninguna ha pasado su fecha estimada.
+    </Empty>
+  );
+}
+
+// Under an empty «Mías», the ones nobody has, the soonest due first (R12).
+function AtHand({
+  free,
+  now,
+  mine,
+}: {
+  free: Shown["free"];
+  now: Date;
+  mine: string;
+}) {
+  if (!free.length) return null;
+  return (
+    <LiveRows>
+      <Region className="grid gap-3">
+        <RegionTitle className="font-display text-app-heading font-extrabold">
+          Sin asignar
+        </RegionTitle>
+        <RegionList className="grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {free.slice(0, AT_HAND).map((o) => (
+            <li
+              key={o.id}
+              data-order={o.id}
+              data-live-key={o.id}
+              className="min-w-0 rounded-[1.125rem]"
+            >
+              <OrderCard o={o} now={now} alone />
+            </li>
+          ))}
+        </RegionList>
+        {free.length > AT_HAND && (
+          <Link
+            href={boardHref({ query: "", only: "sin-asignar" }, mine)}
+            className={`${link} justify-self-start`}
+          >
+            Ver las {free.length} sin asignar
+          </Link>
+        )}
+      </Region>
+    </LiveRows>
+  );
+}
+
 const CHOSEN = "border-border-strong bg-surface-inverse text-ink-inverse";
 const FREE =
   "border-border-field bg-surface-raised hover:border-border-strong active:bg-surface-sunken";
 
-// From 768 px the filters are a row; on a phone, the late ones are the tiles' sixth.
+// The search, then the filters, one at a time; on a phone, the late ones are the tiles' sixth.
 function Filters({
   ask,
-  board: { total, late },
+  board: { total, late, free, mechanics },
+  mine,
 }: {
   ask: BoardAsk;
-  board: { total: number; late: number };
+  board: Shown;
+  mine: string | null;
 }) {
+  const { query } = ask;
+  const choices: [ask: BoardAsk, label: string, count: number, at?: string][] =
+    [
+      [{ query, only: null }, "Todas", total],
+      [{ query, only: "atrasadas" }, "Atrasadas", late, "max-md:hidden"],
+      [{ query, only: "sin-asignar" }, "Sin asignar", free.length],
+    ];
+  if (mine)
+    choices.unshift([
+      { query, only: "mecanico", mechanic: mine },
+      "Mías",
+      mechanics.find((m) => m.id === mine)?.open ?? 0,
+    ]);
   return (
-    <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+    <div className="flex flex-wrap items-end gap-x-6 gap-y-4">
       <div className="w-full md:max-w-md">
         <CustomerSearch
-          query={ask.query}
-          path={boardHref({ query: "", only: null })}
-          keep={ask.only ? { ver: ask.only } : undefined}
+          query={query}
+          keep={filterParams(ask, mine)}
+          path={BOARD_HREF}
           name="Pizarra"
           label="Buscar por placa o cliente"
           placeholder="Ej.: ABC-123 o Mora"
           hint=""
         />
       </div>
-      <ul aria-label="Mostrar" className="hidden flex-wrap gap-2 md:flex">
-        {(
-          [
-            [null, "Todas", total],
-            ["atrasadas", "Atrasadas", late],
-          ] as const
-        ).map(([only, label, count]) => (
-          <li key={label}>
-            <Link
-              href={boardHref({ ...ask, only })}
-              scroll={false}
-              aria-current={ask.only === only ? "true" : undefined}
-              className={cn(
-                "inline-flex min-h-tap items-center gap-2 rounded-pill border-2 px-3.5 text-app-label font-bold transition-colors duration-(--duration-fast) ease-standard select-none",
-                ring,
-                ask.only === only ? CHOSEN : FREE,
-              )}
-            >
-              {label} <span className="numeric">{count}</span>
-            </Link>
-          </li>
-        ))}
-      </ul>
+      <div className="flex min-w-0 flex-wrap gap-2">
+        <ul aria-label="Mostrar" className="flex flex-wrap gap-2">
+          {choices.map(([to, label, count, at]) => {
+            const on = to.only === ask.only && to.mechanic === ask.mechanic;
+            return (
+              <li key={label} className={at}>
+                <Link
+                  href={boardHref(to, mine)}
+                  scroll={false}
+                  aria-current={on ? "true" : undefined}
+                  className={cn(
+                    "inline-flex min-h-tap items-center gap-2 rounded-pill border-2 px-3.5 text-app-label font-bold transition-colors duration-(--duration-fast) ease-standard select-none",
+                    ring,
+                    on ? CHOSEN : FREE,
+                  )}
+                >
+                  {label} <span className="numeric">{count}</span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+        {mechanics.length > 0 && (
+          <MechanicFilter
+            query={query}
+            mechanic={ask.mechanic}
+            mine={mine}
+            mechanics={mechanics}
+          />
+        )}
+      </div>
     </div>
   );
 }
 
-function LateTile({ ask, late }: { ask: BoardAsk; late: number }) {
+function LateTile({
+  ask,
+  late,
+  mine,
+}: {
+  ask: BoardAsk;
+  late: number;
+  mine: string | null;
+}) {
   const on = ask.only === "atrasadas";
   return (
     <Link
-      href={boardHref({ ...ask, only: on ? null : "atrasadas" })}
+      href={boardHref(
+        { query: ask.query, only: on ? null : "atrasadas" },
+        mine,
+      )}
       scroll={false}
       aria-current={on ? "true" : undefined}
       className={cn(tile, ring, "border-dashed", on ? CHOSEN : FREE)}

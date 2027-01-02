@@ -10,7 +10,7 @@ import { withShop, type ShopContext } from "@/server/db";
 import { lineOf, ownerAsReceived, vehicleSelect } from "../receptions/shown";
 import { OPEN } from "./open";
 
-// The board and «Entregadas» (docs/f3.md, R9, R11, R12), the same for every role: what a card shows and nothing else, so the customer's name never leaves here.
+// The board and «Entregadas» (docs/f3.md, R9, R11, R12), the same for every role: what a card shows and who works on it, and nothing else, so the customer's name never leaves here.
 
 const PAGE = 20;
 // A card shows one line of it.
@@ -33,32 +33,45 @@ const vehicleOf = (r: {
 /** The shop's open orders as the board asks for them, each state's in its order (R9), and what the filter leaves out counted too. */
 export async function boardOrders(
   ctx: ShopContext,
-  { query, only }: BoardAsk,
+  { query, only, mechanic }: BoardAsk,
   now = new Date(),
 ) {
-  const rows = await withShop(ctx, (db) =>
-    db.workOrder.findMany({
-      where: { ...OPEN, reception: { customer: { erasedAt: null } } },
-      select: {
-        id: true,
-        state: true,
-        since: true,
-        reception: {
-          select: {
-            ...shownPlate,
-            customerSnapshot: true,
-            number: true,
-            receivedAt: true,
-            promisedAt: true,
-            reported: true,
-            acceptedVia: true,
-            acceptedAt: true,
-            customer: { select: { name: true } },
+  const { rows, members } = await withShop(
+    ctx,
+    async (db) => ({
+      members: await db.membership.findMany({
+        select: {
+          profileId: true,
+          role: true,
+          profile: { select: { name: true } },
+        },
+      }),
+      rows: await db.workOrder.findMany({
+        where: { ...OPEN, reception: { customer: { erasedAt: null } } },
+        select: {
+          id: true,
+          state: true,
+          since: true,
+          mechanicId: true,
+          reception: {
+            select: {
+              ...shownPlate,
+              customerSnapshot: true,
+              number: true,
+              receivedAt: true,
+              promisedAt: true,
+              reported: true,
+              acceptedVia: true,
+              acceptedAt: true,
+              customer: { select: { name: true } },
+            },
           },
         },
-      },
+      }),
     }),
+    { snapshot: true },
   );
+  const nameOf = new Map(members.map((m) => [m.profileId, m.profile.name]));
   const found = searchFor(query);
   const open = rows.flatMap((o) => {
     const r = o.reception;
@@ -76,7 +89,10 @@ export async function boardOrders(
           reported:
             r.reported && [...r.reported].slice(0, REPORTED_MAX).join(""),
           vehicle: vehicleOf(r),
+          // Who has it, or nobody (R11).
+          mechanic: o.mechanicId && (nameOf.get(o.mechanicId) ?? null),
         },
+        mechanicId: o.mechanicId,
         place: {
           promisedAt: r.promisedAt,
           receivedAt: r.receivedAt,
@@ -93,20 +109,33 @@ export async function boardOrders(
       },
     ];
   });
+  open.sort((a, b) => onBoard(a.place, b.place));
+  const has = (id: string) => open.filter((o) => o.mechanicId === id).length;
+  const passes = {
+    atrasadas: (o: (typeof open)[number]) => o.card.late,
+    "sin-asignar": (o: (typeof open)[number]) => o.mechanicId === null,
+    mecanico: (o: (typeof open)[number]) => o.mechanicId === mechanic,
+  };
   return {
     total: open.length,
     late: open.filter((o) => o.card.late).length,
+    free: open.filter((o) => o.mechanicId === null).map((o) => o.card),
+    // Whose orders can be asked for: the mechanics, and whoever else has one (R16).
+    mechanics: members
+      .filter((m) => m.role === "mechanic" || has(m.profileId) > 0)
+      .map((m) => ({
+        id: m.profileId,
+        name: m.profile.name,
+        open: has(m.profileId),
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name, "es")),
     // When it next reads otherwise with nothing moved.
     turn: nextTurn(
       open.map((o) => o.card),
       now,
     ),
     orders: open
-      .filter(
-        (o) =>
-          (only !== "atrasadas" || o.card.late) && (!query || found(o.search)),
-      )
-      .sort((a, b) => onBoard(a.place, b.place))
+      .filter((o) => (!only || passes[only](o)) && (!query || found(o.search)))
       .map((o) => o.card),
   };
 }

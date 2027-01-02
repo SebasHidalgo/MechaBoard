@@ -114,7 +114,7 @@ test("a full shop: each order in its state, by width, its card whole and its mar
   expect(await board(page).innerHTML()).not.toMatch(NAMES);
   // Nor in the page's data: a mechanic's page has no list under the board that names anyone.
   const mechanic = await as(browser, t.mechanic);
-  const answer = await mechanic.goto("/app");
+  const answer = await mechanic.goto("/app?ver=todas");
   await expect(cards(mechanic)).toHaveCount(60);
   expect(await answer!.text()).not.toMatch(NAMES);
   await expect(card(page, gone)).toHaveCount(0);
@@ -313,7 +313,8 @@ test("the four roles see the same board; another shop's order never shows, by an
   for (const who of [t.owner, t.admin, t.reception, t.mechanic]) {
     const page = await as(browser, who);
     const mechanic = who === t.mechanic;
-    await page.goto("/app");
+    // A mechanic's opens on «Mías» (assign-board.spec.ts).
+    await page.goto("/app?ver=todas");
     await expect(card(page, mine)).toBeVisible();
     await expect(cards(page)).toHaveCount(1);
     const shown = await columns(page).innerText();

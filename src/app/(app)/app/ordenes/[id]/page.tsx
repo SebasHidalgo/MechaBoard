@@ -1,4 +1,9 @@
-import { ArrowUUpLeft, Key, Prohibit } from "@phosphor-icons/react/dist/ssr";
+import {
+  ArrowUUpLeft,
+  Key,
+  Prohibit,
+  UserSwitch,
+} from "@phosphor-icons/react/dist/ssr";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
@@ -21,6 +26,7 @@ import { BOARD_HREF, DELIVERED_HREF } from "@/lib/board";
 import { ended, momentShown, RESTRICTED } from "@/lib/corrections";
 import { plateShown } from "@/lib/customer-display";
 import {
+  assignHref,
   deliverHref,
   eventSaid,
   NEXT_STEP,
@@ -122,7 +128,9 @@ export default async function Page({
           </span>
         </Notice>
       )}
-      <KeepsFocus>{!o.voided && <Next o={o} shopId={ctx.shopId} />}</KeepsFocus>
+      <KeepsFocus>
+        {!o.voided && <Next o={o} shopId={ctx.shopId} me={ctx.profileId} />}
+      </KeepsFocus>
       {/* The gaps draw the hairlines, whatever wraps. */}
       <dl className="grid gap-0.5 overflow-hidden rounded-panel border-2 border-border-strong bg-border-subtle sm:grid-cols-2 lg:grid-cols-4">
         <Row term="Fecha estimada" className="bg-surface-raised">
@@ -135,7 +143,23 @@ export default async function Page({
           </span>
         </Row>
         <Row term="A cargo" className="bg-surface-raised">
-          <span className="font-bold">{o.mechanic ?? "Sin mecánico"}</span>
+          <span className="font-bold wrap-anywhere">
+            {o.mechanic
+              ? `${o.mechanic}${o.inCharge ? " (usted)" : ""}`
+              : o.voided || o.state === "entregado"
+                ? "Sin mecánico"
+                : "Sin asignar"}
+          </span>
+          {o.assigns && (
+            <Link href={assignHref(o.id)} className={`${link} -my-1.5 gap-2`}>
+              <UserSwitch
+                aria-hidden="true"
+                weight="bold"
+                className="size-5 shrink-0"
+              />
+              {o.mechanicId ? "Cambiar mecánico" : "Asignar"}
+            </Link>
+          )}
         </Row>
         <Row term="Cliente" className="bg-surface-raised">
           {o.owner.name ? (
@@ -183,7 +207,7 @@ export default async function Page({
 }
 
 // «Qué sigue»: what the order waits for, the one step that ends it, and the rest, which never competes with it.
-function Next({ o, shopId }: { o: Order; shopId: string }) {
+function Next({ o, shopId, me }: { o: Order; shopId: string; me: string }) {
   const open = o.state === "entregado" ? null : NEXT_STEP[o.state];
   const main = open && o.moves.find((m) => isMain(m.move));
   const back = o.moves.find((m) => m.move === "back");
@@ -253,17 +277,32 @@ function Next({ o, shopId }: { o: Order; shopId: string }) {
           )}
         </div>
       )}
+      {open && o.takes && (
+        <div className="grid justify-items-start gap-2">
+          <MoveForm
+            key={o.revision}
+            {...form}
+            mechanic={me}
+            formToken={newFormToken()}
+            label="Tomar esta orden"
+            pendingLabel="Tomando…"
+          />
+          <p className="max-w-[62ch] text-ink-muted">
+            No la tiene nadie. Al tomarla queda a su cargo, y usted la mueve.
+          </p>
+        </div>
+      )}
       {open && o.erased && (
         <p className="max-w-[62ch] text-ink-muted">
           Los datos de su cliente se borraron con el vehículo en el taller.
         </p>
       )}
-      {open && !main && !o.erased && (
+      {open && !main && !o.takes && !o.erased && (
         // Said instead of a button that would be refused (R4, R12).
         <p className="max-w-[62ch] text-ink-muted">
           {o.state === "aprobacion" || o.state === "listo"
             ? `Ese paso lo dan ${roleName("reception")}, ${roleName("admin")} o el ${roleName("owner")}, que hablan con el cliente.`
-            : `Ese paso lo da quien esté a cargo de la orden, o ${roleName("reception")}, ${roleName("admin")} o el ${roleName("owner")}.`}
+            : `Esta orden la tiene ${o.mechanic ?? "otra persona"}. Ese paso lo da quien la tiene, o ${roleName("reception")}, ${roleName("admin")} o el ${roleName("owner")}.`}
         </p>
       )}
       {(back || early) && (

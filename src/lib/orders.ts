@@ -11,6 +11,17 @@ export const deliverHref = (id: string) => `/app/ordenes/${id}/entregar`;
 export const sendBackHref = (id: string) => `/app/ordenes/${id}/devolver`;
 export const assignHref = (id: string) => `/app/ordenes/${id}/asignar`;
 
+export const ordersShown = (n: number) =>
+  n === 1 ? "1 orden" : `${n} órdenes`;
+
+/** What leaving the shop does to the open orders someone has (R16); nothing with none. */
+export const leavesOrders = (who: string, n: number) =>
+  n === 0
+    ? ""
+    : n === 1
+      ? ` ${who} tiene 1 orden abierta a cargo, que queda sin asignar.`
+      : ` ${who} tiene ${n} órdenes abiertas a cargo, que quedan sin asignar.`;
+
 /** «Sin asignar» as the form sends it: never an empty choice. */
 export const NOBODY = "nadie";
 

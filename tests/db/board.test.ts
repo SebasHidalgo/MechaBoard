@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { boardOrders, deliveredOrders } from "@/server/modules/orders/board";
+import { assignOrder } from "@/server/modules/orders/orders";
 import { ROLES } from "@/shared/permissions";
 import { pastGuard } from "../support/past-guard";
 import { owner } from "./support/contexts";
@@ -95,6 +96,7 @@ describe("the board's orders", () => {
     expect(Object.keys(card).sort()).toEqual([
       "id",
       "late",
+      "mechanic",
       "pending",
       "promisedAt",
       "reported",
@@ -161,6 +163,92 @@ describe("the board's orders", () => {
     expect(b.orders.filter((o) => o.pending).map((o) => o.id)).toEqual([
       made.first.order,
     ]);
+  });
+});
+
+describe("who has each order (R11, R12, R16)", () => {
+  let team: Team;
+  let free: string;
+  let mine: string;
+  let ownerS: string;
+  let done: string;
+  const ask = (
+    role: keyof Team["ctx"],
+    only: "sin-asignar" | "mecanico" | null,
+    mechanic?: string,
+    query = "",
+  ) => boardOrders(team.ctx[role], { query, only, mechanic });
+  beforeAll(async () => {
+    team = await teamShop("Pizarra con mecánicos");
+    const made = async (
+      to: string | null,
+      set: Parameters<typeof receivedOrder>[2] = {},
+    ) => {
+      const o = await receivedOrder(owner, team.shopId, {
+        ...set,
+        state: "recibido",
+      });
+      if (to)
+        expect(
+          await assignOrder(team.ctx.owner, o.order, {
+            mechanic: to,
+            revision: "1",
+          }),
+        ).toMatchObject({ ok: true });
+      return o.order;
+    };
+    free = await made(null, { name: "Zoila Ñ Libre" });
+    mine = await made(team.ctx.mechanic.profileId, { name: "Mora Ñ Mía" });
+    ownerS = await made(team.ctx.owner.profileId);
+    done = (await receivedOrder(owner, team.shopId, { state: "entregado" }))
+      .order;
+  });
+  afterAll(() => team.cleanUp());
+
+  it("each card says who, or nobody; the filters find them, with the search, for every role", async () => {
+    const all = await ask("mechanic", null);
+    const who = new Map(all.orders.map((o) => [o.id, o.mechanic]));
+    const { rows } = await owner.query<{ id: string; name: string }>(
+      "SELECT id, name FROM profiles WHERE id = ANY($1)",
+      [[team.ctx.mechanic.profileId, team.ctx.owner.profileId]],
+    );
+    const name = new Map(rows.map((r) => [r.id, r.name]));
+    expect(who.get(free)).toBeNull();
+    expect(who.get(mine)).toBe(name.get(team.ctx.mechanic.profileId));
+    expect(who.get(ownerS)).toBe(name.get(team.ctx.owner.profileId));
+    expect(who.has(done)).toBe(false);
+    for (const role of ROLES) {
+      expect(ids(await ask(role, "sin-asignar"))).toEqual([free]);
+      expect(
+        ids(await ask(role, "mecanico", team.ctx.mechanic.profileId)),
+      ).toEqual([mine]);
+      expect(
+        ids(await ask(role, "mecanico", team.ctx.mechanic.profileId, "mora")),
+      ).toEqual([mine]);
+      expect(
+        ids(await ask(role, "mecanico", team.ctx.mechanic.profileId, "zoila")),
+      ).toEqual([]);
+    }
+  });
+
+  it("the mechanics can be asked for, and whoever else has one; the counts stay the whole board's", async () => {
+    const b = await ask("reception", "mecanico", team.ctx.owner.profileId);
+    expect(b).toMatchObject({ total: 3, late: 0 });
+    expect(b.free.map((o) => o.id)).toEqual([free]);
+    expect(b.mechanics.map(({ id, open }) => [id, open]).toSorted()).toEqual(
+      [
+        [team.ctx.mechanic.profileId, 1],
+        [team.ctx.owner.profileId, 1],
+      ].toSorted(),
+    );
+  });
+
+  it("nobody of another shop's: no order, no name", async () => {
+    const b = await ask("owner", "mecanico", other.ctx.mechanic.profileId);
+    expect(b.orders).toEqual([]);
+    expect(b.mechanics.map((m) => m.id)).not.toContain(
+      other.ctx.mechanic.profileId,
+    );
   });
 });
 
