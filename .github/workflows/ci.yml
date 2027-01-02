@@ -100,7 +100,7 @@ jobs:
   auth-e2e-shard:
     name: auth-e2e shard ${{ matrix.shard }}
     needs: build
-    if: false
+    if: needs.build.outputs.code != 'false'
     runs-on: ubuntu-latest
     # A tenth of the tests' time on one worker, after the stack's start (docs/deploy.md §5.10).
     timeout-minutes: 30
@@ -110,7 +110,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        shard: [1, 2, 8, 9]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -140,6 +140,8 @@ jobs:
         run: |
           t() { pnpm exec playwright test -c playwright.auth.config.ts "$@"; }
           case ${{ matrix.shard }} in
+            1) t email-code --project=phone-webkit ;;
+            2) t email-code --project=other-device ;;
             6) t board.spec --project=phone-webkit ;;
             7) t board.spec toast-dock --project=other-device ;;
             8) t board-live damages-live --project=desktop-webkit ;;
