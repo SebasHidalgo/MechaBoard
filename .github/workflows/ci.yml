@@ -141,8 +141,8 @@ jobs:
         run: |
           t() { pnpm exec playwright test -c playwright.auth.config.ts "$@"; }
           case ${{ matrix.shard }} in
-            1) t email-code --project=phone-webkit ;;
-            2) t email-code --project=other-device ;;
+            1) t saved-elsewhere -g 'a new customer' --repeat-each=12 --project=phone-webkit ;;
+            2) t saved-elsewhere -g 'a new customer' --repeat-each=12 --project=other-device ;;
             6) t board.spec --project=phone-webkit ;;
             7) t board.spec toast-dock --project=other-device ;;
             8) t board-live damages-live --project=desktop-webkit ;;
