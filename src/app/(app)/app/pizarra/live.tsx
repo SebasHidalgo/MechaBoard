@@ -120,7 +120,7 @@ export function BoardClock({
         {/* Under the bar, so someone further down sees it too. */}
         <div
           role="status"
-          className="sticky top-[calc(var(--top-bar)+0.5rem)] z-10 empty:hidden"
+          className="sticky top-[calc(var(--top-bar)+0.5rem)] z-board empty:hidden"
         >
           {behind && (
             <Notice tone="warning" title="La pizarra puede no estar al día">
