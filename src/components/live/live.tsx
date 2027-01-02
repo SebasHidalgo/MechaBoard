@@ -12,25 +12,29 @@ import {
 } from "react";
 import { liveRefreshAction } from "@/app/(app)/app/actions";
 import { toast } from "@/components/ui/toast";
-import { isStaleAction } from "@/lib/stale-action";
+import { isNetworkFailure, isStaleAction } from "@/lib/stale-action";
 import { staleToast } from "@/lib/use-action";
 import { topics, type LiveKind } from "@/shared/live";
 import { LiveContext, type Live } from "./context";
 import { LiveHub, type Heard, type Seen } from "./hub";
+import { wholeAnswers } from "./whole-answer";
 
 // Bursts (a vehicle and both its owners) make one refresh; one more if a signal came while it ran.
 const SETTLE_MS = 250;
 // How long a row that arrived live stays marked, and how soon after a refresh it counts as arrived.
 const MARK_MS = 4_000;
 const ARRIVAL_MS = 8_000;
+// With no connection, how long after each try it asks again.
+const RETRY_MS = 10_000;
 
-// A fetch under way, one asked for meanwhile, the dialogs holding the page, the provider gone, and a deploy since the page loaded.
+// A fetch under way, one asked for meanwhile, the dialogs holding the page, the provider gone, a deploy since the page loaded, and the next try of one with no connection.
 type Fetching = {
   busy: boolean;
   again: boolean;
   holds: number;
   over: boolean;
   stale: boolean;
+  retry: ReturnType<typeof setTimeout> | null;
 };
 
 // An action, not router.refresh(): Safari drops a fetch the person leaves, and a dropped refresh loads the page they left.
@@ -46,6 +50,8 @@ function fetchAgain(
   }
   s.busy = true;
   s.again = false;
+  if (s.retry) clearTimeout(s.retry);
+  s.retry = null;
   at.current = Date.now();
   waiting.current ??= at.current;
   liveRefreshAction(new FormData())
@@ -53,13 +59,16 @@ function fetchAgain(
       waiting.current = null;
     })
     .catch((e) => {
+      if (isNetworkFailure(e) && !s.over)
+        s.retry = setTimeout(() => fetchAgain(s, at, waiting), RETRY_MS);
       if (!isStaleAction(e)) return;
       s.stale = true;
       staleToast();
     })
     .finally(() => {
       s.busy = false;
-      if (s.again) fetchAgain(s, at, waiting);
+      // With no connection, the retry asks for both.
+      if (s.again && !s.retry) fetchAgain(s, at, waiting);
     });
 }
 
@@ -88,6 +97,7 @@ export function LiveProvider({
     holds: 0,
     over: false,
     stale: false,
+    retry: null,
   });
   const live = useMemo<Live>(
     () => ({
@@ -127,8 +137,13 @@ export function LiveProvider({
   useEffect(() => {
     const s = state.current;
     s.over = false;
+    const own = window.fetch;
+    const whole = wholeAnswers(own);
+    window.fetch = whole;
     return () => {
+      if (window.fetch === whole) window.fetch = own;
       s.over = true;
+      if (s.retry) clearTimeout(s.retry);
       if (timer.current) clearTimeout(timer.current);
       hubRef.current?.close();
       hubRef.current = null;

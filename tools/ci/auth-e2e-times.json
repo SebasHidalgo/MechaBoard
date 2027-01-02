@@ -43,6 +43,10 @@
     "other-device": 5,
     "phone-webkit": 7.6
   },
+  "connection-live.spec.ts": {
+    "desktop-chromium": 15.6,
+    "desktop-webkit": 16.5
+  },
   "corrections.spec.ts": {
     "other-device": 2.3,
     "phone-webkit": 3.6

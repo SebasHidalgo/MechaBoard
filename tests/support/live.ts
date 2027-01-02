@@ -72,7 +72,7 @@ export const nudge = (db: pg.Pool, person: string) =>
   ]);
 
 // A live fetch is liveRefreshAction(new FormData()): its one part is the empty form, no field with it.
-const isLiveFetch = (body: string | null) =>
+export const isLiveFetch = (body: string | null) =>
   !!body &&
   body.includes('["$K1"]') &&
   (body.match(/name="/g) ?? []).length === 1;
