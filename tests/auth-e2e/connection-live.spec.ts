@@ -36,6 +36,8 @@ async function as(browser: Browser, email: string) {
 // The error page shown, even for an instant.
 function errorPages(page: Page) {
   const shown: string[] = [];
+  page.on("console", (m) => m.type() === "error" && console.log(`SAID ${page.url()} ${m.text().slice(0, 160)}`));
+  page.on("requestfailed", (r) => r.method() === "POST" && console.log(`FAILED ${r.url()}`));
   page.on("console", (m) => {
     if (m.type() === "error" && m.text().includes("page.error"))
       shown.push(m.text());
