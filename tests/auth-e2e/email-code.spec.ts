@@ -86,18 +86,6 @@ test("a new person signs in with a code, names the shop and lands in /app", asyn
   const email = `nandu+${Date.now()}@mechaboard.test`;
   // Unchecked when shooting: Playwright hides the caret inline, which React reports as a mismatch.
   const problems: string[] = [];
-  const t0 = Date.now();
-  const trail: string[] = [];
-  const at = (w: string) => trail.push(`${Date.now() - t0} ${w}`);
-  page.on("framenavigated", (f) => f === page.mainFrame() && at(`NAV ${f.url()}`));
-  for (const e of ["request", "requestfinished", "requestfailed"] as const)
-    page.on(e as "request", (r) => {
-      const h = r.headers();
-      if (r.isNavigationRequest() || "next-action" in h || "rsc" in h)
-        at(`${e} ${r.method()} ${new URL(r.url()).pathname}${"next-router-prefetch" in h ? " prefetch" : ""}${r.isNavigationRequest() ? " doc" : ""}`);
-    });
-  page.on("console", (m) => m.type() === "error" && at(`CONSOLE ${m.text().slice(0, 120)}`));
-  page.on("pageerror", (e) => at(`PAGEERROR ${e.message.slice(0, 120)}`));
   const passes = (text: string) =>
     leftBehind(text, {
       here: new URL(page.url()),
@@ -214,7 +202,6 @@ test("a new person signs in with a code, names the shop and lands in /app", asyn
   await page.getByRole("button", { name: /Taller Ñ Dos/ }).click();
   await expect(page).toHaveURL(/\/app$/);
   await expect(inShop(page, "Taller Ñ Dos")).toBeVisible();
-  if (problems.length) console.log(`TRAIL\n${trail.map((x) => `TRAIL ${x}`).join("\n")}`);
   if (!shots) expect(problems).toEqual([]);
 });
 
