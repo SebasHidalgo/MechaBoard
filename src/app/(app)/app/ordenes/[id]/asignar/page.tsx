@@ -90,7 +90,7 @@ export default async function Page({
         answer={await carriedAnswer(await searchParams)}
         how={[
           "Una sola persona la tiene a cargo, y puede ser cualquiera del taller.",
-          "Esa persona la ve en «Mías» y la mueve: del diagnóstico a dejarla lista.",
+          "Si es mecánico, la ve en «Mías» al abrir la pizarra, y puede moverla.",
           "Queda en el historial quién la asignó y a quién.",
         ]}
       >

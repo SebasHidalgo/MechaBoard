@@ -278,7 +278,7 @@ function Next({ o, shopId, me }: { o: Order; shopId: string; me: string }) {
         </div>
       )}
       {open && o.takes && (
-        <div className="grid justify-items-start gap-2">
+        <div className="grid gap-2 sm:justify-items-start">
           <MoveForm
             key={o.revision}
             {...form}
