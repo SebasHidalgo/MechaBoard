@@ -96,7 +96,7 @@ export default async function Page({
         back={
           browse
             ? { href: "/app/clientes", label: "Clientes" }
-            : { href: "/app", label: "Inicio" }
+            : { href: "/app", label: "La pizarra" }
         }
         title={erased ? "Cliente borrado" : c.name}
         lead={erased ? undefined : c.kind === "company" ? "Empresa" : "Persona"}

@@ -5,6 +5,7 @@ import { arranged, chipOf, type Person, type Team } from "../support/damages";
 import { fits } from "../support/fits";
 import { withoutLive } from "../support/live";
 import { receiveAsOwner } from "../support/received";
+import { shots } from "../support/shots";
 import { expect, test } from "../support/test";
 import { toast } from "../support/toasts";
 import { cut } from "../support/uncut";
@@ -80,6 +81,7 @@ async function everyWidth(page: Page, what: string) {
     expect(await cut(page), `${what} at ${width}`).toEqual([]);
   }
   await page.setViewportSize(was);
+  await shots(page, `orden-${what}`);
 }
 
 test("from the reception to the delivery: one step at a time, sent back with its reason, and the customer's name one tap away", async ({

@@ -23,7 +23,7 @@ export function ShellHeader({
 }) {
   return (
     <header className="top-bar sticky top-0 z-sticky border-b-2 border-border-strong bg-surface-paper">
-      <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4 sm:px-6 md:gap-4 lg:px-8">
+      <div className="mx-auto flex h-16 max-w-(--shell) items-center gap-3 px-4 sm:px-6 md:gap-4 lg:px-8">
         {/* From md to lg the sections take the wordmark's room, so the shop's name keeps its own. */}
         <Link
           href="/app"
@@ -61,7 +61,7 @@ export function ShellHeader({
   );
 }
 
-// The shop's name over the person's role in it; in the bar a long name ends in "…", the menu and Inicio show it whole.
+// The shop's name over the person's role in it; in the bar a long name ends in "…", the menu and Ajustes show it whole.
 function ShopName({ shop }: { shop: Shop }) {
   return (
     <span className="grid min-w-0 text-left leading-tight">

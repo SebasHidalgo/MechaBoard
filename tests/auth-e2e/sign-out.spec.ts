@@ -43,7 +43,7 @@ test("signing out from the shop leaves nothing of the person's pages in the docu
   await page.goto("/app/ajustes/equipo");
   await page.getByRole("link", { name: "Ajustes" }).first().click();
   await expect(page).toHaveURL(/\/app\/ajustes$/);
-  await page.getByRole("link", { name: "Inicio" }).first().click();
+  await page.getByRole("link", { name: "Pizarra" }).first().click();
   await expect(page).toHaveURL(/\/app$/);
   await mark(page);
   await page.getByLabel(/Su cuenta/).click();
@@ -182,7 +182,7 @@ test("after signing out, Back and Forward never show the person's pages, from th
   await page.goto("/app/perfil");
   await page.getByRole("link", { name: "Ajustes" }).first().click();
   await expect(page).toHaveURL(/\/app\/ajustes$/);
-  await page.getByRole("link", { name: "Inicio" }).first().click();
+  await page.getByRole("link", { name: "Pizarra" }).first().click();
   await expect(page).toHaveURL(/\/app$/);
   await signOut(page);
   await expect(page).toHaveURL(/\/entrar/);

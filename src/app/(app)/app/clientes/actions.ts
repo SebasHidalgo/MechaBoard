@@ -210,7 +210,7 @@ export const eraseCustomerAction = shopAction(
   },
 );
 
-// «Conservar» in Inicio (R15, F2-K2): in place with the scripts; before them, Inicio again with the same words.
+// «Conservar» on the board's page (R15, F2-K2): in place with the scripts; before them, that page again with the same words.
 export const keepCustomerAction = shopAction(
   {
     schema: z.object({ customerId: z.uuid() }),

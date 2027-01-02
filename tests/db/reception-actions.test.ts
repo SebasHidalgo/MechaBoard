@@ -1839,7 +1839,7 @@ describe("starting again with what was typed (F2-F3)", () => {
       ok: false,
       tone: "warning",
       error:
-        "Ya hay otra recepción de este vehículo en curso: siga en esa, desde «En curso» en Inicio.",
+        "Ya hay otra recepción de este vehículo en curso: siga en esa, desde «En curso» en la pizarra.",
     });
     expect(
       (

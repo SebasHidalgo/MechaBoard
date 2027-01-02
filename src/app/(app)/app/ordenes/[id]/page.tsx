@@ -4,6 +4,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { OrderStateChip } from "@/components/domain/order-state-chip";
 import { PlateBadge } from "@/components/domain/plate-badge";
+import { KeepsFocus } from "@/components/live/keeps-focus";
 import { LiveRefresh } from "@/components/live/live";
 import { NotFoundHere } from "@/components/page-answers";
 import { ShopShown } from "@/components/session-guard";
@@ -16,6 +17,7 @@ import { AnswerToast } from "@/components/ui/toast";
 import { crDay, estimateShown, receptionNumber } from "@/lib/acceptance";
 import { refusalToast } from "@/lib/answer";
 import { atStart, dayLong } from "@/lib/calendar";
+import { BOARD_HREF, DELIVERED_HREF } from "@/lib/board";
 import { ended, momentShown, RESTRICTED } from "@/lib/corrections";
 import { plateShown } from "@/lib/customer-display";
 import {
@@ -77,8 +79,8 @@ export default async function Page({
       />
       <PageHeader
         back={{
-          href: receptionHref(o.reception.id),
-          label: `Recepción ${receptionNumber(o.number)}`,
+          href: o.state === "entregado" ? DELIVERED_HREF : BOARD_HREF,
+          label: o.state === "entregado" ? "Entregadas" : "La pizarra",
         }}
         title={
           <span className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -120,7 +122,7 @@ export default async function Page({
           </span>
         </Notice>
       )}
-      {!o.voided && <Next o={o} shopId={ctx.shopId} />}
+      <KeepsFocus>{!o.voided && <Next o={o} shopId={ctx.shopId} />}</KeepsFocus>
       {/* The gaps draw the hairlines, whatever wraps. */}
       <dl className="grid gap-0.5 overflow-hidden rounded-panel border-2 border-border-strong bg-border-subtle sm:grid-cols-2 lg:grid-cols-4">
         <Row term="Fecha estimada" className="bg-surface-raised">
