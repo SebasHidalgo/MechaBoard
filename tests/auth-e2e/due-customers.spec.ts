@@ -9,6 +9,7 @@ import { expect, test } from "../support/test";
 import { toast } from "../support/toasts";
 import { mobile } from "../support/unique";
 import { pastGuard } from "../support/past-guard";
+import { delivered } from "../support/delivered";
 
 // A customer's data ends with time (docs/f2.md, R15, F2-K2): the Dueño's list in Inicio, «Conservar» and «Borrar ahora».
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
@@ -56,6 +57,7 @@ test("the owner keeps one and erases another, each row with its day; no other ro
   const d = await arrange.draft(t);
   await db.query("UPDATE receptions SET damages = '[]' WHERE id = $1", [d.id]);
   await receiveAsOwner(db, "id = $1", [d.id]);
+  await delivered({ reception: d.id });
   await dated(
     "receptions",
     "UPDATE receptions SET received_at = '2020-03-12T18:00:00Z', accepted_at = '2020-03-12T18:00:00Z', created_at = '2020-03-12T17:00:00Z' WHERE id = $1",

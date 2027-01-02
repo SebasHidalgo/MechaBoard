@@ -15,6 +15,7 @@ import { holdPlaces } from "../support/places";
 import { toast } from "../support/toasts";
 import { ANSWERED, RECEIVED, TO_CUSTOMER } from "../support/received";
 import { fisica, plateOf, stamp } from "../support/unique";
+import { delivered } from "../support/delivered";
 
 // Live updates (F2-F2; docs/realtime.md): two people, two browsers; what one saves reaches the other's open screen.
 const { db, person, team, written, customer, vehicle: added } = shopDb();
@@ -1127,6 +1128,7 @@ test("a received reception's page: a mechanic reads it without contacts, and it 
 
   await hears(owner, ":customers");
   // Erased elsewhere: the open page loses the name without a reload.
+  await delivered({ customer: rita });
   await written(
     t.owner,
     "UPDATE customers SET erased_at = now() WHERE id = $1 RETURNING id",

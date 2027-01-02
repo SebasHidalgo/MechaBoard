@@ -5,6 +5,7 @@ import { as, owner } from "./support/contexts";
 import { rollback } from "./support/rollback";
 import { teamShop } from "./support/team";
 import { mobile, plateOf } from "../support/unique";
+import { delivered } from "../support/delivered";
 
 // The estimated date (docs/f2.md, R8, F2-J3): received without one, set after the diagnosis by the roles that receive, each change a line.
 
@@ -227,6 +228,7 @@ describe("setting the estimated date", () => {
   it("is refused once the customer is erased, and a date already set stays (MB029, F2-K2)", async () => {
     const d = await received();
     expect(await estimate(d.id, "now() + interval '1 day'")).toHaveLength(1);
+    await delivered({ customer: d.customer });
     await as(
       "app_user",
       ctx("owner"),

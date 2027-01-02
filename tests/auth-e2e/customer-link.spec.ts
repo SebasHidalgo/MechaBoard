@@ -18,6 +18,7 @@ import { expect, test } from "../support/test";
 import { toast } from "../support/toasts";
 import { landline as landlineNumber, stamp, testIp } from "../support/unique";
 import { pastGuard } from "../support/past-guard";
+import { delivered } from "../support/delivered";
 
 // The customer's link (docs/f2.md, R10, F2-J, F2-J4): made and sent from the reception's page, opened signed out after a code by email, revoked, replaced; what it shows and never shows.
 const NO_SCRIPTS = "**/_next/static/chunks/**/*.js";
@@ -502,6 +503,7 @@ test("revoked, replaced or wrong: the same page, nothing learned; a voided recep
   await expect(when).toHaveCount(0);
   await expect(visitor.getByText("Se recibió por error.")).toHaveCount(0);
   // Erasing the customer ends it at once.
+  await delivered({ customer: customer });
   await written(
     t.owner,
     "UPDATE customers SET erased_at = now() WHERE id = $1 RETURNING id",

@@ -15,6 +15,7 @@ import { draftOf } from "./support/orders";
 import { teamShop } from "./support/team";
 import { markedBefore } from "../support/marked-before";
 import { mobile, plateOf } from "../support/unique";
+import { delivered } from "../support/delivered";
 
 // Correcting and voiding a received reception (F2-H2, R12): the actions and the module, called directly; each rule the pages show, the server holds.
 
@@ -658,6 +659,7 @@ describe("voiding (F2-H2, R12)", () => {
           return waiting[0].n;
         })
         .toBe(1);
+      await delivered({ customer: r.customer });
       await lock.query("UPDATE customers SET erased_at = now() WHERE id = $1", [
         r.customer,
       ]);
