@@ -142,6 +142,13 @@ test("a new person signs in with a code, names the shop and lands in /app", asyn
 
   await expect(page).toHaveURL(/\/app$/);
   await expect(inShop(page, "Taller Ñ E2E")).toBeVisible();
+  // The person's role in it, in the bar.
+  await expect(
+    page
+      .getByRole("banner")
+      .getByText("Dueño", { exact: true })
+      .filter({ visible: true }),
+  ).toHaveCount(1);
   // A one-time confirmation that the shop was created.
   await expect(page.getByText("«Taller Ñ E2E» quedó creado")).toBeVisible();
   await shot(page, "5-app");
@@ -182,7 +189,6 @@ test("a new person signs in with a code, names the shop and lands in /app", asyn
 
   // Signed out, /app sends back to sign-in; signing in again asks which shop.
   await menu.click();
-  await expect(page.getByText("Dueño", { exact: true })).toBeVisible();
   await shot(page, "7-menu");
   await page.getByRole("button", { name: "Cerrar sesión" }).click();
   await expect(page).toHaveURL(/\/entrar$/);
