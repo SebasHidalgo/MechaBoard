@@ -315,15 +315,29 @@ export async function vehicleTrail(
         actorId: true,
         customer: owner,
         otherCustomer: owner,
-        reception: { select: { id: true, number: true, status: true } },
+        // Each visit, and its work order (docs/f3.md).
+        reception: {
+          select: {
+            id: true,
+            number: true,
+            status: true,
+            order: { select: { id: true, state: true } },
+          },
+        },
       },
     });
     const people = await namesOf(
       db,
       rows.map((e) => e.actorId),
     );
-    const events = rows.map(({ otherCustomer, ...e }) => ({
+    const events = rows.map(({ otherCustomer, reception, ...e }) => ({
       ...e,
+      reception: reception && {
+        id: reception.id,
+        number: reception.number,
+        status: reception.status,
+      },
+      order: reception?.order ?? null,
       other: otherCustomer,
       actorName: (e.actorId && people.get(e.actorId)) ?? null,
     }));

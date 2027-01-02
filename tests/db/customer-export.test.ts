@@ -543,6 +543,7 @@ describe("what it holds", () => {
       "receptions",
       "vehicle_owners",
       "vehicles",
+      "work_orders",
     ];
     const LEFT_OUT = {
       customer_events: "who of the shop did what, and when: never a value",
@@ -616,6 +617,25 @@ describe("what it holds", () => {
       vehicle_owners: ["id", "shop_id", "vehicle_id", "customer_id"],
       reception_estimates: ["id", "shop_id", "reception_id", "actor_id"],
       reception_corrections: ["id", "shop_id", "reception_id", "actor_id"],
+      // The state it was delivered from is its event's.
+      work_orders: [
+        "id",
+        "shop_id",
+        "reception_id",
+        "mechanic_id",
+        "revision",
+        "delivered_from",
+        "created_at",
+      ],
+      work_order_events: [
+        "id",
+        "seq",
+        "shop_id",
+        "order_id",
+        "revision",
+        "actor_id",
+        "actor_name",
+      ],
       // The copy for the lists, and the file's own measures.
       reception_photos: [
         "id",
@@ -642,6 +662,8 @@ describe("what it holds", () => {
       reception_estimates: data.receptions[0].estimates[0],
       reception_corrections: data.receptions[0].corrections[0],
       reception_photos: data.receptions[0].photos[0],
+      work_orders: data.receptions[0].order!,
+      work_order_events: data.receptions[0].order!.events[0],
     };
     for (const { t, c: column } of rows)
       if (!LEFT_OUT[t].includes(column))

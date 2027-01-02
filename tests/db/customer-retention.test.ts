@@ -16,6 +16,7 @@ import { runRetention } from "@/server/modules/retention";
 import { ANSWERED, RECEIVED, TO_CUSTOMER } from "../support/received";
 import { fisica, mobile, plateOf } from "../support/unique";
 import { as, owner, runtime } from "./support/contexts";
+import { delivered } from "../support/delivered";
 import { teamShop } from "./support/team";
 
 // A customer's data ends with time (docs/f2.md, R15, F2-K2): due after 5 years with no reception, 30 days' notice, then erased by the daily job. The database's clock is the tests': every row is dated back from it.
@@ -103,6 +104,8 @@ async function visit(customerId: string, ago: string, t: Team = shop) {
     [id],
   );
   await owner.query(`UPDATE receptions SET ${RECEIVED} WHERE id = $1`, [id]);
+  // The vehicle left, as any of a visit years old (docs/f3.md, R7).
+  await delivered({ customer: customerId });
   const folder = `${t.shopId}/${id}/${crypto.randomUUID()}`;
   await owner.query(
     "INSERT INTO reception_photos (shop_id, id, reception_id, slot, caption, path, thumb_path, bytes, width, height) VALUES ($1, gen_random_uuid(), $2, 'extra', 'Rayón', $3, $4, 1000, 1600, 1200)",

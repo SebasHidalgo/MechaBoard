@@ -16,6 +16,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
 import { Region, RegionTitle } from "@/components/ui/region";
+import { orderHref, orderNumber } from "@/lib/orders";
 import { erasureLines, erasureStays } from "@/lib/erasure";
 import { carriedAnswer } from "@/server/actions/carry";
 import { newFormToken } from "@/server/actions/once";
@@ -64,6 +65,34 @@ export default async function Page({
       >
         Su página dice cuándo. Sus vehículos y sus recepciones quedan, sin
         nombre.
+      </Closed>
+    );
+  // Their vehicle is in the shop (docs/f3.md, R8): nobody to call about it once erased.
+  if (c.order)
+    return (
+      <Closed
+        shown={
+          <>
+            <ShopShown shopId={ctx.shopId} />
+            <LiveRefresh
+              topic={topics.customers(ctx.shopId)}
+              since={since}
+              ids={c.vehicleInShop ? [c.id, c.vehicleInShop] : [c.id]}
+            />
+          </>
+        }
+        back={back}
+        lead={c.name}
+        title="Este cliente tiene un vehículo en el taller"
+        to={{
+          href: orderHref(c.order.id),
+          label: `Ver la orden ${orderNumber(c.order.number)}`,
+        }}
+      >
+        <span className="numeric">
+          Está en la orden {orderNumber(c.order.number)}. Cuando se entregue, o
+          si se anula su recepción, podrá borrar sus datos.
+        </span>
       </Closed>
     );
   const { goes, kept, stays } = erasureLines(c);
@@ -167,29 +196,33 @@ function Part({
 function Closed({
   shown,
   back,
+  lead,
   title,
+  to = { href: back.href, label: "Ver el cliente" },
   children,
 }: {
   shown: React.ReactNode;
   back: { href: string; label: string };
+  lead?: string;
   title: string;
+  to?: { href: string; label: string };
   children: React.ReactNode;
 }) {
   return (
     <div className="grid gap-8 md:gap-10">
       {shown}
-      <PageHeader back={back} title="Borrar cliente" />
+      <PageHeader back={back} title="Borrar cliente" lead={lead} />
       <div className="grid max-w-2xl justify-items-start gap-5">
         <Notice title={title}>{children}</Notice>
         <Link
-          href={back.href}
+          href={to.href}
           className={buttonVariants({
             variant: "ink",
             size: "lg",
             className: "w-full sm:w-auto",
           })}
         >
-          Ver el cliente
+          {to.label}
         </Link>
       </div>
     </div>

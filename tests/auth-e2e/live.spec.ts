@@ -1196,6 +1196,259 @@ test("a received reception's open page shows a correction, then a voiding, witho
     expect(await page.evaluate(() => "notReloaded" in window)).toBe(true);
 });
 
+test("an order moved on one screen moves on the other, on its reception and on the vehicle's page too (F3-A)", async ({
+  browser,
+}) => {
+  const t = await team("ordenviva");
+  const car = await vehicle(t, await customer(t, "Ana Ñ Orden"));
+  const id = await atReceiving(t, car);
+  await written(
+    t.reception,
+    `UPDATE receptions SET ${RECEIVED} WHERE id = $1 RETURNING id`,
+    [id],
+  );
+  const { rows } = await db.query<{ id: string }>(
+    "SELECT id FROM work_orders WHERE reception_id = $1",
+    [id],
+  );
+  const order = `/app/ordenes/${rows[0].id}`;
+  const admin = await as(browser, t.admin);
+  const pages = [admin];
+  for (const at of [order, `/app/recepciones/${id}`, `/app/vehiculos/${car}`]) {
+    const page = at === order ? admin : await admin.context().newPage();
+    if (page !== admin) pages.push(page);
+    await page.goto(at);
+    await expect(
+      page.getByText("Recibido", { exact: true }).first(),
+    ).toBeVisible();
+    await page.evaluate(() => Object.assign(window, { notReloaded: true }));
+    await hears(page, ":customers");
+  }
+
+  const lucia = await as(browser, t.reception, PHONE);
+  await lucia.goto(order);
+  await lucia.getByRole("button", { name: "Empezar diagnóstico" }).click();
+  for (const page of pages)
+    await expect(
+      page.getByText("Diagnóstico", { exact: true }).first(),
+    ).toBeVisible();
+  // The admin's one button is the next one, and it works from where the order is now.
+  await admin.getByRole("button", { name: "Terminar diagnóstico" }).click();
+  await expect(
+    lucia.getByRole("button", { name: "Empezar reparación" }),
+  ).toBeVisible();
+  for (const page of pages)
+    expect(await page.evaluate(() => "notReloaded" in window)).toBe(true);
+});
+
+test("a press held down while another person moves the order takes no step nobody read (F3-A)", async ({
+  browser,
+}) => {
+  const t = await team("sostiene");
+  const car = await vehicle(t, await customer(t, "Ana Ñ Sostiene"));
+  const id = await atReceiving(t, car);
+  await written(
+    t.reception,
+    `UPDATE receptions SET ${RECEIVED} WHERE id = $1 RETURNING id`,
+    [id],
+  );
+  const { rows } = await db.query<{ id: string }>(
+    "SELECT id FROM work_orders WHERE reception_id = $1",
+    [id],
+  );
+  const page = await as(browser, t.reception);
+  await page.goto(`/app/ordenes/${rows[0].id}`);
+  const first = page.getByRole("button", { name: "Empezar diagnóstico" });
+  await expect(first).toBeVisible();
+  await hears(page, ":customers");
+  const at = (await first.boundingBox())!;
+  await page.mouse.move(at.x + 20, at.y + 20);
+  await page.mouse.down();
+  await written(
+    t.admin,
+    "INSERT INTO work_order_events (shop_id, order_id, to_state, revision) VALUES ($1, $2, 'diagnostico', 1) RETURNING id",
+    [t.shopId, rows[0].id],
+  );
+  await expect(
+    page.getByRole("button", { name: "Terminar diagnóstico" }),
+  ).toBeVisible();
+  await page.mouse.up();
+  // Long enough for a move to be written, had one been sent.
+  await page.waitForTimeout(1_000);
+  const moved = await db.query(
+    "SELECT to_state FROM work_order_events WHERE order_id = $1 ORDER BY seq",
+    [rows[0].id],
+  );
+  expect(moved.rows.map((e) => e.to_state)).toEqual([
+    "recibido",
+    "diagnostico",
+  ]);
+});
+
+test("a reason being written keeps the step it was for: another person's move is said, never taken under it, and the words go on with the order as it is (F3-A)", async ({
+  browser,
+}) => {
+  const t = await team("escribe");
+  const car = await vehicle(t, await customer(t, "Ana Ñ Escribe"));
+  const id = await atReceiving(t, car);
+  await written(
+    t.reception,
+    `UPDATE receptions SET ${RECEIVED} WHERE id = $1 RETURNING id`,
+    [id],
+  );
+  const { rows } = await db.query<{ id: string }>(
+    "SELECT id FROM work_orders WHERE reception_id = $1",
+    [id],
+  );
+  const order = `/app/ordenes/${rows[0].id}`;
+  const states = () =>
+    db
+      .query(
+        "SELECT to_state FROM work_order_events WHERE order_id = $1 ORDER BY seq",
+        [rows[0].id],
+      )
+      .then((r) => r.rows.map((e) => e.to_state));
+  await written(
+    t.reception,
+    "INSERT INTO work_order_events (shop_id, order_id, to_state, revision) VALUES ($1, $2, 'diagnostico', 1) RETURNING id",
+    [t.shopId, rows[0].id],
+  );
+  const lucia = await as(browser, t.reception, PHONE);
+  await lucia.goto(`${order}/devolver`);
+  const back = (to: string) =>
+    lucia.getByRole("button", { name: `Devolver a «${to}»` });
+  await expect(back("Recibido")).toBeVisible();
+  await hears(lucia, ":customers");
+  await lucia.getByLabel("Por qué vuelve").fill("Era otro carro.");
+
+  const admin = await as(browser, t.admin);
+  await admin.goto(order);
+  await admin.getByRole("button", { name: "Terminar diagnóstico" }).click();
+  await expect(
+    lucia.getByText("La orden cambió mientras usted escribía"),
+  ).toBeVisible();
+  await expect(
+    lucia.getByText("Ahora está en «Esperando aprobación»."),
+  ).toBeVisible();
+  // Sent as it was written for, it is refused with who moved it.
+  await back("Recibido").click();
+  await expect(
+    toast(
+      lucia,
+      "alert",
+      `${t.admin.name} ya la pasó a «Esperando aprobación». Así está ahora.`,
+      "warning",
+    ),
+  ).toBeVisible();
+  expect(await states()).toEqual(["recibido", "diagnostico", "aprobacion"]);
+
+  await lucia
+    .getByRole("button", { name: "Seguir con la orden como está" })
+    .click();
+  await expect(back("Diagnóstico")).toBeVisible();
+  await expect(lucia.getByLabel("Por qué vuelve")).toHaveValue(
+    "Era otro carro.",
+  );
+  await back("Diagnóstico").click();
+  await expect(lucia).toHaveURL(new RegExp(`${order}$`));
+  expect(await states()).toEqual([
+    "recibido",
+    "diagnostico",
+    "aprobacion",
+    "diagnostico",
+  ]);
+});
+
+test("«Entregar» left open: untouched it follows the order with nothing said; with a name written, it says so and asks no reason once the order is ready; a reload says it too (F3-A)", async ({
+  browser,
+}) => {
+  const t = await team("sigue");
+  const car = await vehicle(t, await customer(t, "Ana Ñ Sigue"));
+  const id = await atReceiving(t, car);
+  await written(
+    t.reception,
+    `UPDATE receptions SET ${RECEIVED} WHERE id = $1 RETURNING id`,
+    [id],
+  );
+  const { rows } = await db.query<{ id: string }>(
+    "SELECT id FROM work_orders WHERE reception_id = $1",
+    [id],
+  );
+  const to = (state: string, revision: number) =>
+    written(
+      t.admin,
+      "INSERT INTO work_order_events (shop_id, order_id, to_state, revision) VALUES ($1, $2, $3::order_state, $4) RETURNING id",
+      [t.shopId, rows[0].id, state, revision],
+    );
+  const lucia = await as(browser, t.reception, PHONE);
+  await lucia.goto(`/app/ordenes/${rows[0].id}/entregar`);
+  await expect(lucia.getByText("La orden está en «Recibido»")).toBeVisible();
+  await hears(lucia, ":customers");
+  const said = lucia.getByText("La orden cambió mientras usted escribía");
+
+  await to("diagnostico", 1);
+  await expect(lucia.getByText("La orden está en «Diagnóstico»")).toBeVisible();
+  await expect(said).toHaveCount(0);
+
+  const name = lucia.getByLabel("Nombre de quien se lo lleva");
+  await lucia.locator("label").filter({ hasText: "Otra persona" }).click();
+  await name.fill("Beto Ñ Hijo");
+  await to("aprobacion", 2);
+  await expect(said).toBeVisible();
+  await lucia.reload();
+  await expect(name).toHaveValue("Beto Ñ Hijo");
+  await expect(said).toBeVisible();
+  await hears(lucia, ":customers");
+  await to("reparacion", 3);
+  await to("listo", 4);
+  await expect(lucia.getByText("Ahora está en «Listo».")).toBeVisible();
+  await lucia
+    .getByRole("button", { name: "Seguir con la orden como está" })
+    .click();
+  await expect(said).toHaveCount(0);
+  await expect(name).toHaveValue("Beto Ñ Hijo");
+  await expect(lucia.getByLabel("Por qué se va sin terminar")).toHaveCount(0);
+  await lucia.getByRole("button", { name: "Entregar", exact: true }).click();
+  await expect(lucia.getByText("Se lo llevó Beto Ñ Hijo")).toBeVisible();
+});
+
+test("«Entregar» refused before the scripts: what is typed after keeps the cursor when the page follows another's change (F3-A)", async ({
+  browser,
+}) => {
+  const t = await team("cursor");
+  const car = await vehicle(t, await customer(t, "Ana Ñ Cursor"));
+  const id = await atReceiving(t, car);
+  await written(
+    t.reception,
+    `UPDATE receptions SET ${RECEIVED} WHERE id = $1 RETURNING id`,
+    [id],
+  );
+  const { rows } = await db.query<{ id: string }>(
+    "SELECT id FROM work_orders WHERE reception_id = $1",
+    [id],
+  );
+  const lucia = await as(browser, t.reception, PHONE);
+  const scripts = "**/_next/static/chunks/**/*.js";
+  await lucia.route(scripts, (r) => r.abort());
+  await lucia.goto(`/app/ordenes/${rows[0].id}/entregar`);
+  await lucia.getByRole("button", { name: "Entregar", exact: true }).click();
+  await expect(lucia).toHaveURL(/respuesta=/);
+  await lucia.unroute(scripts);
+  await lucia.goto(lucia.url());
+  await hears(lucia, ":customers");
+  const why = lucia.getByLabel("Por qué se va sin terminar");
+  await why.fill("Lo lleva");
+  await written(
+    t.admin,
+    "INSERT INTO work_order_events (shop_id, order_id, to_state, revision) VALUES ($1, $2, 'diagnostico', 1) RETURNING id",
+    [t.shopId, rows[0].id],
+  );
+  await expect(
+    lucia.getByText("La orden cambió mientras usted escribía"),
+  ).toBeVisible();
+  await expect(why).toBeFocused();
+});
+
 test("a correction typed on a page left open keeps the revision it showed through the shop's live fetches: refused, never written over another's (F2-H2)", async ({
   browser,
 }) => {

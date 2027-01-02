@@ -11,6 +11,7 @@ import {
 import { flashOf } from "@/lib/flash";
 import type { Role } from "@/shared/permissions";
 import { eraseCustomer } from "./support/erase";
+import { draftOf } from "./support/orders";
 import { teamShop } from "./support/team";
 import { markedBefore } from "../support/marked-before";
 import { mobile, plateOf } from "../support/unique";
@@ -602,7 +603,10 @@ describe("voiding (F2-H2, R12)", () => {
   it("leaves where it was counted: the vehicle's last visit is no longer it", async () => {
     const r = await received();
     const ctx = shop.ctx.reception;
-    const { id } = await startReception(ctx, r.vehicle);
+    // Written as the database's owner: the app starts none while the vehicle is in the shop (docs/f3.md, R7).
+    const { reception: id } = await draftOf(owner, shop.shopId, {
+      vehicle: r.vehicle,
+    });
     expect((await draftById(ctx, id))!.lastVisit).toMatchObject({
       reported: "Frenos.",
     });

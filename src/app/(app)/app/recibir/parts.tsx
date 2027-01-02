@@ -10,6 +10,7 @@ import { belongingsText } from "@/lib/belongings";
 import { phoneShown, plateShown } from "@/lib/customer-display";
 import { damagesText } from "@/lib/damage";
 import { plateKey } from "@/lib/normalize";
+import { orderHref, orderNumber } from "@/lib/orders";
 import {
   DRAFT_DAYS,
   IN_PROGRESS_MAX,
@@ -155,7 +156,7 @@ function Match({
   found: Exact;
   start: React.ReactNode;
 }) {
-  const { vehicle, owner, lastVisit, lastKm, draft } = found;
+  const { vehicle, owner, lastVisit, lastKm, draft, order } = found;
   return (
     <>
       <Region className="grid gap-4 rounded-panel border-2 border-border-strong bg-surface-raised p-4 shadow-offset sm:p-5">
@@ -200,7 +201,15 @@ function Match({
             </dd>
           </div>
         </dl>
-        {draft ? (
+        {order ? (
+          // In the shop: delivered first, in its order (docs/f3.md, R7).
+          <Notice tone="warning" title="Este vehículo ya está en el taller">
+            <span className="numeric">
+              Está en la orden {orderNumber(order.number)}. Para recibirlo de
+              nuevo, primero entréguelo ahí.
+            </span>
+          </Notice>
+        ) : draft ? (
           <Notice tone="warning" title="Ya tiene una recepción en curso">
             {draft.by ?? "Alguien que ya no está"} la empezó; el último cambio
             fue el {whenOf.format(draft.updatedAt)} y sigue donde quedó. No se
@@ -220,7 +229,18 @@ function Match({
         )}
       </Region>
       <ActionBar>
-        {draft ? (
+        {order ? (
+          <Link
+            href={orderHref(order.id)}
+            className={buttonVariants({
+              size: "lg",
+              className: "flex-1 numeric",
+            })}
+          >
+            Ver la orden {orderNumber(order.number)}
+            <ArrowRight aria-hidden="true" weight="bold" />
+          </Link>
+        ) : draft ? (
           <Link
             href={resumeHref(draft.id, draft.step)}
             className={buttonVariants({

@@ -22,6 +22,7 @@ export function VoidForm({
   shopId,
   receptionId,
   number,
+  order,
   formToken,
   cancelHref,
 }: {
@@ -29,6 +30,8 @@ export function VoidForm({
   receptionId: string;
   // R-0142, as the dialog names it.
   number: string;
+  // OT-0142, voided with it.
+  order: string;
   formToken: string;
   cancelHref: string;
 }) {
@@ -128,7 +131,7 @@ export function VoidForm({
         destructive
         eyebrow="Queda anulada"
         title={`¿Anular la recepción ${number}?`}
-        description="No se puede deshacer. Su número no se usa de nuevo; lo anotado y lo que aceptó el cliente quedan para consulta."
+        description={`No se puede deshacer. Su orden ${order} se anula con ella. El número no se usa de nuevo; lo anotado y lo que aceptó el cliente quedan para consulta.`}
         confirmLabel="Sí, anular"
         // On success the action lands on the reception's page; only a refusal comes back.
         onConfirm={() => voidReceptionAction(new FormData(form.current!))}

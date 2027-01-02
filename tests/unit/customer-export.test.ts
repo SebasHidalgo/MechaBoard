@@ -37,6 +37,7 @@ const reception: CustomerData["receptions"][number] = {
   accepted_by_bringer: false,
   accepted_email: "begona@example.com",
   accepted_at: "2026-12-22T16:00:00Z",
+  order: null,
   terms_version: "1.1",
   terms_text: "El cliente revisó.",
   notice_version: "1.1",
@@ -125,6 +126,84 @@ const byName = (files: { name: string; text: string }[]) =>
   Object.fromEntries(files.map((f) => [f.name, f.text]));
 
 describe("a customer's data, to hand over", () => {
+  it("each visit's work order with its history: who took the vehicle and the reasons, never who of the shop did it, nor who brought it by name (F3-A)", () => {
+    const at5 = "2026-12-23T18:00:00Z";
+    const event = {
+      from_state: null,
+      to_state: null,
+      delivered_to: null,
+      delivered_to_bringer: false,
+      reason: null,
+      created_at: at5,
+    };
+    const order = {
+      state: "entregado" as const,
+      since: at5,
+      voided_at: null,
+      events: [
+        { ...event, action: "created", to_state: "recibido" as const },
+        {
+          ...event,
+          action: "delivered",
+          from_state: "recibido" as const,
+          to_state: "entregado" as const,
+          delivered_to: "=Beto Ñ",
+          reason: "Se va; sin terminar",
+        },
+        {
+          ...event,
+          action: "delivered",
+          from_state: "listo" as const,
+          to_state: "entregado" as const,
+          delivered_to_bringer: true,
+        },
+      ],
+    };
+    const files = byName(
+      exportFiles(
+        { ...data, receptions: [{ ...reception, order }, reception] },
+        { shop, at, missing: [] },
+      ),
+    );
+    const json = JSON.parse(files["datos.json"]).recepciones;
+    expect(json[1].orden_de_trabajo).toBeNull();
+    expect(json[0].orden_de_trabajo).toEqual({
+      orden: "OT-0142",
+      estado: "Entregado",
+      desde: momentShown(new Date(at5)),
+      historial: [
+        expect.objectContaining({ que: "Se abrió la orden", a: "Recibido" }),
+        {
+          que: "Se entregó el vehículo",
+          cuando: momentShown(new Date(at5)),
+          de: "Recibido",
+          a: "Entregado",
+          se_lo_llevo: "=Beto Ñ",
+          motivo: "Se va; sin terminar",
+        },
+        expect.objectContaining({ se_lo_llevo: "Quien trajo el vehículo" }),
+      ],
+    });
+    const lines = files["ordenes.csv"].trim().split("\r\n");
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toMatch(/^R-0142;OT-0142;Entregado;/);
+    // A cell that a spreadsheet would run stays text.
+    expect(files["historial-de-ordenes.csv"]).toContain(
+      `;Recibido;Entregado;'=Beto Ñ;"Se va; sin terminar"`,
+    );
+    expect(
+      byName(
+        exportFiles(
+          {
+            ...data,
+            receptions: [{ ...reception, order: { ...order, voided_at: at5 } }],
+          },
+          { shop, at, missing: [] },
+        ),
+      )["ordenes.csv"],
+    ).toContain("OT-0142;Anulada;");
+  });
+
   it("the JSON holds each thing in words, with the photos' files", () => {
     const files = byName(exportFiles(data, { shop, at, missing: [] }));
     expect(Object.keys(files).sort()).toEqual([
@@ -133,6 +212,8 @@ describe("a customer's data, to hand over", () => {
       "correcciones.csv",
       "datos.json",
       "fechas-estimadas.csv",
+      "historial-de-ordenes.csv",
+      "ordenes.csv",
       "recepciones.csv",
       "vehiculos-anteriores.csv",
       "vehiculos.csv",

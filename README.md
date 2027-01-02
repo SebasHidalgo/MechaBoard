@@ -113,6 +113,7 @@ Run Vitest through these scripts, not `pnpm exec vitest`. On Windows, from a wor
 - [docs/tenancy.md](docs/tenancy.md): how shop data stays isolated, and every context the app runs in.
 - [docs/later.md](docs/later.md): what F1 left to later phases, and why.
 - [docs/f2.md](docs/f2.md): F2's source of truth: its decisions, data model and the checklist every F2 prompt updates.
+- [docs/f3.md](docs/f3.md): F3's source of truth: the work orders' decisions, their moves and data model, the plan and its checklist.
 - [docs/processing-contract.md](docs/processing-contract.md): the draft contract between each shop and MechaBoard about its customers' data, in Spanish, for the lawyer.
 - [docs/forms.md](docs/forms.md): why no form sends the same thing twice: a redirect after posting, and one-time tokens.
 - [docs/realtime.md](docs/realtime.md): live updates: how a change reaches only the shop's screens that may hear it, what's live, and the rules for a new live screen.

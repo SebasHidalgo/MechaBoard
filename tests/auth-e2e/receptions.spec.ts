@@ -8,6 +8,7 @@ import { shots } from "../support/shots";
 import { shopWithOwner } from "../support/shops";
 import { expect, test } from "../support/test";
 import { toast } from "../support/toasts";
+import { delivered } from "../support/delivered";
 import { receiveAsOwner } from "../support/received";
 import { chipOf } from "../support/damages";
 import { mobile, stamp } from "../support/unique";
@@ -92,7 +93,7 @@ const vehicle = (t: Team, customerId: string, plate: string) =>
      VALUES ($1, $2, $3, 'suv', 'toyota', 'toyota-rush', 2020, 'red') RETURNING id`,
     [t.shopId, customerId, plate],
   );
-// A visit before, received as F2-H will: its report and its reading.
+// A visit before, received as F2-H will and delivered: its report and its reading.
 async function visited(t: Team, vehicleId: string) {
   const id = await written(
     t,
@@ -104,6 +105,7 @@ async function visited(t: Team, vehicleId: string) {
     set: "damages = coalesce(damages, '[]')",
     returning: "id",
   });
+  await delivered({ vehicle: vehicleId });
 }
 const draftOf = (vehicleId: string) =>
   db

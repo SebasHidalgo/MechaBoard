@@ -111,6 +111,27 @@ test("a long word with no spaces wraps on every screen of the shop, and on the c
       [voided.id, long("Motivo", 300), t.owner.id],
     );
   });
+  const orderOf = async (id: string) =>
+    (
+      await db.query<{ id: string }>(
+        "SELECT id FROM work_orders WHERE reception_id = $1",
+        [id],
+      )
+    ).rows[0].id;
+  // Sent back with its reason, then taken by another person, still unfinished.
+  const taken = await draftOf();
+  await receiveAsOwner(db, "id = $1", [taken.id]);
+  for (const [n, to, who, why] of [
+    [1, "diagnostico", null, null],
+    [2, "recibido", null, long("Devuelta", 300)],
+    [3, "entregado", long("Lleva", 120), long("Motivo", 300)],
+  ] as const)
+    await arrange.written(
+      t.reception,
+      `INSERT INTO work_order_events (shop_id, order_id, to_state, revision, delivered_to, reason)
+       VALUES ($1, $2, $3::order_state, $4, $5, $6) RETURNING id`,
+      [t.shopId, await orderOf(taken.id), to, n, who, why],
+    );
   const company = await arrange.written(
     t.owner,
     "INSERT INTO customers (shop_id, kind, name, phone, contact_name, contact_phone, id_type, id_number) VALUES ($1, 'company', $2, '+50622334455', $3, '+50688776655', 'cedula_juridica', $4) RETURNING id",
@@ -152,6 +173,10 @@ test("a long word with no spaces wraps on every screen of the shop, and on the c
     `/app/recepciones/${received.id}/corregir?paso=3`,
     `/app/recepciones/${received.id}/corregir?paso=6`,
     `/app/recepciones/${received.id}/anular`,
+    `/app/ordenes/${await orderOf(received.id)}`,
+    `/app/ordenes/${await orderOf(received.id)}/entregar`,
+    `/app/ordenes/${await orderOf(voided.id)}`,
+    `/app/ordenes/${await orderOf(taken.id)}`,
     "/app/recibir",
     "/app/recibir?q=Cliente",
     ...[1, 2, 3, 4, 5, 6, 7, 8].map(

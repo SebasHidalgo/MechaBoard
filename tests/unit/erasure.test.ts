@@ -46,10 +46,12 @@ describe("what erasing a customer takes and leaves", () => {
         "Quién trajo el vehículo en cada recepción.",
         "1 recepción en curso, que se descarta con sus fotos.",
         "Lo que reportó, las notas y las fotos de 1 recepción de hace más de 12 meses.",
+        "Quién se llevó el vehículo y los motivos de su orden.",
       ]),
     );
     expect(kept).toEqual([
       "Lo que reportó, las notas, quién aceptó, su correo y las fotos de 3 recepciones.",
+      "Quién se llevó el vehículo y los motivos de sus órdenes de trabajo.",
       "Solo lo ven el Dueño y Administración.",
       "Cada una se borra 12 meses después de recibida; la última, el 3 de mayo de 2027.",
     ]);

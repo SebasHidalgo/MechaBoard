@@ -203,6 +203,7 @@ describe("which actions carry a one-time token", () => {
       correctReceptionAction: "receptionCorrect",
       setEstimateAction: "receptionEstimate",
       voidReceptionAction: "receptionVoid",
+      moveOrderAction: "orderMove",
       makeLinkAction: "receptionLink",
       revokeLinkAction: null,
       addLinkEmailAction: null,
@@ -247,6 +248,7 @@ const ONCE_ACTIONS = [
   "correctReceptionAction",
   "setEstimateAction",
   "voidReceptionAction",
+  "moveOrderAction",
   "makeLinkAction",
   "acceptReceiptAction",
 ];

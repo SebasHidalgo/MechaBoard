@@ -181,6 +181,8 @@ model Shop {
   receptionEstimates   ReceptionEstimate[]
   linkCodes            LinkCode[]
   linkSessions         LinkSession[]
+  workOrders           WorkOrder[]
+  workOrderEvents      WorkOrderEvent[]
 
   @@index([canton])
   @@map("shops")
@@ -237,14 +239,15 @@ model Profile {
 
 // A person's role in one shop.
 model Membership {
-  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  shopId    String   @map("shop_id") @db.Uuid
-  profileId String   @map("profile_id") @db.Uuid
+  id        String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  shopId    String      @map("shop_id") @db.Uuid
+  profileId String      @map("profile_id") @db.Uuid
   role      Role
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  shop      Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
-  profile   Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  createdAt DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  shop      Shop        @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  profile   Profile     @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  orders    WorkOrder[]
 
   @@unique([profileId, shopId])
   @@index([shopId])
@@ -806,6 +809,7 @@ model Reception {
   links              ReceptionLink[]
   events             CustomerEvent[]
   staffEvents        MembershipEvent[]
+  order              WorkOrder?
 
   @@unique([shopId, id])
   @@unique([shopId, number])
@@ -872,12 +876,80 @@ model ReceptionEvidence {
   photosNoneReason String?   @map("photos_none_reason")
   // Its corrections with their words, as reception_corrections held them before the erasure (F2-I2).
   corrections      Json      @default("[]")
+  // Its order's texts, by event: who took the vehicle, and the reasons (F3-A, docs/f3.md, R27).
+  orderTexts       Json      @default("[]") @map("order_texts")
   shop             Shop      @relation(fields: [shopId], references: [id], onDelete: Cascade)
   reception        Reception @relation(fields: [shopId, receptionId], references: [shopId, id], onDelete: Cascade, onUpdate: NoAction)
 
   @@id([shopId, receptionId])
   @@index([keptUntil])
   @@map("reception_evidence")
+}
+
+// A work order's states (docs/f3.md, R3): ORDER_STATES' own words, in their order.
+enum OrderState {
+  recibido
+  diagnostico
+  aprobacion
+  reparacion
+  listo
+  entregado
+
+  @@map("order_state")
+}
+
+// A received reception's work order (docs/f3.md, R1, R2), with its number, which is the reception's: born, moved and voided only by the database.
+model WorkOrder {
+  id            String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  shopId        String           @map("shop_id") @db.Uuid
+  receptionId   String           @map("reception_id") @db.Uuid
+  state         OrderState       @default(recibido)
+  // When it entered its state.
+  since         DateTime         @db.Timestamptz(6)
+  // The member in charge (R16); no screen writes it until F3-C.
+  mechanicId    String?          @map("mechanic_id") @db.Uuid
+  // Every move counts one: a move from a page left behind is refused.
+  revision      Int              @default(1)
+  // The state it was delivered from, where reopening takes it.
+  deliveredFrom OrderState?      @map("delivered_from")
+  // With its reception, and only so (R8).
+  voidedAt      DateTime?        @map("voided_at") @db.Timestamptz(6)
+  createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  shop          Shop             @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  reception     Reception        @relation(fields: [shopId, receptionId], references: [shopId, id], onDelete: Cascade, onUpdate: NoAction)
+  mechanic      Membership?      @relation(fields: [mechanicId, shopId], references: [profileId, shopId], onDelete: SetNull, onUpdate: NoAction)
+  events        WorkOrderEvent[]
+
+  @@unique([shopId, id])
+  @@unique([shopId, receptionId])
+  @@index([mechanicId, shopId])
+  @@map("work_orders")
+}
+
+// An order's history (docs/f3.md, "The data model"): a member adds a move, the database checks it, moves the order and writes the rest.
+model WorkOrderEvent {
+  id          String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  seq         Int         @unique @default(autoincrement())
+  shopId      String      @map("shop_id") @db.Uuid
+  orderId     String      @map("order_id") @db.Uuid
+  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  // created, moved, delivered, sent_back, reopened or voided.
+  action      String
+  fromState   OrderState? @map("from_state")
+  toState     OrderState? @map("to_state")
+  // The order's revision after it.
+  revision    Int
+  // No foreign key, as the trail's actor_id; the name as it was then, which outlives their time in the shop (R21).
+  actorId     String?     @map("actor_id") @db.Uuid
+  actorName   String?     @map("actor_name")
+  // Who took the vehicle, and why an order went back or left early: an erased customer's leave it (R27).
+  deliveredTo String?     @map("delivered_to")
+  reason      String?
+  shop        Shop        @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  order       WorkOrder   @relation(fields: [shopId, orderId], references: [shopId, id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([shopId, orderId, seq])
+  @@map("work_order_events")
 }
 
 // Step 7's photo slots (F2-I): the five guided views, a marked damage's, and the extra ones.

@@ -23,8 +23,10 @@ import {
   drawingOf,
   storedDamages,
 } from "./damage";
+import { ORDER_STATE_LABEL, orderNumber } from "./orders";
 import { inStepOrder, photoName } from "./photos";
 import { readingShown } from "./reception";
+import type { OrderState } from "./tokens";
 
 // An access request's answer (docs/f2.md, R16, F2-K, which lists what it leaves out): a customer's data in the screens' words, as JSON and CSV beside their photos.
 
@@ -112,7 +114,24 @@ export type CustomerData = {
       after: unknown;
       created_at: string;
     }[];
+    // Its order and its history (docs/f3.md, R27); none for a draft, nor one voided before there were orders.
+    order: {
+      state: OrderState;
+      since: string;
+      voided_at: string | null;
+      events: OrderEvent[];
+    } | null;
   }[];
+};
+type OrderEvent = {
+  action: string;
+  from_state: OrderState | null;
+  to_state: OrderState | null;
+  // Null when it was whoever brought the vehicle: another person's name.
+  delivered_to: string | null;
+  delivered_to_bringer: boolean;
+  reason: string | null;
+  created_at: string;
 };
 type Reception = CustomerData["receptions"][number];
 
@@ -202,6 +221,34 @@ const estimateRows = (r: Reception) =>
   r.estimates.map((e) => ({
     fecha: when(e.estimated_at),
     anotada: when(e.created_at),
+  }));
+
+const MOVED: Record<string, string> = {
+  created: "Se abrió la orden",
+  moved: "Pasó al siguiente paso",
+  delivered: "Se entregó el vehículo",
+  sent_back: "Volvió un paso",
+  reopened: "Se reabrió la entrega",
+  voided: "Se anuló con su recepción",
+};
+const state = (s: OrderState | null) => s && ORDER_STATE_LABEL[s];
+// A visit's work order, and its history with no one of the shop (docs/f3.md, R27).
+const orderRow = (r: Reception) =>
+  r.order && {
+    orden: r.number === null ? null : orderNumber(r.number),
+    estado: r.order.voided_at ? "Anulada" : state(r.order.state),
+    desde: when(r.order.voided_at ?? r.order.since),
+  };
+const orderRows = (r: Reception) =>
+  (r.order?.events ?? []).map((e) => ({
+    que: MOVED[e.action] ?? e.action,
+    cuando: when(e.created_at),
+    de: state(e.from_state),
+    a: state(e.to_state),
+    se_lo_llevo: e.delivered_to_bringer
+      ? "Quien trajo el vehículo"
+      : e.delivered_to,
+    motivo: e.reason,
   }));
 
 type Cell = string | number | null;
@@ -294,6 +341,10 @@ export function exportFiles(
       ...receptionRow(r),
       fechas_estimadas: estimateRows(r),
       correcciones: correctionRows(r),
+      orden_de_trabajo: r.order && {
+        ...orderRow(r),
+        historial: orderRows(r),
+      },
       fotos: filesOf(r).map((f) => ({
         archivo: gone.has(f.path) ? null : f.name,
         que_muestra: f.shows,
@@ -308,6 +359,7 @@ export function exportFiles(
     "cliente.csv: sus datos y las notas del taller.",
     "vehiculos.csv y vehiculos-anteriores.csv: los que tiene y los que tuvo.",
     "recepciones.csv, correcciones.csv y fechas-estimadas.csv: cada recepción, lo que se le corrigió y cada fecha estimada.",
+    "ordenes.csv e historial-de-ordenes.csv: el trabajo de cada recepción, en qué quedó, cada paso, quién se llevó el vehículo y los motivos.",
     "datos.json: lo mismo que las tablas, en un solo archivo.",
     "fotos: las fotos de cada recepción, en una carpeta con su número.",
     "",
@@ -331,6 +383,11 @@ export function exportFiles(
     { name: "recepciones.csv", text: csvOf(data.receptions.map(receptionRow)) },
     { name: "correcciones.csv", text: perReception(correctionRows) },
     { name: "fechas-estimadas.csv", text: perReception(estimateRows) },
+    {
+      name: "ordenes.csv",
+      text: perReception((r) => [orderRow(r)].filter((row) => !!row)),
+    },
+    { name: "historial-de-ordenes.csv", text: perReception(orderRows) },
   ];
 }
 

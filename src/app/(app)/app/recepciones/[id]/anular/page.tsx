@@ -10,6 +10,7 @@ import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
 import { receptionNumber } from "@/lib/acceptance";
 import { plateShown } from "@/lib/customer-display";
+import { orderNumber } from "@/lib/orders";
 import { receptionHref } from "@/lib/reception";
 import { requireShopSession } from "@/server/auth/session";
 import { carriedAnswer } from "@/server/actions/carry";
@@ -26,6 +27,7 @@ export const instant = false;
 
 const HOW = [
   "La recepción queda anulada, con quién la anuló, cuándo y por qué.",
+  "Su orden de trabajo se anula con ella: se puede leer, y ya no cambia.",
   "Conserva su número, que no se usa de nuevo: la numeración sigue sin saltos.",
   "Lo anotado y lo que aceptó el cliente quedan para consulta; ya no cuenta como la última visita del vehículo.",
 ];
@@ -39,6 +41,10 @@ const CLOSED = {
   rol: {
     title: `Anular una recepción es para ${roleName("owner")} y ${roleName("admin")}`,
     text: `Si se recibió por error, pídaselo a ${roleName("admin")} o al ${roleName("owner")}.`,
+  },
+  entregada: {
+    title: "Su vehículo ya se entregó",
+    text: "Una recepción cuya orden se entregó ya no se anula: la visita queda como fue. Si la entrega fue un error, se puede reabrir desde la orden, solo el mismo día en que se entregó.",
   },
   borrado: {
     title: "Los datos de su cliente se borraron",
@@ -110,6 +116,7 @@ export default async function Page({
               shopId={ctx.shopId}
               receptionId={r.id}
               number={number}
+              order={orderNumber(r.number)}
               formToken={newFormToken()}
               cancelHref={back.href}
             />

@@ -17,6 +17,7 @@ import {
   ownerReturn,
   receptionVehicleHref,
 } from "@/lib/reception";
+import { orderNumber } from "@/lib/orders";
 import { Refusal, shopAction } from "@/server/actions/build";
 import { logUnexpected } from "@/server/log";
 import {
@@ -29,6 +30,7 @@ import {
   CustomerErasedError,
   NotFoundError,
   OtherNameError,
+  VehicleInShopError,
 } from "@/server/modules/customers/errors";
 import { keepCustomer } from "@/server/modules/customers/retention";
 import { drainPhotoDeletions } from "@/server/modules/receptions/photos";
@@ -189,6 +191,12 @@ export const eraseCustomerAction = shopAction(
         redirect("/app/clientes?aviso=cliente-no-esta");
       if (e instanceof OtherNameError)
         throw nameRefused(typed, form.shown ?? "");
+      // Received since the page asked: drawn again, it names the order (docs/f3.md, R8).
+      if (e instanceof VehicleInShopError)
+        throw new Refusal(
+          `Este cliente tiene un vehículo en el taller, en la orden ${orderNumber(e.order.number)}. Sus datos se pueden borrar cuando se entregue.`,
+          { reason: "cliente.en-taller", rowChanged: true, tone: "warning" },
+        );
       if (!(e instanceof CustomerErasedError)) throw e;
       done = "cliente-ya-borrado";
     }

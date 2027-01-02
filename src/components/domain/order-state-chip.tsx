@@ -7,6 +7,7 @@ import {
   Wrench,
 } from "@phosphor-icons/react/dist/ssr";
 import type { Icon } from "@phosphor-icons/react";
+import { ORDER_STATE_LABEL } from "@/lib/orders";
 import type { OrderState } from "@/lib/tokens";
 import { cn } from "@/lib/utils";
 
@@ -15,32 +16,32 @@ export const ORDER_STATE_META: Record<
   { label: string; icon: Icon; className: string }
 > = {
   recibido: {
-    label: "Recibido",
+    label: ORDER_STATE_LABEL.recibido,
     icon: ClipboardText,
     className: "bg-state-recibido text-state-recibido-ink",
   },
   diagnostico: {
-    label: "Diagnóstico",
+    label: ORDER_STATE_LABEL.diagnostico,
     icon: MagnifyingGlass,
     className: "bg-state-diagnostico text-state-diagnostico-ink",
   },
   aprobacion: {
-    label: "Esperando aprobación",
+    label: ORDER_STATE_LABEL.aprobacion,
     icon: Hourglass,
     className: "bg-state-aprobacion text-state-aprobacion-ink",
   },
   reparacion: {
-    label: "En reparación",
+    label: ORDER_STATE_LABEL.reparacion,
     icon: Wrench,
     className: "bg-state-reparacion text-state-reparacion-ink",
   },
   listo: {
-    label: "Listo",
+    label: ORDER_STATE_LABEL.listo,
     icon: Checks,
     className: "bg-state-listo text-state-listo-ink",
   },
   entregado: {
-    label: "Entregado",
+    label: ORDER_STATE_LABEL.entregado,
     icon: Key,
     className: "bg-state-entregado text-state-entregado-ink",
   },

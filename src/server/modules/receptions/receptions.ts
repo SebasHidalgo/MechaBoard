@@ -15,7 +15,7 @@ import {
 } from "@/lib/acceptance";
 import { yearOn } from "@/lib/calendar";
 import { NOTICE } from "@/lib/customer-notice";
-import { phoneShown, vehicleLine } from "@/lib/customer-display";
+import { phoneShown } from "@/lib/customer-display";
 import { isCorrectable, type Part, VOID_REASON_MAX } from "@/lib/corrections";
 import { BASE } from "@/lib/form-changes";
 import { phoneE164, plateKey } from "@/lib/normalize";
@@ -73,9 +73,16 @@ import {
 } from "@/server/db";
 import { assertCan, can, type Role } from "@/shared/permissions";
 import { contactsOf, namesOf } from "../customers/customers";
-import { NotFoundError } from "../customers/errors";
+import { NotFoundError, VehicleInShopError } from "../customers/errors";
 import { customerEmail } from "../customers/schemas";
+import { type OpenOrder, openOrderOf } from "../orders/open";
 import { revisionOf } from "../revision";
+import {
+  lineOf,
+  ownerAsReceived,
+  type VehicleRow,
+  vehicleSelect,
+} from "./shown";
 
 // Receiving a vehicle (docs/f2.md, R8; F2-F): drafts on the server, a step at a time; the database holds the owner, the number and the trail.
 
@@ -84,29 +91,6 @@ const PLATE_QUERY_MAX = 40;
 // A search's answers: the exact plate and a few that start the same.
 const NEAR = 5;
 
-const vehicleSelect = {
-  id: true,
-  plate: true,
-  noPlate: true,
-  type: true,
-  make: { select: { name: true } },
-  makeOther: true,
-  model: { select: { name: true } },
-  modelOther: true,
-  year: true,
-  color: true,
-  customer: { select: { id: true, name: true, kind: true, erasedAt: true } },
-} as const;
-type VehicleRow = Prisma.VehicleGetPayload<{ select: typeof vehicleSelect }>;
-
-const lineOf = (v: VehicleRow) =>
-  vehicleLine({
-    make: v.make?.name ?? v.makeOther,
-    model: v.model?.name ?? v.modelOther,
-    year: v.year,
-    color: v.color,
-    type: v.type,
-  });
 const vehicleOf = (v: VehicleRow) => ({
   id: v.id,
   plate: v.plate,
@@ -220,6 +204,8 @@ export async function findPlate(ctx: ShopContext, typed: string) {
             owner: { ...owner, phone: contacts?.get(owner.id)?.phone ?? null },
             ...(await historyOf(db, hit.id)),
             draft: await openDraftOf(db, hit.id),
+            // In the shop now: not received again until that order is delivered (docs/f3.md, R7).
+            order: await openOrderOf(db, hit.id),
           }
         : null;
     const near = ids
@@ -247,7 +233,7 @@ async function openDraftOf(db: Prisma.TransactionClient, vehicleId: string) {
   };
 }
 
-/** Starts a vehicle's reception, or answers with the one already open: one per vehicle, whoever started it. */
+/** Starts a vehicle's reception, or answers with the one already open: one per vehicle, whoever started it; none while the vehicle is in the shop (docs/f3.md, R7). */
 export async function openDraft(
   db: Prisma.TransactionClient,
   shopId: string,
@@ -258,6 +244,8 @@ export async function openDraft(
     select: { id: true },
   });
   if (!car) throw new NotFoundError("vehicle");
+  const order = await openOrderOf(db, vehicleId);
+  if (order) throw new VehicleInShopError(order);
   // The customer is the guard's to set; two people at once: the database keeps one draft, and both land on it.
   const insert = () => db.$queryRaw<{ id: string; step: number }[]>`
     INSERT INTO receptions (shop_id, vehicle_id) VALUES (${shopId}::uuid, ${vehicleId}::uuid)
@@ -798,7 +786,8 @@ export async function discardDraft(
 
 type ReceiveAnswer =
   | { ok: true; number: number; pending: boolean }
-  | { ok: false; codes: string[] };
+  // `order`: the one its vehicle is in the shop with.
+  | { ok: false; codes: string[]; order?: OpenOrder };
 
 /** Receives a draft from step 8 (docs/f2.md, R8, F2-H, F2-J3): accepted at the counter as the customer reviewed it (`agreed`), or pending their acceptance through the link, whose code needs the customer's email: typed here when they have none, it is saved to them as an edit (F2-J4); the number; no date, set after the diagnosis. */
 export async function receiveReception(
@@ -857,6 +846,9 @@ export async function receiveReception(
       return { ok: false, codes: ["cliente.borrado"] };
     const earlier = earlierMissing(d, drawingOf(d.vehicle.type), LAST_STEP);
     if (earlier) return { ok: false, codes: [earlier] };
+    // Under the vehicle's lock: a delivery reopened meanwhile waits for this, or is seen here (docs/f3.md, R7).
+    const order = await openOrderOf(db, d.vehicle.id);
+    if (order) return { ok: false, codes: ["vehiculo.en-taller"], order };
     const terms = shopTerms(
       await db.shop.findUniqueOrThrow({
         where: { id: ctx.shopId },
@@ -1098,7 +1090,11 @@ export async function voidReception(
     assertCan(me.role, { action: "voidReception" });
     const r = await db.reception.findFirst({
       where: { id },
-      select: { status: true, customer: { select: { erasedAt: true } } },
+      select: {
+        status: true,
+        customer: { select: { erasedAt: true } },
+        order: { select: { state: true } },
+      },
     });
     if (!r || r.status === "draft")
       return { ok: false, codes: ["recepcion.no-esta"] };
@@ -1106,6 +1102,9 @@ export async function voidReception(
       return { ok: false, codes: ["recepcion.anulada"] };
     // An erased customer's reception takes no new free text, a reason included (R16, F2-H3).
     if (r.customer.erasedAt) return { ok: false, codes: ["cliente.borrado"] };
+    // The vehicle left: the visit happened (docs/f3.md, R8).
+    if (r.order?.state === "entregado")
+      return { ok: false, codes: ["orden.entregada"] };
     if (codes.length) return { ok: false, codes };
     await db.$executeRaw`SELECT set_config('app.correcting', 'on', true)`;
     const { count } = await db.reception.updateMany({
@@ -1116,18 +1115,6 @@ export async function voidReception(
     return { ok: true };
   }).catch(laterRefusal);
 }
-
-const snapshotShape = z.object({
-  name: z.string(),
-  kind: z.enum(["person", "company"]),
-});
-// An erased customer's copy is empty (R16): no name.
-const ownerAsReceived = (copy: unknown) => {
-  const read = snapshotShape.safeParse(copy);
-  return read.success
-    ? { name: read.data.name as string | null, kind: read.data.kind }
-    : { name: null, kind: "person" as const };
-};
 
 /** A received or voided reception as recorded (F2-H, F2-H2): every member's (R12), its corrections, why this person may not correct it (null: may) and whether they may void it; contacts only for the roles that see them. */
 export async function receptionById(
@@ -1197,6 +1184,7 @@ export async function receptionById(
           },
           vehicle: { select: vehicleSelect },
           customerId: true,
+          order: { select: { id: true, state: true } },
         },
       });
       if (!r || r.number === null || !r.receivedAt) return null;
@@ -1275,16 +1263,20 @@ export async function receptionById(
         person ? (names.get(person) ?? null) : null;
       const vehicle = vehicleOf(r.vehicle);
       const received = r.status === "received";
-      // Why this person may not void it now: voided, a role that does not, or its customer erased (R12, R16).
+      // Why this person may not void it now: voided, a role that does not, its customer erased, or its vehicle delivered (R12, R16; docs/f3.md, R8).
       const voidClosed = !received
         ? ("anulada" as const)
         : !can(me.role, { action: "voidReception" })
           ? ("rol" as const)
           : r.customerSnapshot === null
             ? ("borrado" as const)
-            : null;
+            : r.order?.state === "entregado"
+              ? ("entregada" as const)
+              : null;
       return {
         id: r.id,
+        // Its work order (docs/f3.md); none when voided before there were orders.
+        order: r.order,
         revision: r.revision,
         number: r.number,
         voided:

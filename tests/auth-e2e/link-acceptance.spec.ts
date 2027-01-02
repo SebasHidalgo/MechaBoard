@@ -567,7 +567,7 @@ test("«Entrega»: the same room between each label and its value, and «Revocar
           );
         }),
       );
-    expect(gaps).toHaveLength(4);
+    expect(gaps).toHaveLength(5);
     for (const g of gaps)
       expect(Math.abs(g - gaps[0]), `${width} px: ${gaps}`).toBeLessThanOrEqual(
         2,

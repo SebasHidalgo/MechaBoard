@@ -11,6 +11,7 @@ import {
 import type { Role } from "@/shared/permissions";
 import { ANSWERED, receiveAsOwner, TO_CUSTOMER } from "../support/received";
 import { fisica, mobile, plateOf } from "../support/unique";
+import { delivered } from "../support/delivered";
 import { teamShop } from "./support/team";
 
 // «Borrar cliente» (docs/f2.md, R16, F2-K), called directly: each rule its page shows, the server holds.
@@ -145,11 +146,13 @@ const queued = async (receptionId: string) =>
     )
   ).rows.map((r) => r.path as string);
 
-const erase = (
+// Their vehicles left the shop before (docs/f3.md, R8).
+const erase = async (
   customerId: string,
   name: string | null,
   { s = shop, token = newFormToken(), shown = NAME } = {},
 ) => {
+  if (/^[\w-]{36}$/.test(customerId)) await delivered({ customer: customerId });
   const f = new FormData();
   f.set("shopId", s.shopId);
   f.set("formToken", token);
@@ -335,6 +338,7 @@ describe("what its page says before (R16)", () => {
       [c.id],
     );
     expect(last).toBeTruthy();
+    await delivered({ customer: c.id });
     expect(await erasureOf(shop.ctx.owner, c.id)).toEqual({
       id: c.id,
       name: NAME,
