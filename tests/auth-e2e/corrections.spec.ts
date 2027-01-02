@@ -10,6 +10,7 @@ import { receiveAsOwner } from "../support/received";
 import { expect, test } from "../support/test";
 import { toast } from "../support/toasts";
 import { pastGuard } from "../support/past-guard";
+import { delivered } from "../support/delivered";
 
 // Correcting and voiding a received reception (F2-H2; docs/f2.md, R12): each role, reception's day, the histories, no scripts, by keyboard; live in live.spec.ts.
 const NO_SCRIPTS = "**/_next/static/chunks/**/*.js";
@@ -362,6 +363,7 @@ test("an erased customer's reception is not voided: a page left open is refused 
   await owner.goto(`/app/recepciones/${id}/anular`);
   await owner.getByLabel("Por qué la anula").fill("Se recibió por error.");
   // Erased while the page stays open (the screen to erase comes in F2-K).
+  await delivered({ reception: id });
   await written(
     t.owner,
     "UPDATE customers SET erased_at = now() WHERE id = (SELECT customer_id FROM receptions WHERE id = $1) RETURNING id",
@@ -403,6 +405,7 @@ test("an erased customer's reception keeps what was reported and who accepted fo
 }) => {
   const { t, id } = await received("respaldo");
   // The screen to erase comes in F2-K.
+  await delivered({ reception: id });
   await written(
     t.owner,
     "UPDATE customers SET erased_at = now() WHERE id = (SELECT customer_id FROM receptions WHERE id = $1) RETURNING id",

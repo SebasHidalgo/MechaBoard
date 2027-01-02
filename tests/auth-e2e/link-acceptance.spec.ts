@@ -13,6 +13,7 @@ import { expect, test } from "../support/test";
 import { toast } from "../support/toasts";
 import { mobile, stamp, testIp } from "../support/unique";
 import { pastGuard } from "../support/past-guard";
+import { delivered } from "../support/delivered";
 
 // Accepting through the link (docs/f2.md, R14, F2-J3, F2-J4): received «por enlace», pending; the customer's code, then «Acepto», once; voided, expired, erased; live, Inicio's list, no scripts.
 const NO_SCRIPTS = "**/_next/static/chunks/**/*.js";
@@ -696,6 +697,7 @@ test("an expired link is replaced through «Reenviar enlace», and the new one a
       [next.id],
     )
   ).rows[0].customer_id as string;
+  await delivered({ customer: customer });
   await written(
     t.owner,
     "UPDATE customers SET erased_at = now() WHERE id = $1 RETURNING id",

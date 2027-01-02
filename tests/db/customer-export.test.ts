@@ -20,6 +20,7 @@ import { RECEIVED, TO_CUSTOMER } from "../support/received";
 import { fisica, mobile, plateOf } from "../support/unique";
 import { eraseCustomer } from "./support/erase";
 import { teamShop } from "./support/team";
+import { delivered } from "../support/delivered";
 
 // «Descargar sus datos» (docs/f2.md, R12, R16, F2-K): the owner's alone, everything the shop holds of that customer and nothing of another.
 
@@ -424,6 +425,7 @@ describe("what it holds", () => {
         "SELECT set_config('app.profile_id', $1, true), set_config('app.shop_id', $2, true)",
         [shop.ctx.owner.profileId, shop.shopId],
       );
+      await delivered({ customer: was.id });
       await c.query("UPDATE customers SET erased_at = now() WHERE id = $1", [
         was.id,
       ]);
