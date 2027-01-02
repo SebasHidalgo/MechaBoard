@@ -94,7 +94,7 @@ export function ReceiveNoAccess({
   return (
     <div className="grid gap-8 md:gap-10">
       {children}
-      <PageHeader back={{ href: "/app", label: "Inicio" }} title={title} />
+      <PageHeader back={{ href: "/app", label: "La pizarra" }} title={title} />
       <div className="grid max-w-2xl justify-items-start gap-5">
         <Notice
           title={`Recibir es para ${roleName("owner")}, ${roleName("admin")} y ${roleName("reception")}`}
@@ -109,7 +109,7 @@ export function ReceiveNoAccess({
             className: "w-full sm:w-auto",
           })}
         >
-          Ir a Inicio
+          Ir a la pizarra
         </Link>
       </div>
     </div>

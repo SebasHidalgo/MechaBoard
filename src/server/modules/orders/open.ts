@@ -3,7 +3,8 @@ import type { Prisma } from "@/generated/prisma/client";
 
 // The open order of a vehicle, and a customer's (docs/f3.md, R7, R8): not delivered nor voided, its customer not erased; the database's app.open_order_of and app.open_order_of_customer.
 
-const open = { state: { not: "entregado" }, voidedAt: null } as const;
+/** Not delivered nor voided; the customer erased is each query's to leave out. */
+export const OPEN = { state: { not: "entregado" }, voidedAt: null } as const;
 const select = {
   id: true,
   reception: { select: { number: true } },
@@ -27,7 +28,7 @@ export const openOrderOf = async (
   named(
     await db.workOrder.findFirst({
       where: {
-        ...open,
+        ...OPEN,
         reception: { vehicleId, customer: { erasedAt: null } },
         ...(except && { id: { not: except } }),
       },
@@ -44,7 +45,7 @@ export const openOrderOfCustomer = async (
   named(
     await db.workOrder.findFirst({
       where: {
-        ...open,
+        ...OPEN,
         reception: {
           OR: [{ customerId }, { vehicle: { customerId } }],
           customer: { erasedAt: null },

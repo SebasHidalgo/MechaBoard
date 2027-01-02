@@ -31,6 +31,14 @@
     "other-device": 2.2,
     "phone-webkit": 3
   },
+  "board-live.spec.ts": {
+    "desktop-chromium": 12.9,
+    "desktop-webkit": 8.7
+  },
+  "board.spec.ts": {
+    "other-device": 3.3,
+    "phone-webkit": 4.5
+  },
   "catalog.spec.ts": {
     "other-device": 5,
     "phone-webkit": 7.6
@@ -151,6 +159,9 @@
   "no-scripts-answers.spec.ts": {
     "other-device": 0.2,
     "phone-webkit": 0.5
+  },
+  "orders.spec.ts": {
+    "phone-webkit": 5.9
   },
   "other-tab.spec.ts": {
     "other-device": 2.9,

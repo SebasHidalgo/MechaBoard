@@ -32,15 +32,12 @@ test("an owner's board, menu, profile, settings, team and history", async ({
   await expect(
     page.getByRole("heading", { level: 1, name: "La pizarra" }),
   ).toBeVisible();
-  await expect(main.getByText("Pizarra", { exact: true })).toBeVisible();
-  // Its columns are work orders' (F3): it says so, never a bare 0 beside each (F2-J4).
+  // Empty until a vehicle is received (F3-B): it says so, with no columns and no counts.
   await expect(
-    main.getByText("La pizarra se llena con las órdenes de trabajo"),
+    main.getByText("No hay vehículos en el taller", { exact: true }),
   ).toBeVisible();
   await expect(
-    main
-      .getByRole("list", { name: "Columnas de la pizarra" })
-      .getByText("0", { exact: true }),
+    main.getByRole("list", { name: "Columnas de la pizarra" }),
   ).toHaveCount(0);
   await expect(main.getByText("Hoy en el taller")).toHaveCount(0);
   await expect(main.getByText(/Mientras llega|Invite a su equipo/)).toHaveCount(
@@ -59,7 +56,7 @@ test("an owner's board, menu, profile, settings, team and history", async ({
 
   // D10, D21: the profile has its way back, and its button the phone's width.
   await page.goto("/app/perfil");
-  await expect(main.getByRole("link", { name: "Inicio" })).toHaveAttribute(
+  await expect(main.getByRole("link", { name: "La pizarra" })).toHaveAttribute(
     "href",
     "/app",
   );

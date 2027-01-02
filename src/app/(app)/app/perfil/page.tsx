@@ -32,7 +32,10 @@ export default async function Page({ searchParams }: PageProps<"/app/perfil">) {
   return (
     <div className="grid gap-8 md:gap-10">
       <ShopShown shopId={ctx.shopId} />
-      <PageHeader back={{ href: "/app", label: "Inicio" }} title="Mi perfil" />
+      <PageHeader
+        back={{ href: "/app", label: "La pizarra" }}
+        title="Mi perfil"
+      />
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-10">
         <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-4 rounded-panel border-2 border-border-strong bg-surface-paper p-4 sm:p-5 lg:col-start-2 lg:row-start-1 lg:grid-cols-1 lg:justify-items-center lg:p-6 lg:text-center">
           <span

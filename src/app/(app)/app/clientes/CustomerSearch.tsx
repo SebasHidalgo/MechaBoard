@@ -14,13 +14,21 @@ import { cn } from "@/lib/utils";
 import { useSaysTyped } from "./SearchTyped";
 
 // The address with the query; `buscar` once Enter or «Buscar» sent it, which matches an identification (F2-F3).
-function target(path: string, param: string, q: string, sent: boolean) {
-  return q.trim()
-    ? `${path}?${new URLSearchParams({ [param]: q.trim(), ...(sent && { buscar: "1" }) })}`
-    : path;
+function target(
+  path: string,
+  param: string,
+  q: string,
+  sent: boolean,
+  keep: Record<string, string> = {},
+) {
+  const to = new URLSearchParams({
+    ...(q.trim() && { [param]: q.trim(), ...(sent && { buscar: "1" }) }),
+    ...keep,
+  }).toString();
+  return to ? `${path}?${to}` : path;
 }
 
-// A GET form before the scripts; with them, the results follow the typing, 200 ms after it stops. Clientes' and reception's plate.
+// A GET form before the scripts; with them, the results follow the typing, 200 ms after it stops. Clientes', reception's plate and the board's.
 export function CustomerSearch({
   query,
   asked,
@@ -32,6 +40,7 @@ export function CustomerSearch({
   hint = "Lo encuentra sin tildes ni guiones, y aunque tenga un error.",
   maxLength = LIMITS.name,
   face = false,
+  keep,
 }: {
   query: string;
   // Clientes': the query was sent by Enter or «Buscar»; reception's plate has no identification to wait for.
@@ -42,10 +51,13 @@ export function CustomerSearch({
   // The search's accessible name.
   name?: string;
   placeholder?: string;
+  // None, for a search its label explains.
   hint?: string;
   maxLength?: number;
   // Reception's step 1 (F2-F4, as the prototype): drawn as the plate itself, it searches as one types; Enter sends it before the scripts.
   face?: boolean;
+  // What else the address says and a search leaves as it is: the board's other filter.
+  keep?: Record<string, string>;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -63,12 +75,18 @@ export function CustomerSearch({
   useSaysTyped(value);
   const box = useRef<HTMLInputElement>(null);
   const id = useId();
+  // As it is when the search goes, 200 ms after the typing.
+  const kept = useRef(keep);
+  useEffect(() => {
+    kept.current = keep;
+  }, [keep]);
   const go = (q: string, byId = false) => {
     setSent(q);
     start(() =>
-      router.replace(target(path, param, q, byId && asked !== undefined), {
-        scroll: false,
-      }),
+      router.replace(
+        target(path, param, q, byId && asked !== undefined, kept.current),
+        { scroll: false },
+      ),
     );
   };
   useEffect(() => {
@@ -99,7 +117,9 @@ export function CustomerSearch({
       enterKeyHint="search"
       spellCheck={false}
       aria-invalid={problem ? true : undefined}
-      aria-describedby={problem ? `${id}-error ${id}-hint` : `${id}-hint`}
+      aria-describedby={
+        cn(problem && `${id}-error`, hint && `${id}-hint`) || undefined
+      }
       {...(face && { autoFocus: !query, autoCapitalize: "characters" })}
       className={
         face
@@ -168,11 +188,16 @@ export function CustomerSearch({
       {problem && <FieldError id={`${id}-error`}>{problem}</FieldError>}
       {/* Sent by «Buscar» or Enter, before the scripts too: an identification is matched. */}
       {asked !== undefined && <input type="hidden" name="buscar" value="1" />}
-      <p id={`${id}-hint`} className="text-app-label text-ink-muted">
-        {asked !== undefined && idWaits(value, asked ? query : null)
-          ? ID_SEARCH_HINT
-          : hint}
-      </p>
+      {Object.entries(keep ?? {}).map(([name, value]) => (
+        <input key={name} type="hidden" name={name} value={value} />
+      ))}
+      {hint && (
+        <p id={`${id}-hint`} className="text-app-label text-ink-muted">
+          {asked !== undefined && idWaits(value, asked ? query : null)
+            ? ID_SEARCH_HINT
+            : hint}
+        </p>
+      )}
     </form>
   );
 }

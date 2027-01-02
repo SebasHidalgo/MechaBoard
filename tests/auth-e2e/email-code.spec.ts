@@ -13,25 +13,29 @@ import {
   named,
   registerShop,
   shopInvitationLink,
+  inShop,
 } from "../support/auth";
 import { leftBehind } from "../support/left-behind";
 import { expect, test } from "../support/test";
 
 // Against the local stack; codes come from Mailpit, its mail catcher. Sample data only.
 
-const shots = process.env.AUTH_SHOTS;
+// By hand only: CI's pictures would turn off the check of the page's problems below.
+const shots = process.env.AUTH_SHOTS_OF ? undefined : process.env.AUTH_SHOTS;
 
 // Each screen at 390 and 1440 px.
 async function shot(page: Page, name: string) {
   if (!shots) return;
   await page.screenshot({
     path: `${shots}/${name}-390.png`,
+    scale: "css",
     fullPage: true,
     animations: "disabled",
   });
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.screenshot({
     path: `${shots}/${name}-1440.png`,
+    scale: "css",
     fullPage: true,
     animations: "disabled",
   });
@@ -89,9 +93,25 @@ test("a new person signs in with a code, names the shop and lands in /app", asyn
       browser: browserName,
       otherDevice: test.info().project.name === "other-device",
     });
+  // Leaving by a button cuts what WebKit was still reading, and the page it leaves says so.
+  let leaving = false;
+  const cut = (text: string) =>
+    leaving &&
+    browserName === "webkit" &&
+    [
+      "TypeError: Load failed",
+      JSON.stringify({ event: "page.error", digest: null }),
+    ].includes(text);
+  const leaves = async (button: string | RegExp) => {
+    leaving = true;
+    const next = page.waitForEvent("load");
+    await page.getByRole("button", { name: button }).click();
+    await next;
+    leaving = false;
+  };
   page.on("console", (m) => {
     const text = m.text();
-    if (m.type() === "error" && !passes(text))
+    if (m.type() === "error" && !passes(text) && !cut(text))
       problems.push(text.slice(0, 200));
   });
   page.on("pageerror", (e) => {
@@ -137,16 +157,14 @@ test("a new person signs in with a code, names the shop and lands in /app", asyn
   await open.click();
 
   await expect(page).toHaveURL(/\/app$/);
+  await expect(inShop(page, "Taller Ñ E2E")).toBeVisible();
+  // The person's role in it, in the bar.
   await expect(
-    page.getByRole("heading", { name: "Taller Ñ E2E" }),
-  ).toBeVisible();
-  // The account menu's panel names the role too, so the sidebar's.
-  await expect(
-    page.getByRole("complementary").getByText("Dueño", { exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("complementary").getByText("Desamparados, San José"),
-  ).toBeVisible();
+    page
+      .getByRole("banner")
+      .getByText("Dueño", { exact: true })
+      .filter({ visible: true }),
+  ).toHaveCount(1);
   // A one-time confirmation that the shop was created.
   await expect(page.getByText("«Taller Ñ E2E» quedó creado")).toBeVisible();
   await shot(page, "5-app");
@@ -156,11 +174,11 @@ test("a new person signs in with a code, names the shop and lands in /app", asyn
   });
   await page.getByRole("link", { name: "Ajustes" }).first().click();
   await expect(page).toHaveURL(/\/app\/ajustes$/);
-  await page.getByRole("link", { name: "Inicio" }).first().click();
+  // The shop's data, as typed; the router keeps the registration's form, hidden.
+  await expect(sent(page.getByRole("main"), "canton")).toHaveValue("103");
+  await page.getByRole("link", { name: "Pizarra" }).first().click();
   await expect(page).toHaveURL(/\/app$/);
-  await expect(
-    page.getByRole("heading", { name: "Taller Ñ E2E" }),
-  ).toBeVisible();
+  await expect(inShop(page, "Taller Ñ E2E")).toBeVisible();
   await expect(page.getByText(/quedó creado/)).toHaveCount(0);
 
   // A second shop from another invitation (R10); the header then switches between them.
@@ -175,26 +193,20 @@ test("a new person signs in with a code, names the shop and lands in /app", asyn
   await open.click();
   await expect(phoneError).toBeVisible();
   await page.goto("/app");
-  await expect(
-    page.getByRole("heading", { name: "Taller Ñ E2E" }),
-  ).toBeVisible();
+  await expect(inShop(page, "Taller Ñ E2E")).toBeVisible();
   await expect(page.getByText(/quedó creado/)).toHaveCount(0);
   await page.goto(second);
   await fillShop(page, "Taller Ñ Dos");
-  await expect(
-    page.getByRole("heading", { name: "Taller Ñ Dos" }),
-  ).toBeVisible();
+  await expect(inShop(page, "Taller Ñ Dos")).toBeVisible();
   await page.getByRole("button", { name: /Cambiar de taller/ }).click();
   await shot(page, "6-cambiar-taller");
-  await page.getByRole("button", { name: /Taller Ñ E2E/ }).click();
-  await expect(
-    page.getByRole("heading", { name: "Taller Ñ E2E" }),
-  ).toBeVisible();
+  await leaves(/Taller Ñ E2E/);
+  await expect(inShop(page, "Taller Ñ E2E")).toBeVisible();
 
   // Signed out, /app sends back to sign-in; signing in again asks which shop.
   await menu.click();
   await shot(page, "7-menu");
-  await page.getByRole("button", { name: "Cerrar sesión" }).click();
+  await leaves("Cerrar sesión");
   await expect(page).toHaveURL(/\/entrar$/);
   await page.goto("/app");
   await expect(page).toHaveURL(/\/entrar\?next=%2Fapp/);
@@ -205,9 +217,7 @@ test("a new person signs in with a code, names the shop and lands in /app", asyn
   await shot(page, "8-elegir-taller");
   await page.getByRole("button", { name: /Taller Ñ Dos/ }).click();
   await expect(page).toHaveURL(/\/app$/);
-  await expect(
-    page.getByRole("heading", { name: "Taller Ñ Dos" }),
-  ).toBeVisible();
+  await expect(inShop(page, "Taller Ñ Dos")).toBeVisible();
   if (!shots) expect(problems).toEqual([]);
 });
 

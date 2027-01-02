@@ -311,7 +311,12 @@ test("«Cambiar dueño», a new customer: passed on while theirs is written, see
   await expect(main).toContainText(ana);
   await expect(main).toContainText(`Ahora es de ${beto}`);
   await page.getByRole("button", { name: "Cambiar dueño" }).click();
-  await expect(main).toContainText(`Ahora es de ${beto}`);
+  // The comparison covers the page as it opens.
+  const both = page.getByRole("dialog", {
+    name: "El dueño cambió mientras usted elegía",
+  });
+  await expect(both).toContainText(beto);
+  await expect(both).toContainText(ana);
   const { rows } = await db.db.query(
     "SELECT customer_id FROM vehicles WHERE id = $1",
     [car],

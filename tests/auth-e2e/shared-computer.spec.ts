@@ -52,7 +52,7 @@ async function work(page: Page) {
   await page.goto("/app/perfil");
   await page.getByRole("link", { name: "Ajustes" }).first().click();
   await expect(page).toHaveURL(/\/app\/ajustes$/);
-  await page.getByRole("link", { name: "Inicio" }).first().click();
+  await page.getByRole("link", { name: "Pizarra" }).first().click();
   await expect(page).toHaveURL(/\/app$/);
 }
 

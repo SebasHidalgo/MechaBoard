@@ -369,7 +369,7 @@ test("a known plate, from the search to receiving it, on a phone", async ({
   await expect(page.getByRole("button", { name: "Recibir" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: /^Cambiar/ })).toHaveCount(0);
   await shots(page, "recepcion-recibida");
-  await page.getByRole("link", { name: "Inicio" }).first().click();
+  await page.getByRole("link", { name: "Pizarra" }).first().click();
   await expect(inProgress(page)).toContainText("Ninguna.");
 });
 

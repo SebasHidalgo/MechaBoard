@@ -31,6 +31,9 @@ const enter = (e: KeyboardEvent) => {
   if (e.key === "Enter" || e.key === " ") press(e);
 };
 
+// How long after a finger lets go its click may come; a mouse's comes with it.
+const TAP_MS = 300;
+
 type Band = { top: number; bottom: number };
 // Across, the toast's own width: a computer's toast is narrower than the page.
 type Across = { left: number; right: number } | null;
@@ -292,13 +295,34 @@ export function useToastDock(
   newest: number | undefined,
 ) {
   useEffect(() => {
-    document.addEventListener("pointerdown", press, true);
+    // A press goes where it began: a toast that comes or moves under the finger meanwhile lets it through (F3-B).
+    let letGo = 0;
+    const through = (on: boolean) =>
+      region.current?.toggleAttribute("data-press-through", on);
+    const down = (e: PointerEvent) => {
+      press(e);
+      clearTimeout(letGo);
+      through(!region.current?.contains(e.target as Node));
+    };
+    const up = (e: PointerEvent) => {
+      clearTimeout(letGo);
+      letGo = window.setTimeout(
+        () => through(false),
+        e.pointerType === "mouse" ? 0 : TAP_MS,
+      );
+    };
+    document.addEventListener("pointerdown", down, true);
+    document.addEventListener("pointerup", up, true);
+    document.addEventListener("pointercancel", up, true);
     document.addEventListener("keydown", enter, true);
     return () => {
-      document.removeEventListener("pointerdown", press, true);
+      clearTimeout(letGo);
+      document.removeEventListener("pointerdown", down, true);
+      document.removeEventListener("pointerup", up, true);
+      document.removeEventListener("pointercancel", up, true);
       document.removeEventListener("keydown", enter, true);
     };
-  }, []);
+  }, [region]);
 
   useLayoutEffect(() => {
     const el = region.current;

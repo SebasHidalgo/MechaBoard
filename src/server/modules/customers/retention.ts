@@ -10,9 +10,9 @@ import {
 import { logStep, logUnexpected } from "@/server/log";
 import { assertCan } from "@/shared/permissions";
 
-// A customer's data ends with time (docs/f2.md, R15, F2-K2): due after 5 years with no reception, the owner's to answer in Inicio, erased by the daily job 30 days after its notice. The database holds each rule (app.customer_due).
+// A customer's data ends with time (docs/f2.md, R15, F2-K2): due after 5 years with no reception, the owner's to answer in Pizarra, erased by the daily job 30 days after its notice. The database holds each rule (app.customer_due).
 
-/** How many Inicio lists at once: those erased first. */
+/** How many the board's page lists at once: those erased first. */
 const DUE_SHOWN = 10;
 type DueRow = {
   id: string;

@@ -181,7 +181,7 @@ test("Ajustes shows the shop's saved data, and Equipo the role just changed, whe
   await field(page, /Teléfono del taller/).fill("2551-2222");
   await page.getByRole("button", { name: "Guardar cambios" }).click();
   await expect(page.getByText("Datos del taller guardados.")).toBeVisible();
-  await go(page, "Inicio");
+  await go(page, "Pizarra");
   await expect(page).toHaveURL(/\/app$/);
   await go(page, "Ajustes");
   await expect(field(page, "Nombre del taller")).toHaveValue(
@@ -192,7 +192,7 @@ test("Ajustes shows the shop's saved data, and Equipo the role just changed, whe
   await expect(sent(page, "canton")).toHaveValue("302");
   await expect(field(page, /Teléfono del taller/)).toHaveValue("2551-2222");
   // Saved from another session while the page was out of sight: the next visit shows it too.
-  await go(page, "Inicio");
+  await go(page, "Pizarra");
   await expect(page).toHaveURL(/\/app$/);
   await written(s, "UPDATE shops SET name = $2 WHERE id = $1 RETURNING id", [
     s.shopId,
@@ -211,7 +211,7 @@ test("Ajustes shows the shop's saved data, and Equipo the role just changed, whe
     .getByRole("button", { name: "Sí, cambiar" })
     .click();
   await expect(page.getByText("Rol de Toño Ñ Rol cambiado.")).toBeVisible();
-  await go(page, "Inicio");
+  await go(page, "Pizarra");
   await expect(page).toHaveURL(/\/app$/);
   await go(page, "Ajustes");
   await expect(page).toHaveURL(/\/app\/ajustes$/);
@@ -234,7 +234,7 @@ test("Mi perfil shows the saved name, phone and role's form when opened again", 
   await page.getByRole("radio", { name: "Dueño" }).check({ force: true });
   await page.getByRole("button", { name: "Guardar", exact: true }).click();
   await expect(toast(page, "status", "Cambios guardados.")).toBeVisible();
-  await go(page, "Inicio");
+  await go(page, "Pizarra");
   await expect(page).toHaveURL(/\/app$/);
   await menu.click();
   await go(page, "Mi perfil");
@@ -244,7 +244,7 @@ test("Mi perfil shows the saved name, phone and role's form when opened again", 
   await expect(field(page, /^Teléfono/)).toHaveValue(shown(phone));
   await expect(page.getByRole("radio", { name: "Dueño" })).toBeChecked();
   // Saved from another session while the page was out of sight: the next visit shows it too.
-  await go(page, "Inicio");
+  await go(page, "Pizarra");
   await expect(page).toHaveURL(/\/app$/);
   await written(s, "UPDATE profiles SET name = $2 WHERE id = $1 RETURNING id", [
     s.owner.id,

@@ -169,7 +169,7 @@ test("only the roles that receive see the count: a mechanic sees neither «Recib
 
   const mechanic = await as(browser, t.mechanic);
   const nav = mechanic.getByRole("navigation", { name: "Secciones" });
-  await expect(nav.getByRole("link", { name: "Inicio" })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Pizarra" })).toBeVisible();
   await expect(recibir(mechanic)).toHaveCount(0);
   await hears(owner, ":receptions");
   await started(t, await vehicle(t, ana));
