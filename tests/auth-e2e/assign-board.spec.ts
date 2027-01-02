@@ -1,6 +1,6 @@
 import type { Browser, Page } from "@playwright/test";
 import pg from "pg";
-import { named, signIn } from "../support/auth";
+import { signIn } from "../support/auth";
 import { arranged, type Person } from "../support/damages";
 import { fits } from "../support/fits";
 import { ordersOf } from "../support/orders";
@@ -253,7 +253,10 @@ test("a mechanic with twenty orders and a long name, and a shop with one person,
 }) => {
   const t = await team("veinte");
   const long = "José Fabián Rodríguez de la O y Quirós Fernández";
-  await named(t.mechanic.email, long);
+  await db.query("UPDATE profiles SET name = $2 WHERE id = $1", [
+    t.mechanic.id,
+    long,
+  ]);
   for (let i = 0; i < 20; i += 1)
     await orders.open(t, {
       to: t.mechanic,
@@ -266,6 +269,7 @@ test("a mechanic with twenty orders and a long name, and a shop with one person,
   await page.goto("/app");
   await expect(cards(page)).toHaveCount(20);
   await expect(filter(page, /^Mías\s*20$/)).toBeVisible();
+  await expect(cards(page).first()).toContainText(long);
   await everyWidth(page, "veinte");
   await page.goto("/app?ver=todas");
   await expect(cards(page)).toHaveCount(21);
