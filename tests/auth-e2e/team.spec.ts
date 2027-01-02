@@ -7,9 +7,10 @@ import { pathOf } from "../support/app-url";
 import { leavesForNewDocument } from "../support/documents";
 import { emailedLink as sentLink } from "../support/fake-mail";
 import { withoutLive } from "../support/live";
+import { shotsDir } from "../support/shots";
 import { choose, sent, skin } from "../support/select";
 import { toast } from "../support/toasts";
-import { registerShop, signIn, signUp } from "../support/auth";
+import { inShop, registerShop, signIn, signUp } from "../support/auth";
 import { expect, test } from "../support/test";
 
 // Against the local stack (Mailpit gives the codes); the database arranges what the UI cannot.
@@ -18,12 +19,13 @@ const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 test.afterAll(() => db.end());
 
 // Screenshots at 390 px for the report, when AUTH_SHOTS names a folder; `wide` adds 1440 px.
-const shots = process.env.AUTH_SHOTS;
 async function shot(page: Page, name: string, wide = false) {
+  const shots = shotsDir();
   if (!shots) return;
   const take = (width: number) =>
     page.screenshot({
       path: `${shots}/${name}-${width}.png`,
+      scale: "css",
       fullPage: true,
       animations: "disabled",
     });
@@ -235,9 +237,7 @@ test.describe.serial("the team page", () => {
     await shot(otherPage, "invitacion");
     await otherPage.getByRole("button", { name: "Aceptar" }).click();
     await expect(otherPage).toHaveURL(/\/app$/);
-    await expect(
-      otherPage.getByRole("heading", { name: "Taller Ñ Equipo" }),
-    ).toBeVisible();
+    await expect(inShop(otherPage, "Taller Ñ Equipo")).toBeVisible();
     // Every role has "Ajustes" in the shell; nobody has "Equipo" there any more.
     await expect(
       otherPage.getByRole("link", { name: "Ajustes" }).first(),
@@ -658,9 +658,7 @@ test.describe.serial("the team page", () => {
     ).toBeFocused();
     // Still the owner, still in the shop.
     await owner.goto("/app");
-    await expect(
-      owner.getByRole("heading", { name: "Taller Ñ Equipo" }),
-    ).toBeVisible();
+    await expect(inShop(owner, "Taller Ñ Equipo")).toBeVisible();
     // The history is there for the owner, in Spanish.
     await owner.goto("/app/ajustes/equipo");
     const history = owner.getByRole("region", { name: "Historial" });

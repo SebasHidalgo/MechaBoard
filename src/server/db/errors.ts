@@ -141,6 +141,10 @@ export class OrderMovedError extends Error {
 export class OrderReopenError extends Error {
   name = "OrderReopenError";
 }
+// A reception whose vehicle was handed over a moment before: never voided (docs/f3.md, R8).
+export class OrderDeliveredError extends Error {
+  name = "OrderDeliveredError";
+}
 /** A photo refused by the database (F2-I), in the words the photo's route says. */
 export class PhotoError extends Error {
   constructor(readonly problem: PhotoProblem) {
@@ -231,6 +235,11 @@ const REFUSALS: Record<string, () => Error> = {
   MB058: () => new ForbiddenError("order_move"),
   MB059: () => new ForbiddenError("order_move_not_allowed"),
   MB060: () => new OrderReopenError("order_reopen_closed"),
+  // The server checks first, under the same locks (receiveReception, eraseCustomer): only another writer meets these, or, for MB063, a delivery reopened a moment before.
+  MB061: () => new ForbiddenError("vehicle_in_shop"),
+  MB063: () => new ForbiddenError("customer_in_shop"),
+  // The server checks first (voidReception); only a delivery a moment before meets this.
+  MB062: () => new OrderDeliveredError("order_delivered"),
   // The database alone counts a person's reloads (docs/forms.md).
   MB035: () => new ReloadLimitError("form_reload_limit"),
   // lock_timeout and statement_timeout (every context, limits.ts), and two saves each waiting for the other.

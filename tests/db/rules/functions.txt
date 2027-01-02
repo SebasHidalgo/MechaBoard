@@ -122,9 +122,11 @@ app.next_reception_number(uuid) → integer: plpgsql, volatile, SECURITY DEFINER
 app.next_revision(integer,integer) → integer: plpgsql, immutable, invoker, search_path="", owner <owner>
 app.notice_due_customers(integer) → integer: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.open_order_of(uuid,uuid,uuid) → uuid: sql, stable, invoker, search_path="", owner <owner>
+app.open_order_of_customer(uuid,uuid) → uuid: sql, stable, invoker, search_path="", owner <owner>
 app.open_orders(uuid) → integer: plpgsql, volatile, SECURITY DEFINER, search_path="", owner <owner>
 app.order_move(order_state,order_state,order_state) → text: sql, stable, invoker, search_path="", owner <owner>
 app.order_move_allowed(role,text,boolean) → boolean: sql, immutable, invoker, search_path="", owner <owner>
+app.order_name(uuid) → text: sql, stable, invoker, search_path="", owner <owner>
 app.pending_invitations() → TABLE(kind text, invitation uuid, shop_name text, invited_role role, expires_at timestamp with time zone): plpgsql, stable, SECURITY DEFINER, search_path="", owner app_onboarding
 app.phone_e164(text) → text: plpgsql, immutable, invoker, search_path="", owner <owner>
 app.phone_line(text) → phone_line: sql, immutable, invoker, search_path="", owner <owner>

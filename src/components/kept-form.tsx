@@ -58,6 +58,8 @@ const PREFIX = "mechaboard:borrador:";
 const KEPT_TYPES =
   /^(text|tel|email|search|url|number|radio|checkbox|select-one|textarea)$/;
 
+// How long after a finger lets go its click may come.
+const TAP_MS = 300;
 // The button that saves: the focus on it is on no field, and stays on it.
 const SAVES = "[type=submit]:not([hidden], [aria-hidden=true])";
 
@@ -465,13 +467,22 @@ export function KeptForm({
     form.addEventListener("change", typing);
     form.addEventListener("submit", sent);
     form.addEventListener("focusout", blurred);
+    let letGo: ReturnType<typeof setTimeout> | undefined;
     const down = () => {
+      clearTimeout(letGo);
       pressing.current = true;
     };
-    const up = () => {
+    // A finger's click comes after it lets go; a mouse's, with it.
+    const up = (e: PointerEvent) => {
       if (!pressing.current) return;
-      pressing.current = false;
-      blurred();
+      clearTimeout(letGo);
+      letGo = setTimeout(
+        () => {
+          pressing.current = false;
+          follow();
+        },
+        e.type === "pointerup" && e.pointerType !== "mouse" ? TAP_MS : 0,
+      );
     };
     form.addEventListener("pointerdown", down);
     document.addEventListener("pointerup", up);
@@ -488,6 +499,7 @@ export function KeptForm({
     return () => {
       clearTimeout(timer);
       clearTimeout(later);
+      clearTimeout(letGo);
       form.removeEventListener("input", typing);
       form.removeEventListener("change", typing);
       form.removeEventListener("submit", sent);

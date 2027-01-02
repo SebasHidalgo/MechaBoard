@@ -256,6 +256,7 @@ export const testSchema = z.object({
   DEV_OFF_URL: opt(httpUrl),
   PILOT_FAKE_LOG: opt(z.string()),
   AUTH_SHOTS: opt(z.string()),
+  AUTH_SHOTS_OF: opt(z.string()),
   MAILPIT_URL: opt(httpUrl),
   TEST_ADMIN_URL: opt(localPg),
   TEST_DATABASE_URL: opt(localPg),

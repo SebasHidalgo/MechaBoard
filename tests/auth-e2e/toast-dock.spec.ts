@@ -275,3 +275,40 @@ test("a toast at rest stands off the damages' drawing, whose parts are pressed, 
     .toBe(false);
   await page.context().close();
 });
+
+test("a press goes where it began, though a toast comes under the finger before it lets go (F3-B)", async ({
+  browser,
+}) => {
+  const owner = await person("dedo", "Dueña Dock");
+  await shopWithOwner(owner.id, {
+    name: "Taller Ñ Dock",
+    canton: "103",
+    phone: "2222-3333",
+  });
+  const page = await phone(browser, { width: 390, height: 844 });
+  await signIn(page, owner.email);
+  await page.goto("/app/clientes?aviso=cliente-agregado");
+  const card = toast(page, "status", "Cliente agregado.");
+  await landed(card);
+  const link = page
+    .getByRole("main")
+    .getByRole("link", { name: "Agregar cliente" })
+    .filter({ visible: true })
+    .first();
+  const at = (await link.boundingBox())!;
+  const x = at.x + at.width / 2;
+  const y = at.y + at.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  // What several toasts did on «Entregar»: with no free place left, they moved as the press began.
+  await page.addStyleTag({
+    content: `[data-toaster] { top: ${at.y - 4}px !important }`,
+  });
+  const over = (await card.boundingBox())!;
+  expect(overlaps(over, { x, y, width: 1, height: 1 })).toBe(true);
+  await page.mouse.up();
+  await expect(page).toHaveURL(/\/app\/clientes\/nuevo$/);
+  // Let go, a toast is pressed again as ever.
+  await card.getByRole("button", { name: "Cerrar aviso" }).click();
+  await expect(card).toHaveCount(0);
+});

@@ -208,7 +208,19 @@ jobs:
           timeout 300 bash -c 'until [ -s ~/stack.exit ]; do sleep 1; done' || true
           cat ~/stack.log
           exit "$(cat ~/stack.exit || echo 1)"
+      # Pictures of the screens this change's own specs see, for its review: this repository's pull requests only, with made-up people (docs/deploy.md §5.10).
+      - if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: node tools/ci/shots.mjs "$BASE" >> "$GITHUB_ENV"
       - run: pnpm exec playwright test -c playwright.auth.config.ts --test-list part.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && env.AUTH_SHOTS != '' }}
+        with:
+          name: pantallas-${{ matrix.shard }}
+          path: pantallas/
+          retention-days: 5
+          if-no-files-found: ignore
       # Cut off by its time limit too: the traces of the tests that failed before it.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure() || cancelled()

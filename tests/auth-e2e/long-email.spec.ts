@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import pg from "pg";
 import { fits as pageFits } from "../support/fits";
+import { shotsDir } from "../support/shots";
 import { choose } from "../support/select";
 import { toast } from "../support/toasts";
 import { registerShop, signUp } from "../support/auth";
@@ -32,7 +33,7 @@ async function fits(box: Locator, what: string) {
   });
   expect(out, what).toEqual({ past: [], clipped: false, breakAll: false });
   // For the report, when AUTH_SHOTS names a folder.
-  const dir = process.env.AUTH_SHOTS;
+  const dir = shotsDir();
   if (dir)
     await box.screenshot({
       path: `${dir}/correo-largo-${what.replace(/\W+/g, "-")}.png`,

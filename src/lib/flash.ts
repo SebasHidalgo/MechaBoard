@@ -34,7 +34,7 @@ const FLASH = {
     variant: "info",
     text: "Los datos de ese cliente ya estaban borrados.",
   },
-  // «Conservar» in Inicio's list (R15, F2-K2), or a customer someone answered for meanwhile.
+  // «Conservar» in the board page's list (R15, F2-K2), or a customer someone answered for meanwhile.
   "cliente-conservado": {
     variant: "success",
     text: "Se conservan los datos. En un año se le pregunta de nuevo.",

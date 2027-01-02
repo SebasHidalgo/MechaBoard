@@ -34,7 +34,11 @@ type Fetching = {
 };
 
 // An action, not router.refresh(): Safari drops a fetch the person leaves, and a dropped refresh loads the page they left.
-function fetchAgain(s: Fetching, at: { current: number }) {
+function fetchAgain(
+  s: Fetching,
+  at: { current: number },
+  waiting: { current: number | null },
+) {
   if (s.over || s.stale) return;
   if (s.busy || s.holds > 0) {
     s.again = true;
@@ -43,7 +47,11 @@ function fetchAgain(s: Fetching, at: { current: number }) {
   s.busy = true;
   s.again = false;
   at.current = Date.now();
+  waiting.current ??= at.current;
   liveRefreshAction(new FormData())
+    .then(() => {
+      waiting.current = null;
+    })
     .catch((e) => {
       if (!isStaleAction(e)) return;
       s.stale = true;
@@ -51,7 +59,7 @@ function fetchAgain(s: Fetching, at: { current: number }) {
     })
     .finally(() => {
       s.busy = false;
-      if (s.again) fetchAgain(s, at);
+      if (s.again) fetchAgain(s, at, waiting);
     });
 }
 
@@ -73,6 +81,7 @@ export function LiveProvider({
   const hubRef = useRef<LiveHub | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const refreshedAt = useRef(0);
+  const waiting = useRef<number | null>(null);
   const state = useRef<Fetching>({
     busy: false,
     again: false,
@@ -90,24 +99,26 @@ export function LiveProvider({
         return hubRef.current;
       },
       refreshedAt,
+      waiting,
+      stale: () => state.current.stale,
       refresh: () => {
         if (timer.current) clearTimeout(timer.current);
         timer.current = setTimeout(() => {
           timer.current = null;
-          fetchAgain(state.current, refreshedAt);
+          fetchAgain(state.current, refreshedAt, waiting);
         }, SETTLE_MS);
       },
       fetchNow: () => {
         if (timer.current) clearTimeout(timer.current);
         timer.current = null;
-        fetchAgain(state.current, refreshedAt);
+        fetchAgain(state.current, refreshedAt, waiting);
       },
       hold: () => {
         const s = state.current;
         s.holds += 1;
         return () => {
           s.holds -= 1;
-          if (s.holds === 0 && s.again) fetchAgain(s, refreshedAt);
+          if (s.holds === 0 && s.again) fetchAgain(s, refreshedAt, waiting);
         };
       },
     }),

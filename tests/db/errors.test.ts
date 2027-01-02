@@ -33,6 +33,7 @@ import {
 } from "./support/contexts";
 import { rollback } from "./support/rollback";
 import { mobile, plateOf } from "../support/unique";
+import { draftOf, receivedOrder } from "./support/orders";
 
 // Each trigger refusal has its own SQLSTATE (class MB, docs/tenancy.md).
 
@@ -571,6 +572,36 @@ const CASES: Case[] = [
       };
     },
     becomes: CustomerEmailMissingError,
+  },
+  {
+    code: "MB061",
+    raised: "vehicle_in_shop",
+    // The server checks first, under the same locks (receiveReception).
+    statement: async (s) => {
+      const o = await receivedOrder(owner, s.shopId);
+      const d = await draftOf(owner, s.shopId, { vehicle: o.vehicle });
+      await owner.query(
+        `UPDATE receptions SET ${TO_CUSTOMER}, ${ANSWERED}, damages = '[]' WHERE id = $1`,
+        [d.reception],
+      );
+      return {
+        sql: "UPDATE receptions SET status = 'received', accepted_by = 'Ana Ñ', terms_version = '1.1', notice_version = '1.1', terms_text = 'De acuerdo.' WHERE id = $1",
+        params: [d.reception],
+        as: "reception",
+      };
+    },
+    becomes: ForbiddenError,
+  },
+  {
+    code: "MB063",
+    raised: "customer_in_shop",
+    // The server checks first, holding the customer (eraseCustomer).
+    statement: async (s) => ({
+      sql: "UPDATE customers SET erased_at = now() WHERE id = $1",
+      params: [(await receivedOrder(owner, s.shopId)).customer],
+      as: "owner",
+    }),
+    becomes: ForbiddenError,
   },
 ];
 

@@ -18,6 +18,7 @@ import {
   registerShop,
   revokeShopInvitation,
   shopInvitationLink,
+  inShop,
 } from "../support/auth";
 import { expect, test } from "../support/test";
 
@@ -266,9 +267,7 @@ test.describe("where a person belongs, before the scripts", () => {
     await expect(other).toHaveURL(/\/entrar\/codigo$/);
     await other.getByLabel("Código").fill(await latestCode(email, before));
     await expect(other).toHaveURL(/\/app$/, { timeout: 15_000 });
-    await expect(
-      other.getByRole("heading", { name: "Taller Ñ Vuelve" }),
-    ).toBeVisible();
+    await expect(inShop(other, "Taller Ñ Vuelve")).toBeVisible();
     expect(
       (await fresh.cookies()).some((c) => c.name === "mechaboard_shop"),
     ).toBe(true);

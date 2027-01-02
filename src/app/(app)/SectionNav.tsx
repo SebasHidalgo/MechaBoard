@@ -7,7 +7,7 @@ import {
   ClipboardText,
   EnvelopeSimple,
   GearSix,
-  House,
+  Kanban,
   ListChecks,
   Storefront,
 } from "@phosphor-icons/react/dist/ssr";
@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils";
 
 // Icons by name: a server component cannot hand over a component.
 const ICONS = {
-  home: House,
+  board: Kanban,
   customers: AddressBook,
   receive: CarProfile,
   settings: GearSix,
@@ -29,7 +29,7 @@ const ICONS = {
   catalog: Books,
 } satisfies Record<string, Icon>;
 
-// `exact`: current only on itself (a frame's first page); `also`: other pages it holds, and theirs (Invitar under Invitaciones).
+// `exact`: current only on itself (a frame's first page) and on `also`; `also`: other pages it holds, and theirs (Invitar under Invitaciones).
 export type NavItem = {
   href: string;
   label: string;
@@ -69,11 +69,10 @@ function useSections(items: NavItem[]) {
   return items.map((item) => ({
     ...item,
     Icon: ICONS[item.icon],
-    current: item.exact
-      ? path === item.href
-      : path === item.href ||
-        path.startsWith(`${item.href}/`) ||
-        !!item.also?.some((a) => path === a || path.startsWith(`${a}/`)),
+    current:
+      path === item.href ||
+      (!item.exact && path.startsWith(`${item.href}/`)) ||
+      !!item.also?.some((a) => path === a || path.startsWith(`${a}/`)),
   }));
 }
 

@@ -5,6 +5,7 @@ import { as } from "./support/contexts";
 import { teamShop } from "./support/team";
 import { markedBefore, type OldMark } from "../support/marked-before";
 import { mobile, plateOf } from "../support/unique";
+import { delivered } from "../support/delivered";
 
 // A received reception's corrections and its voiding (docs/f2.md, R12, F2-H2): who may, until when, what is recorded, and what never changes.
 
@@ -563,6 +564,7 @@ describe("erasing the customer (R16)", () => {
       r.id,
       "status = 'voided', void_reason = 'TOKEN-REASON'",
     );
+    await delivered({ customer: r.customer });
     await owner.query("UPDATE customers SET erased_at = now() WHERE id = $1", [
       r.customer,
     ]);
@@ -609,6 +611,7 @@ describe("erasing the customer (R16)", () => {
         [r.id],
       )
     ).rows.map((c) => c.id as string);
+    await delivered({ customer: r.customer });
     await owner.query("UPDATE customers SET erased_at = now() WHERE id = $1", [
       r.customer,
     ]);
@@ -650,6 +653,7 @@ describe("erasing the customer (R16)", () => {
 
   it("after it, nothing is corrected back in, nor voided: no reason is written (F2-H3)", async () => {
     const r = await received(shop, "Ana Ñ Borrada");
+    await delivered({ customer: r.customer });
     await owner.query("UPDATE customers SET erased_at = now() WHERE id = $1", [
       r.customer,
     ]);

@@ -156,7 +156,7 @@ test("a received reception's «Corregir los daños visibles» left, through Inic
   ).toBeVisible();
   await hydrated(page);
 
-  await nav(page, "Inicio").click();
+  await nav(page, "Pizarra").click();
   await expect(page).toHaveURL(/\/app$/);
   await page
     .getByRole("region", { name: "En curso" })
@@ -248,6 +248,6 @@ test("from page to page, two customers and two receptions among them: no id twic
     .click();
   await page.getByRole("link", { name: "Mi perfil" }).click();
   await arrived("/app/perfil");
-  await nav(page, "Inicio").click();
+  await nav(page, "Pizarra").click();
   await arrived("/app");
 });

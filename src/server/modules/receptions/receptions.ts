@@ -68,6 +68,7 @@ import {
   DamageDrawingError,
   PhotoError,
   EstimatePassedError,
+  OrderDeliveredError,
   withShop,
   type ShopContext,
 } from "@/server/db";
@@ -466,7 +467,7 @@ export async function draftsInProgress(ctx: ShopContext) {
   });
 }
 
-/** Received for the customer to accept through the link, not yet (F2-J3): Inicio's «Esperan aceptación», the longest waiting first; an erased customer's link ended, so theirs is left out. */
+/** Received for the customer to accept through the link, not yet (F2-J3): the board page's «Esperan aceptación», the longest waiting first; an erased customer's link ended, so theirs is left out. */
 export async function awaitingAcceptance(ctx: ShopContext) {
   return withShop(ctx, async (db, me) => {
     assertCan(me.role, { action: "receiveVehicles" });
@@ -930,6 +931,8 @@ function laterRefusal(e: unknown): Answer {
     return { ok: false, codes: ["correccion.plazo"] };
   if (e instanceof CustomerErasedError)
     return { ok: false, codes: ["cliente.borrado"] };
+  if (e instanceof OrderDeliveredError)
+    return { ok: false, codes: ["orden.entregada"] };
   throw e;
 }
 

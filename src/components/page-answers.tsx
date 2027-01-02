@@ -45,7 +45,7 @@ export function NotFoundPage() {
 
 /** The 404 inside its shell: a customer or a vehicle not in this shop, a group Administración has not; its tab keeps the page's title. */
 export function NotFoundHere({
-  back = { href: "/app", label: "Ir a Inicio" },
+  back = { href: "/app", label: "Ir a la pizarra" },
 }: {
   back?: { href: string; label: string };
 }) {

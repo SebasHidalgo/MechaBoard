@@ -13,6 +13,7 @@ import {
   plateOf,
   serial,
 } from "../support/unique";
+import { delivered } from "../support/delivered";
 
 // The customers table's own rules, whoever writes (docs/f2.md, "The data model").
 
@@ -622,6 +623,7 @@ describe("erasing a customer clears every copy of their personal data (amendment
       "UPDATE vehicles SET customer_id = $2 WHERE id = $1",
       [vehicle[0].id, next[0].id],
     );
+    await delivered({ customer: customer as string });
     expect(
       await as(
         "app_user",
