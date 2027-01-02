@@ -21,7 +21,7 @@ test("drawing sweep", async ({ browser }) => {
   const own = await fileOf(first, "suv", stepUrl(d.id));
   const waits = [18, 21, 24, 27, 30, 33, 36, 39];
   for (let n = 0; n < 160; n += 1) {
-    const mode = "fails" as string;
+    const mode = ["fails", "fails", "fails", "slow"][n % 4];
     const delay = waits[n % waits.length];
     const c = await browser.newContext({ ...use, storageState: state });
     const page = await c.newPage();
