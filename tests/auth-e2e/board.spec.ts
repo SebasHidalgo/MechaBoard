@@ -334,8 +334,8 @@ test("the four roles see the same board; another shop's order never shows, by an
       const sent = await answer!.text();
       for (const o of [theirs, left]) {
         // The page repeats its own address.
-        for (const theirs of [o.id, o.plate, o.name])
-          if (!address.includes(theirs))
+        for (const theirs of [o.id, o.plate, "Vecina Ñ Única"])
+          if (!decodeURIComponent(address).includes(theirs))
             expect(sent, address).not.toContain(theirs);
       }
     }

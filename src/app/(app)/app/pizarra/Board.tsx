@@ -17,14 +17,7 @@ import { cn } from "@/lib/utils";
 import type { boardOrders } from "@/server/modules/orders/board";
 import { topics } from "@/shared/live";
 import { CustomerSearch } from "../clientes/CustomerSearch";
-import {
-  BoardClock,
-  BoardIds,
-  BoardKept,
-  Column,
-  ToColumn,
-  Waited,
-} from "./live";
+import { BoardClock, BoardIds, Column, ToColumn, Waited } from "./live";
 
 // The board (docs/f3.md, R9 to R12): five columns by width, one list by state on a phone; the filters are the address's, so it works before the scripts.
 
@@ -64,202 +57,199 @@ export function Board({
     board.orders.filter((o) => o.state === state);
   return (
     <BoardClock
+      at={boardHref(ask)}
       topic={topics.customers(shopId)}
       now={now.getTime()}
       turn={board.turn.getTime()}
     >
-      <BoardKept at={boardHref(ask)}>
-        {/* A move, a vehicle received, voided or delivered, its date; a customer's name only while it is searched (docs/realtime.md). */}
-        <LiveRefresh
-          topic={topics.customers(shopId)}
-          since={since}
-          kinds={query ? undefined : ["reception", "vehicle"]}
-        />
-        <section aria-label="Pizarra" className="grid gap-5">
-          {board.total === 0 ? (
-            <Empty
-              icon={Kanban}
-              title="No hay vehículos en el taller"
-              action={
-                receives && (
+      {/* A move, a vehicle received, voided or delivered, its date; a customer's name only while it is searched (docs/realtime.md). */}
+      <LiveRefresh
+        topic={topics.customers(shopId)}
+        since={since}
+        kinds={query ? undefined : ["reception", "vehicle"]}
+      />
+      <section aria-label="Pizarra" className="grid gap-5">
+        {board.total === 0 ? (
+          <Empty
+            icon={Kanban}
+            title="No hay vehículos en el taller"
+            action={
+              receives && (
+                <Link
+                  href="/app/recibir"
+                  className={buttonVariants({
+                    size: "lg",
+                    className: "mt-2 w-full sm:w-auto",
+                  })}
+                >
+                  <CarProfile aria-hidden="true" weight="bold" />
+                  Recibir un vehículo
+                </Link>
+              )
+            }
+          >
+            Cada vehículo que se recibe aparece aquí solo, y sale cuando se
+            entrega.
+          </Empty>
+        ) : (
+          <BoardIds>
+            <Filters ask={ask} board={board} />
+            <nav aria-label="Ir a un estado" className="md:hidden">
+              <ul className="grid grid-cols-3 gap-2">
+                {BOARD_STATES.map((state) => {
+                  const { icon: Icon, label } = ORDER_STATE_META[state];
+                  const words = (
+                    <>
+                      <span className="flex items-center justify-between">
+                        <span className="font-display numeric text-app-title leading-none font-extrabold">
+                          {in_(state).length}
+                        </span>
+                        <Icon
+                          aria-hidden="true"
+                          weight="bold"
+                          className="size-4.5"
+                        />
+                      </span>
+                      <span className="text-app-meta font-bold">
+                        {SHORT[state] ?? label}
+                      </span>
+                    </>
+                  );
+                  return (
+                    <li key={state}>
+                      {/* Nothing found has no columns to go to. */}
+                      {shown ? (
+                        <ToColumn
+                          state={state}
+                          className={cn(
+                            tile,
+                            ring,
+                            "border-border-strong bg-surface-raised active:bg-surface-sunken",
+                          )}
+                        >
+                          {words}
+                        </ToColumn>
+                      ) : (
+                        <span
+                          className={cn(
+                            tile,
+                            "border-border-subtle text-ink-muted",
+                          )}
+                        >
+                          {words}
+                        </span>
+                      )}
+                    </li>
+                  );
+                })}
+                <li>
+                  <LateTile ask={ask} late={board.late} />
+                </li>
+              </ul>
+            </nav>
+            {/* Heard as it changes, whatever the filter finds. */}
+            <div aria-live="polite" className="empty:hidden">
+              {filtered && (
+                <p className="flex flex-wrap items-center gap-x-3 text-ink-muted">
+                  <span className="numeric">
+                    {shown === 1 ? "Se ve" : "Se ven"} {shown} de{" "}
+                    {orders(board.total)}.
+                  </span>
                   <Link
-                    href="/app/recibir"
-                    className={buttonVariants({
-                      size: "lg",
-                      className: "mt-2 w-full sm:w-auto",
-                    })}
+                    href={boardHref({ query: "", only: null })}
+                    className={link}
                   >
-                    <CarProfile aria-hidden="true" weight="bold" />
-                    Recibir un vehículo
+                    Ver todas
                   </Link>
-                )
-              }
-            >
-              Cada vehículo que se recibe aparece aquí solo, y sale cuando se
-              entrega.
-            </Empty>
-          ) : (
-            <BoardIds>
-              <Filters ask={ask} board={board} />
-              <nav aria-label="Ir a un estado" className="md:hidden">
-                <ul className="grid grid-cols-3 gap-2">
+                </p>
+              )}
+            </div>
+            {shown === 0 ? (
+              <Empty
+                icon={MagnifyingGlass}
+                title={
+                  query
+                    ? `Ninguna orden${only ? " atrasada" : ""} con «${query}»`
+                    : "Ninguna orden atrasada"
+                }
+              >
+                {query
+                  ? "Revise la placa o el nombre del cliente. Los vehículos ya entregados no están en la pizarra."
+                  : "Ninguna ha pasado su fecha estimada."}
+              </Empty>
+            ) : (
+              // Mounted with the board: a card that arrives, or changes column, is marked.
+              <LiveRows>
+                <ol
+                  aria-label="Columnas de la pizarra"
+                  className="grid gap-7 md:grid-cols-2 md:gap-0.5 md:overflow-hidden md:rounded-panel md:border-2 md:border-border-strong md:bg-border-subtle lg:grid-cols-3 xl:grid-cols-5"
+                >
                   {BOARD_STATES.map((state) => {
                     const { icon: Icon, label } = ORDER_STATE_META[state];
-                    const words = (
-                      <>
-                        <span className="flex items-center justify-between">
-                          <span className="font-display numeric text-app-title leading-none font-extrabold">
-                            {in_(state).length}
-                          </span>
+                    const here = in_(state);
+                    return (
+                      <Column
+                        key={state}
+                        state={state}
+                        className="grid min-w-0 content-start gap-3 md:bg-surface-paper md:p-3"
+                      >
+                        <h2 className="flex items-center gap-2 border-b-2 border-border-strong pb-2 font-display text-app-heading font-extrabold outline-none md:min-h-12 md:border-b-0 md:pb-0">
                           <Icon
                             aria-hidden="true"
                             weight="bold"
-                            className="size-4.5"
+                            className="size-5 shrink-0"
                           />
-                        </span>
-                        <span className="text-app-meta font-bold">
-                          {SHORT[state] ?? label}
-                        </span>
-                      </>
-                    );
-                    return (
-                      <li key={state}>
-                        {/* Nothing found has no columns to go to. */}
-                        {shown ? (
-                          <ToColumn
-                            state={state}
-                            className={cn(
-                              tile,
-                              ring,
-                              "border-border-strong bg-surface-raised active:bg-surface-sunken",
-                            )}
-                          >
-                            {words}
-                          </ToColumn>
-                        ) : (
-                          <span
-                            className={cn(
-                              tile,
-                              "border-border-subtle text-ink-muted",
-                            )}
-                          >
-                            {words}
+                          <span className="min-w-0">{label}</span>{" "}
+                          <span className="ml-auto grid h-7 min-w-7 shrink-0 place-items-center rounded-pill border-2 border-border-strong bg-surface-raised px-2 font-sans numeric text-app-label font-bold">
+                            {here.length}
                           </span>
+                        </h2>
+                        {here.length ? (
+                          <ul className="grid gap-3">
+                            {here.map((o) => (
+                              <li
+                                key={o.id}
+                                data-order={o.id}
+                                data-live-key={`${o.id} ${state}`}
+                                className="min-w-0 rounded-[1.125rem]"
+                              >
+                                <BoardCard
+                                  href={orderHref(o.id)}
+                                  plate={plateShown(
+                                    o.vehicle.plate,
+                                    o.vehicle.noPlate,
+                                  )}
+                                  vehicle={o.vehicle.line}
+                                  reported={o.reported}
+                                  waited={<Waited since={o.since.getTime()} />}
+                                  due={dueShown(o, now)}
+                                  late={o.late}
+                                  pending={o.pending}
+                                />
+                              </li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <p className="text-app-label text-ink-muted">
+                            {filtered
+                              ? "Ninguna con ese filtro."
+                              : "Ninguna por ahora."}
+                          </p>
                         )}
-                      </li>
+                      </Column>
                     );
                   })}
-                  <li>
-                    <LateTile ask={ask} late={board.late} />
-                  </li>
-                </ul>
-              </nav>
-              {/* Heard as it changes, whatever the filter finds. */}
-              <div aria-live="polite" className="empty:hidden">
-                {filtered && (
-                  <p className="flex flex-wrap items-center gap-x-3 text-ink-muted">
-                    <span className="numeric">
-                      {shown === 1 ? "Se ve" : "Se ven"} {shown} de{" "}
-                      {orders(board.total)}.
-                    </span>
-                    <Link
-                      href={boardHref({ query: "", only: null })}
-                      className={link}
-                    >
-                      Ver todas
-                    </Link>
-                  </p>
-                )}
-              </div>
-              {shown === 0 ? (
-                <Empty
-                  icon={MagnifyingGlass}
-                  title={
-                    query
-                      ? `Ninguna orden${only ? " atrasada" : ""} con «${query}»`
-                      : "Ninguna orden atrasada"
-                  }
-                >
-                  {query
-                    ? "Revise la placa o el nombre del cliente. Los vehículos ya entregados no están en la pizarra."
-                    : "Ninguna ha pasado su fecha estimada."}
-                </Empty>
-              ) : (
-                // Mounted with the board: a card that arrives, or changes column, is marked.
-                <LiveRows>
-                  <ol
-                    aria-label="Columnas de la pizarra"
-                    className="grid gap-7 md:grid-cols-2 md:gap-0.5 md:overflow-hidden md:rounded-panel md:border-2 md:border-border-strong md:bg-border-subtle lg:grid-cols-3 xl:grid-cols-5"
-                  >
-                    {BOARD_STATES.map((state) => {
-                      const { icon: Icon, label } = ORDER_STATE_META[state];
-                      const here = in_(state);
-                      return (
-                        <Column
-                          key={state}
-                          state={state}
-                          className="grid min-w-0 content-start gap-3 md:bg-surface-paper md:p-3"
-                        >
-                          <h2 className="flex items-center gap-2 border-b-2 border-border-strong pb-2 font-display text-app-heading font-extrabold outline-none md:min-h-12 md:border-b-0 md:pb-0">
-                            <Icon
-                              aria-hidden="true"
-                              weight="bold"
-                              className="size-5 shrink-0"
-                            />
-                            <span className="min-w-0">{label}</span>{" "}
-                            <span className="ml-auto grid h-7 min-w-7 shrink-0 place-items-center rounded-pill border-2 border-border-strong bg-surface-raised px-2 font-sans numeric text-app-label font-bold">
-                              {here.length}
-                            </span>
-                          </h2>
-                          {here.length ? (
-                            <ul className="grid gap-3">
-                              {here.map((o) => (
-                                <li
-                                  key={o.id}
-                                  data-order={o.id}
-                                  data-live-key={`${o.id} ${state}`}
-                                  className="min-w-0 rounded-[1.125rem]"
-                                >
-                                  <BoardCard
-                                    href={orderHref(o.id)}
-                                    plate={plateShown(
-                                      o.vehicle.plate,
-                                      o.vehicle.noPlate,
-                                    )}
-                                    vehicle={o.vehicle.line}
-                                    reported={o.reported}
-                                    waited={
-                                      <Waited since={o.since.getTime()} />
-                                    }
-                                    due={dueShown(o, now)}
-                                    late={o.late}
-                                    pending={o.pending}
-                                  />
-                                </li>
-                              ))}
-                            </ul>
-                          ) : (
-                            <p className="text-app-label text-ink-muted">
-                              {filtered
-                                ? "Ninguna con ese filtro."
-                                : "Ninguna por ahora."}
-                            </p>
-                          )}
-                        </Column>
-                      );
-                    })}
-                    {/* Five columns leave the last place of two or three across. */}
-                    <li
-                      aria-hidden="true"
-                      className="hidden bg-surface-paper md:block xl:hidden"
-                    />
-                  </ol>
-                </LiveRows>
-              )}
-            </BoardIds>
-          )}
-        </section>
-      </BoardKept>
+                  {/* Five columns leave the last place of two or three across. */}
+                  <li
+                    aria-hidden="true"
+                    className="hidden bg-surface-paper md:block xl:hidden"
+                  />
+                </ol>
+              </LiveRows>
+            )}
+          </BoardIds>
+        )}
+      </section>
     </BoardClock>
   );
 }

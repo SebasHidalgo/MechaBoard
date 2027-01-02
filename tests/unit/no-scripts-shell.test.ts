@@ -25,17 +25,18 @@ describe("what draws with the page", () => {
   });
 });
 
-// Refused as a live fetch was answered, a file left the whole page without its scripts: three times in some 500 tries on WebKit, never once it fails as it is drawn (F3-B).
+// An error met as a live fetch was answered left the whole page without its scripts, some 3 times in 100 on WebKit (F3-B).
 describe("a part loaded on its own", () => {
-  it("never refuses: a file that did not come fails as it is drawn", () => {
-    const loaded = files(SRC).flatMap(
-      (f) =>
-        readFileSync(join(SRC, f), "utf8").match(
-          /\bdynamic\(\(\) => import\([^)]*\)[^\n]*/g,
-        ) ?? [],
-    );
+  it("never refuses: a file that did not come is a part that says so", () => {
+    const all = files(SRC)
+      .map((f) => readFileSync(join(SRC, f), "utf8"))
+      .join("\n");
+    const loaded = all.match(/\bdynamic\(/g) ?? [];
     expect(loaded.length).toBeGreaterThan(0);
-    for (const one of loaded)
-      expect(one).toMatch(/import\([^)]*\)\.then\(\w+, missing\)\)/);
+    expect(
+      all.match(
+        /\bdynamic\(\s*\(\)\s*=>\s*import\([^)]*\)\s*\.then\(\s*\w+,\s*missing,?\s*\)/g,
+      ),
+    ).toHaveLength(loaded.length);
   });
 });

@@ -190,11 +190,11 @@ test("a date that comes: «Atrasado» shows with nothing moved", async ({
 }) => {
   const t = await team("llega");
   const o = await orders.open(t);
+  const page = await as(browser, t.mechanic);
   await orders.dated(
     o.reception,
     "promised_at = now() + interval '20 seconds'",
   );
-  const page = await as(browser, t.mechanic);
   await page.goto("/app");
   await expect(inColumn(page, "recibido", o)).toContainText(/Para hoy, /);
   await expect(inColumn(page, "recibido", o)).not.toContainText("Atrasado");
