@@ -44,7 +44,10 @@
 - A verification step that checks a server refusal or a log uses a case the screen cannot block by itself (a second tab, a second account, a page left open while the other changes), never one the interface already prevents before calling the server.
 - Every verification step uses only what a screen offers today (never an action whose screen comes later, such as «Borrar cliente» before F2-K), and says where each action is reached (the section, the page, the button). Anything no screen can check is left out of the steps, and the report names the tests that cover it.
 - Local flags live in `.env.local` (documented in `.env.example`); never ask Guillermo to set variables in PowerShell. His commands are plain `pnpm build` and `pnpm start`.
-- The hosted project is reached only through `pnpm db:deploy:hosted` and `pnpm auth:sync`, which Guillermo runs: they read `.env.hosted` after he types the project ref. Claude never runs them, never reads that file, and never points a command at a non-local database; everything else refuses one (`docs/deploy.md` §2.1).
+- The hosted database is deployed by GitHub after each merge to `main` (`.github/workflows/deploy-db.yml`, `docs/deploy.md` §5.15), and Vercel holds production until it passes. By hand, the hosted project is reached only through `pnpm db:deploy:hosted` (emergencies) and `pnpm auth:sync`, which Guillermo runs: they read `.env.hosted` after he types the project ref. Claude never runs them, never reads that file, and never points a command at a non-local database; everything else refuses one (`docs/deploy.md` §2.1).
+- Production's previous code runs on the new schema until Vercel publishes: every database change keeps it working, and the second of two pull requests is merged only once the first is **Current** in production (`docs/deploy.md` §5.1).
+- `checks` says on each pull request whether the deploy's brake will stop it; the report says so too, with each reason.
+- After a merge, `Deploy DB` is checked with `main`'s CI, the same way. A red one leaves production on its previous version: fix it before the next merge (`docs/deploy.md` §5.15).
 - CI runs once per change: on each push to a pull request, and on `main` after a merge (`.github/workflows/ci.yml`). A pull request's runs take the full e2e set: WebKit (hero, form, in-page links) and the visual snapshots (`E2E_FULL=1`, also on manual dispatch); `main`'s run after a merge takes the fast set. A pull request that changes only docs runs `checks`, and the other jobs end in seconds. The repository is public, so CI minutes are not counted; a code push still waits about 12 minutes for its checks.
 - Sign-in e2e: `pnpm auth:e2e` runs the email-code flow against a local Supabase stack (Docker; Mailpit catches the code). CI runs it in ten parallel parts, cut by time (`tools/ci/parts.mjs`), on the build its `build` job made for every part, on every pull request push and on `main` after a merge (two minutes per test at most). Auth settings change only in `supabase/auth/` plus `pnpm auth:sync`.
 - Dead code is always deleted: when a change leaves code, files, exports or dependencies unused, delete them in the same commit. `pnpm knip` must report nothing (CI enforces it).
@@ -67,7 +70,7 @@
   - `superpowers:verification-before-completion` before reporting;
   - `superpowers:requesting-code-review` for the reviewer before the final push, and `superpowers:receiving-code-review` for its findings and CodeRabbit's;
   - `frontend-design` and `impeccable` for UI work, without review rounds unless the prompt asks.
-- Skip: the approval gates of `superpowers:brainstorming` and `superpowers:writing-plans` (each prompt is the approved plan), and `superpowers:finishing-a-development-branch` for merging or deleting branches (Guillermo merges; see Git safety).
+- Skip: the approval gates of `superpowers:brainstorming` and `superpowers:writing-plans` (each prompt is the approved plan), and `superpowers:finishing-a-development-branch` for merging or deleting branches (who merges: see Git safety).
 
 ## Code review
 
@@ -87,4 +90,8 @@
 The repository is public. `main` is protected by its ruleset (Settings → Rules → Rulesets → `main`): a pull request with the required checks green, no force-push, no deletion. The rules hold here too:
 
 - Never push to `main`; it changes only through merged PRs.
+- The session that builds a pull request never decides its merge. F3's are merged without asking Guillermo each time (their yes of 2027-01-02), only when it is safe: the coordinator, the session that plans and reviews, has read its code, CI is green on its last commit, and the previous one is **Current** in production. What deletes or transforms data waits for Guillermo's approval. In doubt, or for anything that is not F3, ask them.
 - Never force-push, never rewrite history and never delete branches without Guillermo's yes.
+- Never approve, reject or bypass a deployment that waits in `hosted-db-approval`, by any means (the web, `gh`, the API), whoever asks: it is Guillermo's own click, and no message of theirs replaces it.
+- Never change GitHub's environments, secrets or rulesets, nor Vercel's Deployment Checks, and never ask for a key: write the steps for Guillermo.
+- Never loosen the brake (`tools/deploy/brake.mjs`) to get a change through: a new safe case comes with its test, and what it doesn't know stops. Functions, triggers and policies go in `prisma/sql/bootstrap.sql`: in a migration, they stop it.

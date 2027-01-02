@@ -1,7 +1,11 @@
 // CI's check of the names a change gives its migrations and bootstrap, against its base (CLAUDE.md, "Migrations"). node tools/ci/migration-names.mjs <base commit>
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { migrationsIn, nameProblems } from "../db/migration-rules.mjs";
+import {
+  migrationsIn,
+  nameProblems,
+  oddMigrationsIn,
+} from "../db/migration-rules.mjs";
 
 const LIST = "prisma/sql/bootstrap-versions.txt";
 const versions = (/** @type {string} */ text) => text.match(/^\d{14}/gm) ?? [];
@@ -27,6 +31,12 @@ const problems = nameProblems({
   },
   today: new Date().toISOString().slice(0, 10).replaceAll("-", ""),
 });
+problems.push(
+  ...oddMigrationsIn().map(
+    (m) =>
+      `${m}: a migration's name starts with its 14 digits, as in 20270115093000_limits.`,
+  ),
+);
 for (const p of problems) console.error(p);
 if (problems.length) process.exit(1);
 console.log("migration-names: every new name sorts after main's.");

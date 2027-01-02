@@ -20,8 +20,26 @@ const PRISMA_LOCK = 72707369;
 // What Postgres runs only outside a transaction block, or not in the one that made an enum's value.
 const OUTSIDE = new Set(["25001", "55P04"]);
 
-const errorLine = (/** @type {any} */ e) =>
-  [e?.message, e?.detail, e?.hint].filter(Boolean).join(" ");
+/** Postgres' words, then what names no row: its code, and where in the file (tools/deploy/cause.mjs reads it). */
+const errorLine = (/** @type {any} */ e, sql = "") =>
+  [
+    e?.message,
+    e?.detail,
+    e?.hint,
+    e?.code &&
+      `[${[
+        `SQLSTATE ${e.code}`,
+        e.table && `table ${e.table}`,
+        e.column && `column ${e.column}`,
+        e.constraint && `constraint ${e.constraint}`,
+        e.position &&
+          `line ${sql.slice(0, Number(e.position)).split("\n").length}`,
+      ]
+        .filter(Boolean)
+        .join(", ")}]`,
+  ]
+    .filter(Boolean)
+    .join(" ");
 
 /** The folder's pending migrations in order, each with its record in one transaction; Prisma's own deploy for the one that cannot run in one. @param {Pick<import("pg").Client, "query">} db @param {string} dir @param {{ prismaDeploy: () => void, log?: (line: string) => void }} options @returns {Promise<{ applied: string[], outside?: string }>} */
 export async function applyPending(
@@ -64,7 +82,7 @@ export async function applyPending(
         const code = /** @type {any} */ (e)?.code;
         if (!OUTSIDE.has(code))
           throw new Error(
-            `${name} failed, and nothing of it was applied (one transaction): ${errorLine(e)}${
+            `${name} failed, and nothing of it was applied (one transaction): ${errorLine(e, file.toString("utf8"))}${
               applied.length ? ` Applied before it: ${applied.join(", ")}.` : ""
             } Nothing after it ran.`,
           );
