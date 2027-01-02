@@ -49,6 +49,8 @@ What earlier phases left to later ones, each with its phase and one line on why 
   1. **A guard around every page and layout:** each one's body in a `try`, drawing the error card in place on a throw. Every page and layout, now and from here on, carries it; one forgotten is blank again, and `redirect()` and the other throws Next uses as signals must pass through each guard.
   2. **A Suspense boundary per page whose fallback shows, by CSS, on the mark React leaves when the boundary fails.** The page then streams in after its shell, so with JavaScript fully off no page shows at all: it trades this limit for `docs/forms.md`'s "JavaScript fully off" on every page.
 
+- **A link tapped just before a live fetch goes out waits for that fetch's answer** (found in F3-B, January 2, 2027; older than it). Next runs a page's actions in a queue, and each one put in it becomes the state React waits for. A live fetch already out is dropped by the tap, so the link opens at once; one asked for in the milliseconds after the tap queues behind it, and React holds the new page, already fetched, until that fetch answers. Nobody notices while the server answers in tenths of a second; with a connection gone silent the tap looks dead until the fetch fails. Seen twice in 75 tries on a busy machine, with the fetch held by the test (`tests/auth-e2e/board.spec.ts`, "the board's clock", now waits for the fetch first). Two ways out, neither tried: hold live fetches from a link's press until its page shows (`useLiveHold`'s own mechanism), or a limit of time on a live fetch.
+
 ## Done or dropped
 
 - **`lockdown.sql`'s global `PUBLIC` function default:** fixed in PR #3 (`0a29d23`); nothing left.

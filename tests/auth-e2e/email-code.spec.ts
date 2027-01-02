@@ -93,25 +93,9 @@ test("a new person signs in with a code, names the shop and lands in /app", asyn
       browser: browserName,
       otherDevice: test.info().project.name === "other-device",
     });
-  // Leaving by a button cuts what WebKit was still reading, and the page it leaves says so.
-  let leaving = false;
-  const cut = (text: string) =>
-    leaving &&
-    browserName === "webkit" &&
-    [
-      "TypeError: Load failed",
-      JSON.stringify({ event: "page.error", digest: null }),
-    ].includes(text);
-  const leaves = async (button: string | RegExp) => {
-    leaving = true;
-    const next = page.waitForEvent("load");
-    await page.getByRole("button", { name: button }).click();
-    await next;
-    leaving = false;
-  };
   page.on("console", (m) => {
     const text = m.text();
-    if (m.type() === "error" && !passes(text) && !cut(text))
+    if (m.type() === "error" && !passes(text))
       problems.push(text.slice(0, 200));
   });
   page.on("pageerror", (e) => {
@@ -200,13 +184,13 @@ test("a new person signs in with a code, names the shop and lands in /app", asyn
   await expect(inShop(page, "Taller Ñ Dos")).toBeVisible();
   await page.getByRole("button", { name: /Cambiar de taller/ }).click();
   await shot(page, "6-cambiar-taller");
-  await leaves(/Taller Ñ E2E/);
+  await page.getByRole("button", { name: /Taller Ñ E2E/ }).click();
   await expect(inShop(page, "Taller Ñ E2E")).toBeVisible();
 
   // Signed out, /app sends back to sign-in; signing in again asks which shop.
   await menu.click();
   await shot(page, "7-menu");
-  await leaves("Cerrar sesión");
+  await page.getByRole("button", { name: "Cerrar sesión" }).click();
   await expect(page).toHaveURL(/\/entrar$/);
   await page.goto("/app");
   await expect(page).toHaveURL(/\/entrar\?next=%2Fapp/);
