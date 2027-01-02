@@ -87,6 +87,7 @@ function changeOf(a, table) {
   // Its «ON DELETE CASCADE» says what later deletes do, not this deploy; its default and its check run for each row.
   if (says(a, 0, "add") && isName(a[1])) return callIn(a);
   if (says(a, 0, "validate constraint")) return null;
+  if (says(a, 0, "rename constraint")) return null;
   if (says(a, 0, "enable row level security") && a.length === 4) return null;
   if (says(a, 0, "force row level security") && a.length === 4) return null;
   if (says(a, 0, "drop constraint"))
@@ -164,6 +165,7 @@ const DEFINES = [
   /^create schema (if not exists )?\S+$/,
   /^create type \S+( \. \S+)? as enum /,
   /^alter type \S+( \. \S+)? add value /,
+  /^alter index (\S+ \. )?\S+ rename to \S+$/,
   /^alter function .* owner to \S+$/,
   /^alter default privileges /,
   /^(grant|revoke|comment on) /,
@@ -206,6 +208,9 @@ function reasonOf(s, made) {
       return !depth;
     });
     if (!table || !sign(t[table.end], "(") || end !== t.length - 1)
+      return unknown(s);
+    // A copy of another table brings what its columns call.
+    if (parts(t.slice(table.end + 1, -1)).some((p) => says(p, 0, "like")))
       return unknown(s);
     // One that may have been there already has rows of its own.
     if (at === 2) made?.add(table.name);
@@ -328,6 +333,9 @@ export function bootstrapFindings(now, ran) {
     return list.flatMap((s, i) => {
       if (i === 0 && s.text === "begin") return [];
       if (i === list.length - 1 && s.text === "commit") return [];
+      // Anywhere else they leave the file half done, whatever ran before.
+      if (["begin", "commit"].includes(s.text))
+        return [{ line: s.line, why: unknown(s) }];
       if (VERSION.test(s.text)) return [];
       const why = reasonOf(s, null);
       if (!why) return [];

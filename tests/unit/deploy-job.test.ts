@@ -141,6 +141,13 @@ describe("the commit deployed last", () => {
         ? { status: status[path.match(/\.\.\.(\w+)/)![1]] }
         : { workflow_runs: deployed.map((head_sha, id) => ({ id, head_sha })) };
 
+  it("is asked of this workflow's green runs on main", () => {
+    const api = vi.fn(() => ({ workflow_runs: [] }));
+    lastDeployed("me", { api });
+    expect(api).toHaveBeenCalledWith(
+      "actions/workflows/deploy-db.yml/runs?branch=main&event=push&status=success&per_page=5",
+    );
+  });
   it("is the newest, or none", () => {
     expect(lastDeployed("me", { api: api([], {}) })).toBeNull();
     expect(

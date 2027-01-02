@@ -313,6 +313,22 @@ describe("GitHub's deploy job", () => {
     ]);
   });
 
+  it("takes a migration that failed or was rolled back as pending", async () => {
+    const dir = checkout();
+    const [{ name }] = await rows(
+      "SELECT max(migration_name) AS name FROM _prisma_migrations",
+    );
+    for (const undone of [
+      "rolled_back_at = now()",
+      "rolled_back_at = NULL, finished_at = NULL",
+    ]) {
+      await rows(
+        `UPDATE _prisma_migrations SET ${undone} WHERE migration_name = '${name}'`,
+      );
+      expect(plan(dir).pending).toEqual([name]);
+    }
+  });
+
   it("stops when the history doesn't hold the bootstrap that database ran", async () => {
     await rows(
       "INSERT INTO app.bootstrap_runs (version) VALUES ('20981231000000')",

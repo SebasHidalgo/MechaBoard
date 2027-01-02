@@ -156,30 +156,31 @@ describe("the bootstrap that database ran last", () => {
     ]);
   });
 
-  it("is unknown when main gave that version two texts", () => {
-    commit();
-    bootstrap(V1, `${REPAIR}\nDELETE FROM u;`);
-    commit();
-    bootstrap(V2, `${REPAIR}\nDELETE FROM u;`);
-    expect(reasons(commit())).toEqual([
-      "prisma/sql/bootstrap.sql, línea 3: UPDATE en t",
-      "prisma/sql/bootstrap.sql, línea 4: DELETE en u",
-    ]);
-  });
-
-  // A branch's own commits hold texts that no deploy of main ran.
-  it("leaves out what only a branch said", () => {
+  // A deploy by hand may have run a branch before its last commit, under the same version.
+  it("is every text a merged branch gave it: known in all, or not known", () => {
     commit();
     const main = git("branch", "--show-current");
     git("switch", "-qc", "b");
-    bootstrap(V2, "DELETE FROM u;");
+    bootstrap(V2, "GRANT SELECT ON t TO r;");
     commit();
-    bootstrap(V2, `${REPAIR}\n-- final`);
+    bootstrap(V2, `GRANT SELECT ON t TO r;\nDELETE FROM u;`);
     commit();
     git("switch", "-q", main);
     git("merge", "-q", "--no-ff", "-m", "m", "b");
-    expect(reasons(git("rev-parse", "HEAD"), V2)).toEqual([]);
+    expect(reasons(git("rev-parse", "HEAD"), V2)).toEqual([
+      "prisma/sql/bootstrap.sql, línea 4: DELETE en u",
+    ]);
   });
+});
+
+it("stops at a folder that only Prisma would take for a migration", () => {
+  const last = commit();
+  put("prisma/migrations/20260109_fix/migration.sql", "DELETE FROM t;");
+  put("prisma/migrations/migration_lock.toml", "");
+  commit();
+  expect(reasons(last)).toEqual([
+    expect.stringMatching(/^prisma\/migrations\/20260109_fix: no empieza con/),
+  ]);
 });
 
 it("looks inside a transaction that only reads, and leaves it", () => {
@@ -201,7 +202,7 @@ it("looks inside a transaction that only reads, and leaves it", () => {
       "SELECT to_regclass($1) IS",
       "ROLLBACK",
     ],
-    { migrations: [], bootstrap: null, catalog: null },
+    { migrations: [], bootstraps: [], catalog: null },
   ]);
 });
 
@@ -233,6 +234,10 @@ it("every file the deploy runs is a lock", () => {
   const locked = (f: string) =>
     LOCKS.some((l) => f === l || f.startsWith(`${l}/`));
   expect([...seen].filter((f) => !locked(f))).toEqual(LEFT_OUT);
-  for (const l of LOCKS) expect(existsSync(l), l).toBe(true);
+  // Not here yet: one would change how pnpm runs the deploy's own commands.
+  const ABSENT = ["pnpm-workspace.yaml", ".npmrc", ".pnpmfile.cjs"];
+  for (const l of LOCKS)
+    if (!ABSENT.includes(l)) expect(existsSync(l), l).toBe(true);
+  expect(LOCKS).toEqual(expect.arrayContaining(ABSENT));
   expect(LOCKS).toContain("pnpm-lock.yaml");
 });

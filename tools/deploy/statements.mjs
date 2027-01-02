@@ -79,10 +79,7 @@ export function tokens(sql) {
 /** @param {Token[]} list */
 const textOf = (list) =>
   list
-    .map(
-      (t) =>
-        `${t.kind === "word" || t.kind === "name" ? "" : t.kind}${t.value}`,
-    )
+    .map((t) => `${t.kind === "word" ? "" : t.kind}${t.value}`)
     .join("\u0001");
 
 /** @param {string} sql @returns {Statement[]} */

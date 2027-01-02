@@ -64,6 +64,10 @@ describe("the brake on a migration", () => {
       "ALTER TABLE t ALTER COLUMN a SET DEFAULT 1, ALTER a DROP DEFAULT, ALTER a SET NOT NULL, ALTER a DROP NOT NULL;",
     ],
     ["ALTER TABLE t ENABLE ROW LEVEL SECURITY;"],
+    [
+      'ALTER TABLE "t" RENAME CONSTRAINT "a" TO "b"; ALTER INDEX "i" RENAME TO "j"; ALTER INDEX app.i RENAME TO j;',
+    ],
+    ["CREATE TABLE n (a text CHECK (a LIKE 'x%'));"],
     ["DROP INDEX i; DROP POLICY IF EXISTS p ON t; DROP FUNCTION f(int);"],
     ["GRANT SELECT, DELETE ON t TO r; REVOKE TRUNCATE ON t FROM r;"],
     [
@@ -154,6 +158,12 @@ describe("the brake on a migration", () => {
     ["WITH d AS (DELETE FROM t RETURNING a) SELECT * FROM d;", /no conoce/],
     ["SELECT app.purge();", /no conoce/],
     ["CREATE TABLE n AS SELECT app.purge();", /no conoce/],
+    ["CREATE TABLE n (b int, LIKE t INCLUDING ALL);", /no conoce/],
+    ["CREATE TABLE n (a int) INHERITS (t);", /no conoce/],
+    ["ALTER INDEX i SET (fillfactor = 70);", /no conoce/],
+    ["ALTER TABLE t ENABLE ROW LEVEL SECURITY DROP a;", /no conoce/],
+    ["DO $$ BEGIN NULL; END $$ LANGUAGE plperl;", /no conoce/],
+    ["DO $$ DECLARE a int; BEGIN a int; END $$;", /DO con «a»/],
     ["CREATE EXTENSION x;", /no conoce/],
     ["CREATE RULE r AS ON INSERT TO t DO DELETE FROM u;", /no conoce/],
     ["MERGE INTO t USING u ON true WHEN MATCHED THEN DELETE;", /no conoce/],
@@ -285,6 +295,19 @@ SELECT app.outer();`,
           `CREATE FUNCTION ${name}() RETURNS int LANGUAGE sql AS $$ SELECT 1 $$;`,
         ),
       ).toHaveLength(1);
+  });
+
+  it("tells a quoted name from the word, which may be Postgres' own", () => {
+    const by = (who: string) =>
+      file("20260102000000", `UPDATE t SET a = '' WHERE ${who} = 'x';`);
+    expect(bootstrapFindings(by("user"), by('"user"'))).toHaveLength(1);
+    expect(bootstrapFindings(by("user"), by("USER"))).toEqual([]);
+  });
+
+  it.each(["BEGIN;", "COMMIT;"])("stops at a %s in the middle", (end) => {
+    expect(
+      bootstrapFindings(file("20260102000000", `${end}\nSELECT 1;`), was)[0],
+    ).toEqual({ line: 3, why: expect.stringMatching(/no conoce/) });
   });
 
   it("takes no table as new: the bootstrap runs again over its rows", () => {

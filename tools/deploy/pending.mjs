@@ -1,7 +1,7 @@
 // What a deploy of this checkout would still do to a database, and why the brake stops it (docs/deploy.md §5.15).
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { migrationsIn } from "../db/migration-rules.mjs";
+import { migrationsIn, oddMigrationsIn } from "../db/migration-rules.mjs";
 import { bootstrapFindings, fileFindings } from "./brake.mjs";
 
 const BOOTSTRAP = "prisma/sql/bootstrap.sql";
@@ -20,7 +20,7 @@ const git = (/** @type {string[]} */ ...args) =>
   });
 const catalogIn = (/** @type {string} */ json) => JSON.parse(json).version;
 
-/** @typedef {{ migrations: string[], bootstrap: string | null, catalog: string | null }} State what a database has: its migrations, the last bootstrap's text, the catalog's version */
+/** @typedef {{ migrations: string[], bootstraps: string[], catalog: string | null }} State what a database has: its migrations, each text its last bootstrap may have had, the catalog's version */
 
 /** What the base has, read only. @param {Pick<import("pg").ClientBase, "query">} db @returns {Promise<State>} */
 export async function databaseState(db) {
@@ -46,7 +46,7 @@ export async function databaseState(db) {
     );
     return {
       migrations,
-      bootstrap: bootstrapOf(version),
+      bootstraps: bootstrapsOf(version),
       catalog: catalog ?? null,
     };
   } finally {
@@ -57,27 +57,17 @@ export async function databaseState(db) {
 const versionOf = (/** @type {string} */ sql) =>
   sql.match(/'app\.bootstrap_version', '(\d{14})'/)?.[1];
 
-/** The one text main ever gave a bootstrap version, read from its merges; null when there is none, or more than one. @param {string | null | undefined} version */
-function bootstrapOf(version) {
-  if (!version) return null;
-  const merges = git(
-    "log",
-    "--first-parent",
-    "--diff-merges=first-parent",
-    "--no-patch",
-    "--format=%H",
-    "--",
-    BOOTSTRAP,
-  )
+/** Every text a bootstrap version had, in main or in a branch merged to it: a deploy by hand may have run any of them. @param {string | null | undefined} version */
+function bootstrapsOf(version) {
+  if (!version) return [];
+  const commits = git("rev-list", "--full-history", "HEAD", "--", BOOTSTRAP)
     .split("\n")
     .filter(Boolean);
-  const texts = new Set(
-    [
-      readFileSync(BOOTSTRAP, "utf8"),
-      ...merges.map((c) => git("show", `${c}:${BOOTSTRAP}`)),
-    ].filter((sql) => versionOf(sql) === version),
-  );
-  return texts.size === 1 ? [...texts][0] : null;
+  const texts = new Set([
+    readFileSync(BOOTSTRAP, "utf8"),
+    ...commits.map((c) => git("show", `${c}:${BOOTSTRAP}`)),
+  ]);
+  return [...texts].filter((sql) => versionOf(sql) === version);
 }
 
 /** What a commit's deploy leaves, for a pull request: main, before its own. @param {string} commit @returns {State} */
@@ -86,7 +76,7 @@ export function commitState(commit) {
     migrations: git("ls-tree", "--name-only", `${commit}:prisma/migrations`)
       .split("\n")
       .filter((m) => /^\d{14}_/.test(m)),
-    bootstrap: git("show", `${commit}:${BOOTSTRAP}`),
+    bootstraps: [git("show", `${commit}:${BOOTSTRAP}`)],
     catalog: catalogIn(git("show", `${commit}:${CATALOG}`)),
   };
 }
@@ -131,9 +121,22 @@ export function pendingOver(state, since) {
     add(file, fileFindings(readFileSync(file, "utf8"), made));
   }
   add(LOCKDOWN, fileFindings(readFileSync(LOCKDOWN, "utf8")));
+  reasons.push(
+    ...oddMigrationsIn().map(
+      (m) =>
+        `prisma/migrations/${m}: no empieza con sus 14 dígitos, y Prisma podría correrla sin que el freno la lea`,
+    ),
+  );
+  // Known only if it is in every text that database may have run; with none, nothing is.
+  const now = readFileSync(BOOTSTRAP, "utf8");
+  const found = new Map(
+    (state.bootstraps.length ? state.bootstraps : [null])
+      .flatMap((ran) => bootstrapFindings(now, ran))
+      .map((f) => [`${f.line} ${f.why}`, f]),
+  );
   add(
     BOOTSTRAP,
-    bootstrapFindings(readFileSync(BOOTSTRAP, "utf8"), state.bootstrap),
+    [...found.values()].sort((a, b) => a.line - b.line),
   );
   const catalog = catalogIn(readFileSync(CATALOG, "utf8"));
   if (catalog !== state.catalog)

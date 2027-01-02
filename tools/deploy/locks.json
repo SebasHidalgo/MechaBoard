@@ -17,5 +17,8 @@
   "src/lib/env.mjs",
   "src/lib/supabase-ca.mjs",
   "prisma.config.ts",
-  "pnpm-lock.yaml"
+  "pnpm-lock.yaml",
+  "pnpm-workspace.yaml",
+  ".npmrc",
+  ".pnpmfile.cjs"
 ]
