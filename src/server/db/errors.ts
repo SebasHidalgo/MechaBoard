@@ -141,6 +141,10 @@ export class OrderMovedError extends Error {
 export class OrderReopenError extends Error {
   name = "OrderReopenError";
 }
+// An order given to someone who left the shop a moment before (docs/f3.md, R16).
+export class OrderMechanicError extends Error {
+  name = "OrderMechanicError";
+}
 // A reception whose vehicle was handed over a moment before: never voided (docs/f3.md, R8).
 export class OrderDeliveredError extends Error {
   name = "OrderDeliveredError";
@@ -240,6 +244,7 @@ const REFUSALS: Record<string, () => Error> = {
   MB063: () => new ForbiddenError("customer_in_shop"),
   // The server checks first (voidReception); only a delivery a moment before meets this.
   MB062: () => new OrderDeliveredError("order_delivered"),
+  MB064: () => new OrderMechanicError("order_mechanic_missing"),
   // The database alone counts a person's reloads (docs/forms.md).
   MB035: () => new ReloadLimitError("form_reload_limit"),
   // lock_timeout and statement_timeout (every context, limits.ts), and two saves each waiting for the other.

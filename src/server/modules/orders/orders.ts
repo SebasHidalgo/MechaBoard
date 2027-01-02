@@ -6,11 +6,13 @@ import {
   DELIVERED_TO_MAX,
   MOVE_REASON_MAX,
   movedSaid,
+  NOBODY,
   sameDay,
 } from "@/lib/orders";
 import { ORDER_STATES } from "@/lib/tokens";
 import {
   CustomerErasedError,
+  OrderMechanicError,
   OrderMovedError,
   OrderReopenError,
   withShop,
@@ -24,12 +26,13 @@ import {
   type OrderMove,
 } from "@/shared/order-moves";
 import { assertCan, can, type Role } from "@/shared/permissions";
+import { roleLabel } from "@/shared/roles";
 import { contactsOf, namesOf } from "../customers/customers";
 import { lineOf, ownerAsReceived, vehicleSelect } from "../receptions/shown";
 import { revisionOf } from "../revision";
-import { openOrderOf } from "./open";
+import { openByMember, openOrderOf } from "./open";
 
-// A work order (docs/f3.md): its page, and the one way the app moves it; the database checks every move again and applies it (app.work_order_events_guard).
+// A work order (docs/f3.md): its page, and the one way the app moves it or gives it to someone; the database checks each again and applies it (app.work_order_events_guard).
 
 const uuid = z.uuid();
 const trimmed = (v: string | undefined) =>
@@ -52,6 +55,27 @@ const keptTexts = (stored: unknown) =>
       return read.success ? [[read.data.id, read.data] as const] : [];
     }),
   );
+
+const GONE = "alguien que ya no está";
+const whoWorked = {
+  actorId: true,
+  actorName: true,
+  toMechanicId: true,
+  toMechanicName: true,
+  fromMechanicId: true,
+  fromMechanicName: true,
+} as const;
+// Who got it and who had it, as its words name them (src/lib/orders.ts).
+const hands = (
+  e: Pick<
+    Prisma.WorkOrderEventGetPayload<{ select: typeof whoWorked }>,
+    keyof typeof whoWorked
+  >,
+) => ({
+  given: e.toMechanicId && (e.toMechanicName ?? GONE),
+  had: e.fromMechanicId && (e.fromMechanicName ?? GONE),
+  own: e.actorId !== null && e.actorId === (e.toMechanicId ?? e.fromMechanicId),
+});
 
 /** An order as every member reads it (R12): its moves for this person, and contacts only for the roles that see them. */
 export async function orderById(
@@ -80,7 +104,7 @@ export async function orderById(
               action: true,
               fromState: true,
               toState: true,
-              actorName: true,
+              ...whoWorked,
               deliveredTo: true,
               reason: true,
               createdAt: true,
@@ -121,11 +145,21 @@ export async function orderById(
         !erased && can(me.role, { action: "viewCustomerContacts" })
           ? (await contactsOf(db, [r.customerId], false)).get(r.customerId)
           : undefined;
+      const closed = o.state === "entregado" || o.voidedAt !== null;
+      // Closed, its mechanic's leaving the shop emptied the row alone: who did the work is its history's last word (docs/f3.md, R21).
       const mechanic = o.mechanicId
         ? ((await namesOf(db, [o.mechanicId])).get(o.mechanicId) ?? null)
-        : null;
+        : closed
+          ? (o.events.find((e) => e.toMechanicId ?? e.fromMechanicId)
+              ?.toMechanicName ?? null)
+          : null;
       const inCharge = o.mechanicId === me.profileId;
       const live = !o.voidedAt && !erased;
+      const free = o.mechanicId === null;
+      const assigns =
+        live &&
+        !closed &&
+        can(me.role, { action: "assignOrder", free, self: false });
       const moves = live
         ? movesFrom(o.state, o.deliveredFrom).filter((m) =>
             mayMove(me.role, m.move, inCharge),
@@ -146,6 +180,7 @@ export async function orderById(
         at: e.createdAt,
         deliveredTo: texts.get(e.id)?.delivered_to ?? e.deliveredTo,
         reason: texts.get(e.id)?.reason ?? e.reason,
+        ...hands(e),
       }));
       return {
         id: o.id,
@@ -161,7 +196,15 @@ export async function orderById(
             }
           : null,
         mechanic,
+        mechanicId: o.mechanicId,
         inCharge,
+        // The office gives it to anyone; whoever may only take it, while nobody has it (R16).
+        assigns,
+        takes:
+          live &&
+          !closed &&
+          !assigns &&
+          can(me.role, { action: "assignOrder", free, self: true }),
         moves: moves.filter(
           (m) => m.move !== "reopen" || (sameDay(o.since, now) && !other),
         ),
@@ -208,34 +251,33 @@ export async function orderById(
 export type Order = NonNullable<Awaited<ReturnType<typeof orderById>>>;
 
 type Form = Partial<Record<string, string>>;
-type MoveAnswer =
-  | { ok: true; move: OrderMove }
-  // `said`: who moved it meanwhile, and to what; `order`: the open one its vehicle is in.
-  | {
-      ok: false;
-      codes: string[];
-      said?: string;
-      order?: number;
-    };
+// `said`: who moved it meanwhile, and to what; `order`: the open one its vehicle is in.
+type Refused = {
+  ok: false;
+  codes: string[];
+  said?: string;
+  order?: number;
+};
+type MoveAnswer = { ok: true; move: OrderMove } | Refused;
 
 // Who moved it last, in words: this person's page was left behind.
 async function meanwhile(
   db: Prisma.TransactionClient,
   orderId: string,
   me: string,
-): Promise<MoveAnswer> {
+): Promise<Refused> {
   const e = await db.workOrderEvent.findFirst({
     where: { orderId },
     orderBy: { seq: "desc" },
-    select: { action: true, toState: true, actorId: true, actorName: true },
+    select: { action: true, toState: true, ...whoWorked },
   });
   return {
     ok: false,
     codes: ["orden.cambio"],
     ...(e && {
       said: movedSaid(
-        { action: e.action, to: e.toState, by: e.actorName },
-        e.actorId === me,
+        { action: e.action, to: e.toState, by: e.actorName, ...hands(e) },
+        { mine: e.actorId === me, toMe: e.toMechanicId === me },
       ),
     }),
   };
@@ -335,6 +377,99 @@ export async function moveOrder(
         ? { ok: false, codes: ["orden.otra"], order: other.number }
         : { ok: false, codes: ["orden.plazo"] };
     }
+    throw e;
+  }
+}
+
+/** Who an order may be given to (R16): every member, with how many open orders each has now, the mechanics first. */
+export function membersToAssign(ctx: ShopContext) {
+  return withShop(
+    ctx,
+    async (db, me) => {
+      assertCan(me.role, { action: "assignOrder", free: false, self: false });
+      const [members, open] = [
+        await db.membership.findMany({
+          select: {
+            profileId: true,
+            role: true,
+            profile: { select: { name: true, roleForm: true } },
+          },
+        }),
+        await openByMember(db),
+      ];
+      const last = (role: Role) => Number(role !== "mechanic");
+      return members
+        .map((m) => ({
+          id: m.profileId,
+          role: m.role,
+          name: m.profile.name,
+          roleLabel: roleLabel(m.role, m.profile.roleForm),
+          open: open.get(m.profileId) ?? 0,
+        }))
+        .sort(
+          (a, b) =>
+            last(a.role) - last(b.role) || a.name.localeCompare(b.name, "es"),
+        );
+    },
+    { snapshot: true },
+  );
+}
+
+/** Gives an order to a member, or to nobody, as its page showed it (`revision`; R16): the office to anyone, a mechanic one that nobody has to themselves. */
+export async function assignOrder(
+  ctx: ShopContext,
+  id: string,
+  form: Form,
+): Promise<{ ok: true; to: string | null } | Refused> {
+  if (!uuid.safeParse(id).success)
+    return { ok: false, codes: ["orden.no-esta"] };
+  const to = form.mechanic === NOBODY ? null : (form.mechanic ?? "");
+  const revision = revisionOf(form.revision);
+  try {
+    return await withShop(ctx, async (db, me) => {
+      const o = await db.workOrder.findFirst({
+        where: { id },
+        select: {
+          state: true,
+          revision: true,
+          mechanicId: true,
+          voidedAt: true,
+          reception: { select: { customer: { select: { erasedAt: true } } } },
+        },
+      });
+      if (!o) return { ok: false, codes: ["orden.no-esta"] };
+      if (o.revision !== revision) return meanwhile(db, id, me.profileId);
+      if (o.voidedAt) return { ok: false, codes: ["orden.anulada"] };
+      if (o.reception.customer.erasedAt)
+        return { ok: false, codes: ["cliente.borrado"] };
+      if (o.state === "entregado")
+        return { ok: false, codes: ["orden.entregada"] };
+      assertCan(me.role, {
+        action: "assignOrder",
+        free: o.mechanicId === null,
+        self: to === me.profileId,
+      });
+      if (to === "") return { ok: false, codes: ["mechanic"] };
+      if (to === o.mechanicId) return { ok: false, codes: ["mechanic.igual"] };
+      const member =
+        to === null ||
+        (uuid.safeParse(to).success &&
+          (await db.membership.count({ where: { profileId: to } })) > 0);
+      if (!member) return { ok: false, codes: ["mechanic.no-esta"] };
+      // Its line in the history is the assignment, as a move's is the move: no state names one.
+      await db.$executeRaw`
+        INSERT INTO work_order_events (shop_id, order_id, to_mechanic_id, revision)
+        VALUES (${ctx.shopId}::uuid, ${id}::uuid, ${to}::uuid, ${revision})`;
+      return { ok: true, to };
+    });
+  } catch (e) {
+    // Another person a moment before this one.
+    if (e instanceof OrderMovedError)
+      return withShop(ctx, (db, me) => meanwhile(db, id, me.profileId));
+    if (e instanceof CustomerErasedError)
+      return { ok: false, codes: ["cliente.borrado"] };
+    if (e instanceof OrderMechanicError)
+      return { ok: false, codes: ["mechanic.no-esta"] };
     throw e;
   }
 }

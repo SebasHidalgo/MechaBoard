@@ -26,7 +26,7 @@ export const stepHeader = (order: Order, title: string) => (
   />
 );
 
-/** A move that asks something, on a page of its own, so it works before the scripts; another person's move is heard while it is open. */
+/** A change that asks something, on a page of its own, so it works before the scripts; another person's change is heard while it is open. */
 export function StepPage({
   order,
   shown,

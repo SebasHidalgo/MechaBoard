@@ -18,7 +18,11 @@ describe("an order's words", () => {
     by: "Lucía Ñ",
     deliveredTo: "Beto Ñ",
     reason: null,
+    given: null,
+    had: null,
+    own: false,
   } as const;
+  const hands = { to: null, given: null, had: null, own: false } as const;
 
   it("its number is its reception's, and grows past four digits", () => {
     expect(orderNumber(142)).toBe("OT-0142");
@@ -59,11 +63,97 @@ describe("an order's words", () => {
 
   it("a page left behind says who moved it and to what, or «Usted» from another tab", () => {
     expect(
-      movedSaid({ action: "moved", to: "aprobacion", by: "Ana" }, false),
+      movedSaid(
+        { ...hands, action: "moved", to: "aprobacion", by: "Ana" },
+        { mine: false },
+      ),
     ).toBe("Ana ya la pasó a «Esperando aprobación». Así está ahora.");
     expect(
-      movedSaid({ action: "delivered", to: "entregado", by: "Ana" }, true),
+      movedSaid(
+        { ...hands, action: "delivered", to: "entregado", by: "Ana" },
+        { mine: true },
+      ),
     ).toBe("Usted ya la entregó. Así está ahora.");
+  });
+
+  // F3-C: who has it, by the names they had then.
+  it.each([
+    [
+      { action: "assigned", given: "Marcos", own: true, by: "Marcos" },
+      "Marcos tomó la orden.",
+      "Marcos ya la tomó. Así está ahora.",
+    ],
+    [
+      { action: "assigned", given: "Ana", had: "Marcos", own: true, by: "Ana" },
+      "Ana tomó la orden. La tenía Marcos.",
+      "Ana ya la tomó. Así está ahora.",
+    ],
+    [
+      { action: "assigned", given: "Marcos" },
+      "Ana le asignó la orden a Marcos.",
+      "Ana se la asignó a Marcos. Así está ahora.",
+    ],
+    [
+      { action: "assigned", given: "Marcos", had: "Pedro" },
+      "Ana le asignó la orden a Marcos. La tenía Pedro.",
+      "Ana se la asignó a Marcos. Así está ahora.",
+    ],
+    [
+      { action: "unassigned", had: "Pedro" },
+      "Ana dejó la orden sin asignar. La tenía Pedro.",
+      "Ana la dejó sin asignar. Así está ahora.",
+    ],
+    [
+      { action: "unassigned", had: "Ana", own: true },
+      "Ana dejó la orden, que tenía a cargo: quedó sin asignar.",
+      "Ana la dejó sin asignar. Así está ahora.",
+    ],
+    [
+      { action: "mechanic_left", had: "Pedro" },
+      "Ana quitó a Pedro del taller: la orden quedó sin asignar.",
+      "Pedro ya no está en el taller, y la orden quedó sin asignar. Así está ahora.",
+    ],
+    [
+      { action: "mechanic_left", had: "Pedro", own: true, by: "Pedro" },
+      "Pedro salió del taller: la orden quedó sin asignar.",
+      "Pedro ya no está en el taller, y la orden quedó sin asignar. Así está ahora.",
+    ],
+    // An account deleted by hand: nobody of the shop did it.
+    [
+      { action: "mechanic_left", had: "Pedro", by: null },
+      "Pedro ya no está en el taller: la orden quedó sin asignar.",
+      "Pedro ya no está en el taller, y la orden quedó sin asignar. Así está ahora.",
+    ],
+  ])("who has it: %o", (e, said, meanwhile) => {
+    const all = { ...event, from: null, ...hands, by: "Ana", ...e };
+    expect(eventSaid(all)).toBe(said);
+    expect(movedSaid(all, { mine: false })).toBe(meanwhile);
+  });
+
+  it("who has it, said to the person who has it or who did it; a reopening says whom it lost", () => {
+    const given = {
+      ...hands,
+      action: "assigned",
+      given: "Marcos",
+      by: "Ana",
+    };
+    expect(movedSaid(given, { mine: false, toMe: true })).toBe(
+      "Ana se la asignó a usted. Así está ahora.",
+    );
+    expect(movedSaid({ ...given, own: true }, { mine: true, toMe: true })).toBe(
+      "Usted ya la tomó. Así está ahora.",
+    );
+    expect(
+      eventSaid({
+        ...event,
+        action: "reopened",
+        from: "entregado",
+        to: "listo",
+        had: "Pedro",
+      }),
+    ).toBe(
+      "Lucía Ñ reabrió la entrega: volvió a «Listo». Quedó sin asignar: la tenía Pedro.",
+    );
   });
 
   it("a delivery's day is Costa Rica's, not the server's", () => {

@@ -4,6 +4,7 @@ import { signIn } from "../support/auth";
 import { arranged, chipOf, type Person, type Team } from "../support/damages";
 import { fits } from "../support/fits";
 import { withoutLive } from "../support/live";
+import { ordersOf } from "../support/orders";
 import { receiveAsOwner } from "../support/received";
 import { shots } from "../support/shots";
 import { expect, test } from "../support/test";
@@ -15,6 +16,7 @@ const NO_SCRIPTS = "**/_next/static/chunks/**/*.js";
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
 test.afterAll(() => db.end());
 const arrange = arranged(db);
+const orders = ordersOf(db, arrange.written);
 
 // A vehicle received now, and the order it opened.
 async function received(t: Team) {
@@ -96,7 +98,7 @@ test("from the reception to the delivery: one step at a time, sent back with its
   await page.getByRole("link", { name: o.name }).click();
   await expect(page).toHaveURL(new RegExp(`${o.at}$`));
   await expect(title(page)).toHaveText(`Orden ${o.name} Recibido`);
-  await expect(page.getByText("Sin mecánico")).toBeVisible();
+  await expect(page.getByText("Sin asignar")).toBeVisible();
   await expect(
     page.getByRole("region", { name: "Lo que reportó el cliente" }),
   ).toContainText("Ruido al frenar.");
@@ -300,11 +302,12 @@ test("a page left behind: the second person reads who moved it, and nothing is w
   ]);
 });
 
-test("a mechanic reads the order with no move of theirs, and no way to reach the customer, not even in the page's data", async ({
+test("a mechanic reads an order of someone else's with no move of theirs, and no way to reach the customer, not even in the page's data", async ({
   browser,
 }) => {
   const t = await arrange.team("mecanico");
   const o = await received(t);
+  await orders.assign(t, o.id, t.owner);
   const page = await as(browser, t.mechanic);
   const answer = await page.goto(o.at);
   await expect(title(page)).toHaveText(`Orden ${o.name} Recibido`);
@@ -312,7 +315,7 @@ test("a mechanic reads the order with no move of theirs, and no way to reach the
   await expect(next(page).getByRole("button")).toHaveCount(0);
   await expect(next(page).getByRole("link")).toHaveCount(0);
   await expect(next(page)).toContainText(
-    "Ese paso lo da quien esté a cargo de la orden",
+    `Esta orden la tiene ${t.owner.name}.`,
   );
   const sent = await answer!.text();
   expect(sent).toContain(o.name);

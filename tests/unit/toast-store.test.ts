@@ -80,6 +80,32 @@ describe("one toast per answer", () => {
     expect(texts()).toEqual(["Sin conexión."]);
   });
 
+  it("several things that worked in a row: the last one alone, with its own 5 seconds", () => {
+    store.push({ variant: "success", text: "La orden pasó a «Diagnóstico»." });
+    vi.advanceTimersByTime(3000);
+    store.push({ variant: "success", text: "Mecánico cambiado." });
+    store.push({ variant: "success", text: "La orden está lista." });
+    expect(texts()).toEqual(["La orden está lista."]);
+    vi.advanceTimersByTime(4999);
+    expect(texts()).toEqual(["La orden está lista."]);
+    vi.advanceTimersByTime(1);
+    expect(texts()).toEqual([]);
+  });
+
+  it("what worked never takes away what asks for an answer, nor what the person is told", () => {
+    store.push({ variant: "error", text: "No se pudo." }, "/app/a");
+    store.push({ variant: "warning", text: "La orden cambió." }, "/app/a");
+    store.push({ variant: "info", text: "Su rol cambió." });
+    store.push({ variant: "success", text: "Guardado." });
+    store.push({ variant: "success", text: "Enviado." });
+    expect(texts()).toEqual([
+      "No se pudo.",
+      "La orden cambió.",
+      "Su rol cambió.",
+      "Enviado.",
+    ]);
+  });
+
   it("restarts the timer when a success replaces one", () => {
     store.push({ variant: "success", text: "Guardado.", id: "a" });
     vi.advanceTimersByTime(4000);

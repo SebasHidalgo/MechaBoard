@@ -91,24 +91,52 @@ export function searchFor(query: string) {
       }));
 }
 
-/** The one filter at a time in `ver`; «Detenidas» comes with F3-E, «Sin asignar» and by mechanic with F3-C. */
-const BOARD_FILTERS = ["atrasadas"] as const;
+/** The one filter at a time in `ver`; by mechanic, `mecanico` says whose. «Detenidas» comes with F3-E. */
+const BOARD_FILTERS = ["atrasadas", "sin-asignar", "mecanico"] as const;
 type BoardFilter = (typeof BOARD_FILTERS)[number];
-export type BoardAsk = { query: string; only: BoardFilter | null };
+export type BoardAsk = {
+  query: string;
+  only: BoardFilter | null;
+  // Whose orders, with «mecanico» alone.
+  mechanic?: string;
+};
+/** «Todas» said in the address, where the board itself opens on «Mías» (R12). */
+const ALL = "todas";
+const PERSON =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type Params = Partial<Record<string, string | string[]>>;
 const one = (v: string | string[] | undefined) =>
   typeof v === "string" ? v : "";
 
-export const filterOf = (params: Params): BoardAsk => ({
-  query: one(params.q).trim().slice(0, LIMITS.name),
-  only: BOARD_FILTERS.find((f) => f === one(params.ver)) ?? null,
+/** What the address asks for; `mine`, a mechanic's own id: with neither a search nor a filter, their board is «Mías». */
+export function filterOf(params: Params, mine: string | null = null): BoardAsk {
+  const query = one(params.q).trim().slice(0, LIMITS.name);
+  const said = one(params.ver);
+  if (mine && !query && !said)
+    return { query, only: "mecanico", mechanic: mine };
+  const only = BOARD_FILTERS.find((f) => f === said) ?? null;
+  if (only !== "mecanico") return { query, only };
+  const mechanic = one(params.mecanico).toLowerCase();
+  // «Todos los mecánicos», or no one's id: nobody in particular.
+  return PERSON.test(mechanic)
+    ? { query, only, mechanic }
+    : { query, only: null };
+}
+
+/** The filter as the address says it, which a search keeps. */
+export const filterParams = (
+  { only, mechanic }: Omit<BoardAsk, "query">,
+  mine: string | null = null,
+): Record<string, string> => ({
+  ...(only ? { ver: only } : mine && { ver: ALL }),
+  ...(only === "mecanico" && mechanic && { mecanico: mechanic }),
 });
 
-export function boardHref({ query, only }: BoardAsk) {
+export function boardHref(ask: BoardAsk, mine: string | null = null) {
   const to = new URLSearchParams({
-    ...(query && { q: query }),
-    ...(only && { ver: only }),
+    ...(ask.query && { q: ask.query }),
+    ...filterParams(ask, mine),
   }).toString();
   return to ? `${BOARD_HREF}?${to}` : BOARD_HREF;
 }

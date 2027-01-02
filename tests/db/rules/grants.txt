@@ -301,6 +301,7 @@ column public.work_order_events.order_id: app_user INSERT
 column public.work_order_events.reason: app_user INSERT
 column public.work_order_events.revision: app_user INSERT
 column public.work_order_events.shop_id: app_user INSERT
+column public.work_order_events.to_mechanic_id: app_user INSERT
 column public.work_order_events.to_state: app_user INSERT
 function app.aal(): app_operator EXECUTE
 function app.accept_email_invitation(uuid): app_self EXECUTE

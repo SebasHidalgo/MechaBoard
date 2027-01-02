@@ -13,7 +13,7 @@ import { staleSafe } from "@/lib/stale-action";
 import type { OrderState } from "@/lib/tokens";
 import { useFieldErrors } from "@/lib/use-field-errors";
 import { moveOrderAction } from "./actions";
-import { useDrawnOrder } from "./Drawn";
+import { useDrawnMove } from "./Drawn";
 import { FormActions } from "./FormActions";
 import { ReasonField } from "./ReasonField";
 import { hearChanged, leftToSay } from "./said";
@@ -50,8 +50,11 @@ export function DeliverForm({
   const { errors, onChange, onPaste } = useFieldErrors(state);
   const id = useId();
   const form = useRef<HTMLFormElement>(null);
-  const drawn = useDrawnOrder({ revision, state: now }, form, state, pending);
-  const early = drawn.state !== "listo";
+  const drawn = useDrawnMove(
+    { revision, state: now },
+    { form, answer: state, pending },
+  );
+  const early = drawn.is !== "listo";
   const sent = state?.ok === false ? state.values : kept.typed;
   const refused = refusalToast(leftToSay(state), SHOWN);
   return (
@@ -80,7 +83,7 @@ export function DeliverForm({
       {early && (
         <Notice
           tone="warning"
-          title={`La orden ${drawn.moved ? "estaba" : "está"} en «${ORDER_STATE_LABEL[drawn.state]}»`}
+          title={`La orden ${drawn.moved ? "estaba" : "está"} en «${ORDER_STATE_LABEL[drawn.is]}»`}
         >
           El vehículo se va sin que el trabajo esté listo: escriba por qué.
         </Notice>

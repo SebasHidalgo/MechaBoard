@@ -10,6 +10,7 @@ import {
 import { membershipsOf } from "@/server/db/identity";
 import { logFailure, logStep } from "@/server/log";
 import { hashToken } from "@/server/modules/invitations/accept";
+import { openByMember } from "@/server/modules/orders/open";
 import { normalizeEmail } from "@/server/modules/people/profile";
 import {
   ForbiddenError,
@@ -371,6 +372,13 @@ export function leaveShop(ctx: ShopContext) {
   });
 }
 
+/** The open orders in the person's own hands: left without a mechanic if they leave (docs/f3.md, R16). */
+export const ownOpenOrders = (ctx: ShopContext) =>
+  withShop(
+    ctx,
+    async (db, me) => (await openByMember(db)).get(me.profileId) ?? 0,
+  );
+
 // Naming another owner and stepping down, in one transaction.
 export function handOverShop(
   ctx: ShopContext,
@@ -500,6 +508,7 @@ export function listTeam(ctx: ShopContext) {
       { profile_id: string; phone: string | null; email: string | null }[]
     >`SELECT profile_id, phone, email FROM app.member_contacts()`;
     const contactOf = (id: string) => contacts.find((c) => c.profile_id === id);
+    const orders = await openByMember(db);
     return {
       me,
       members: members.map((m) => ({
@@ -510,6 +519,8 @@ export function listTeam(ctx: ShopContext) {
         roleForm: m.profile.roleForm,
         phone: contactOf(m.profileId)?.phone ?? null,
         email: contactOf(m.profileId)?.email ?? null,
+        // Left without a mechanic if they go (docs/f3.md, R16).
+        openOrders: orders.get(m.profileId) ?? 0,
       })),
       invitations: open.map(({ emails, ...i }) => ({
         ...i,

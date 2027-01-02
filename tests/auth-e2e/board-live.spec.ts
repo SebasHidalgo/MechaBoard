@@ -38,7 +38,7 @@ test("a move, a vehicle received, a date, a delivery and a voiding show in anoth
   const o = await orders.open(t);
   const other = await orders.open(t, { state: "reparacion" });
   const wall = await as(browser, t.mechanic);
-  await wall.goto("/app");
+  await wall.goto("/app?ver=todas");
   await wall.evaluate(() => {
     (window as { __same?: true }).__same = true;
   });
@@ -85,7 +85,7 @@ test("a date changed in the app shows on the board", async ({ browser }) => {
   const t = await team("fecha");
   const o = await orders.open(t);
   const wall = await as(browser, t.mechanic);
-  await wall.goto("/app");
+  await wall.goto("/app?ver=todas");
   await expect(inColumn(wall, "recibido", o)).toContainText(
     "Sin fecha todavía",
   );
@@ -195,7 +195,7 @@ test("a date that comes: «Atrasado» shows with nothing moved", async ({
     o.reception,
     "promised_at = now() + interval '20 seconds'",
   );
-  await page.goto("/app");
+  await page.goto("/app?ver=todas");
   await expect(inColumn(page, "recibido", o)).toContainText(/Para hoy, /);
   await expect(inColumn(page, "recibido", o)).not.toContainText("Atrasado");
   await expect(inColumn(page, "recibido", o)).toContainText("Atrasado", {
@@ -226,7 +226,8 @@ test("the server out of reach while the board still hears: it says so, without b
   await expect(inColumn(page, "diagnostico", o)).toBeVisible({
     timeout: 30_000,
   });
-  await expect(notice).toHaveCount(0);
+  // The card may have come with a fetch already on its way: the notice goes with the next try, 15 s at most.
+  await expect(notice).toHaveCount(0, { timeout: 30_000 });
 });
 
 test("an order's page: another person's move takes the button the focus was on, and the focus goes to what comes next", async ({

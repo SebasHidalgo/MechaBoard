@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Email } from "@/components/ui/email";
 import { initials } from "@/lib/initials";
+import { leavesOrders } from "@/lib/orders";
 import { fields } from "@/lib/use-action";
 import { cn } from "@/lib/utils";
 import { TARGET_ROW } from "@/components/ui/trail-text";
@@ -24,6 +25,7 @@ export function MemberRow({
   roleLabel,
   options,
   canRemove,
+  openOrders,
   self,
   phone,
   email,
@@ -36,6 +38,8 @@ export function MemberRow({
   roleLabel: string;
   options: Option[];
   canRemove: boolean;
+  // Left without a mechanic if they go (docs/f3.md, R16).
+  openOrders: number;
   self: boolean;
   phone: string | null;
   email: string | null;
@@ -174,7 +178,7 @@ export function MemberRow({
         open={asking !== null}
         onOpenChange={(o) => !o && setAsking(null)}
         title={`¿Quitar a ${name} del taller?`}
-        description={`${name} deja de ver el taller en cuanto confirme. Para volver, alguien tendrá que invitarle de nuevo.`}
+        description={`${name} deja de ver el taller en cuanto confirme. Para volver, alguien tendrá que invitarle de nuevo.${leavesOrders(name, openOrders)}`}
         confirmLabel="Sí, quitar"
         destructive
         eyebrow="Sale del taller"

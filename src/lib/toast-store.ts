@@ -74,6 +74,10 @@ export function createToastStore() {
         key: ++keys,
         ...(!spec.action && !autoCloses(spec.variant) && { at }),
       };
+      // What worked says the last thing that did: several in a row never pile up over the page; what asks for something stays.
+      if (spec.variant === "success")
+        for (const t of toasts)
+          if (t.variant === "success" && t.id !== id) dismiss(t.id);
       toasts = toasts.some((t) => t.id === id)
         ? toasts.map((t) => (t.id === id ? next : t))
         : [...toasts, next];

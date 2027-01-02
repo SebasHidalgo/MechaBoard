@@ -61,6 +61,12 @@ export default async function Page({
       <ShopShown shopId={ctx.shopId} />
       {/* Invitations accepted, sent or revoked, roles changed, people removed (docs/realtime.md). */}
       <LiveRefresh topic={topics.team(ctx.shopId)} since={since} />
+      {/* How many orders each one would leave. */}
+      <LiveRefresh
+        topic={topics.customers(ctx.shopId)}
+        since={since}
+        kinds={["reception"]}
+      />
       <PageHeader
         back={{ href: "/app/ajustes", label: "Ajustes" }}
         title="Equipo"
@@ -123,6 +129,7 @@ export default async function Page({
                       roleLabel={roleLabel(m.role, m.roleForm)}
                       options={options}
                       canRemove={canRemove}
+                      openOrders={m.openOrders}
                       self={self}
                       phone={m.phone}
                       email={m.email}

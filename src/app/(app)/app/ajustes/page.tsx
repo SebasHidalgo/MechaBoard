@@ -11,7 +11,7 @@ import { requireShopSession } from "@/server/auth/session";
 import { shopDetails } from "@/server/modules/shops/admin";
 import { liveSince, topics } from "@/shared/live";
 import { ROLES, can } from "@/shared/permissions";
-import { listTeam } from "@/server/modules/shops/members";
+import { listTeam, ownOpenOrders } from "@/server/modules/shops/members";
 import { HandOver } from "./equipo/_components/HandOver";
 import { LeaveShop } from "./equipo/_components/LeaveShop";
 import { ShopDetails } from "./ShopDetails";
@@ -36,8 +36,9 @@ export default async function Page({
   const { ctx, person } = await requireShopSession();
   const answer = await carriedAnswer(await searchParams);
   const role = ctx.role;
-  const [shop, team] = await Promise.all([
+  const [shop, openOrders, team] = await Promise.all([
     shopDetails(ctx),
+    ownOpenOrders(ctx),
     can(role, { action: "viewTeam" }) ? listTeam(ctx) : null,
   ]);
   const province = CANTONS.find((c) => c.code === shop.canton)?.province ?? "";
@@ -54,6 +55,12 @@ export default async function Page({
   return (
     <div className="grid gap-2">
       <ShopShown shopId={ctx.shopId} />
+      {/* How many orders the person would leave. */}
+      <LiveRefresh
+        topic={topics.customers(ctx.shopId)}
+        since={since}
+        kinds={["reception"]}
+      />
       <PageHeader
         title="Ajustes"
         lead={
@@ -248,6 +255,7 @@ export default async function Page({
                 lastOwner={role === "owner" && team?.owners === 1}
                 feminine={person.roleForm === "feminine"}
                 shopId={ctx.shopId}
+                openOrders={openOrders}
               />
             </div>
           </div>

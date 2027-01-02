@@ -34,6 +34,7 @@ const AUTH_HOOK = "app.before_user_created(event jsonb)";
 export const REQUIRED_TRIGGERS = [
   "memberships.memberships_guard",
   "memberships.memberships_log",
+  "memberships.memberships_orders",
   "memberships.memberships_admin_only",
   "platform_admins.platform_admins_admin_only",
   "invitations.invitations_dates",

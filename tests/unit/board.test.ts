@@ -4,6 +4,7 @@ import {
   boardHref,
   dueShown,
   filterOf,
+  filterParams,
   isLate,
   nextTurn,
   onBoard,
@@ -158,6 +159,56 @@ describe("the filters, in the address", () => {
     expect(boardHref({ query: "José Ñ", only: "atrasadas" })).toBe(
       "/app?q=Jos%C3%A9+%C3%91&ver=atrasadas",
     );
+  });
+
+  const ANA = "0b6ce4a2-1f5e-4a0b-9c1d-2e3f4a5b6c7d";
+  const LUIS = "9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a";
+  it("«Sin asignar», and by mechanic with whose; nobody's id, or none, is no filter", () => {
+    expect(filterOf({ ver: "sin-asignar" }).only).toBe("sin-asignar");
+    expect(filterOf({ ver: "mecanico", mecanico: ANA.toUpperCase() })).toEqual({
+      query: "",
+      only: "mecanico",
+      mechanic: ANA,
+    });
+    for (const mecanico of ["", "ana", `${ANA}x`, [ANA, LUIS], undefined])
+      expect(filterOf({ q: "mora", ver: "mecanico", mecanico })).toEqual({
+        query: "mora",
+        only: null,
+      });
+    expect(boardHref({ query: "mora", only: "mecanico", mechanic: ANA })).toBe(
+      `/app?q=mora&ver=mecanico&mecanico=${ANA}`,
+    );
+  });
+
+  it("a mechanic's board opens on «Mías», and only then: a search or a filter in the address opens as it is (R12)", () => {
+    const mine = { query: "", only: "mecanico", mechanic: ANA };
+    expect(filterOf({}, ANA)).toEqual(mine);
+    expect(filterOf({ aviso: "salio" }, ANA)).toEqual(mine);
+    for (const [params, ask] of [
+      [{ ver: "todas" }, { query: "", only: null }],
+      [{ ver: "atrasadas" }, { query: "", only: "atrasadas" }],
+      [{ q: "mora" }, { query: "mora", only: null }],
+      [
+        { ver: "mecanico", mecanico: LUIS },
+        { query: "", only: "mecanico", mechanic: LUIS },
+      ],
+    ] as const) {
+      expect(filterOf(params, ANA)).toEqual(ask);
+      // The same address, whoever opens it.
+      expect(filterOf(params)).toEqual(ask);
+    }
+  });
+
+  it("«Todas» is said in a mechanic's address, so it never opens on «Mías» again", () => {
+    const all = { query: "", only: null };
+    expect(boardHref(all, ANA)).toBe("/app?ver=todas");
+    expect(filterOf({ ver: "todas" }, ANA)).toEqual(all);
+    expect(filterParams(all, ANA)).toEqual({ ver: "todas" });
+    expect(filterParams(all)).toEqual({});
+    expect(filterParams({ only: "mecanico", mechanic: ANA }, ANA)).toEqual({
+      ver: "mecanico",
+      mecanico: ANA,
+    });
   });
 });
 
