@@ -52,6 +52,9 @@ jobs:
       - run: node tools/ci/migration-names.mjs "$BASE"
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+      - run: node tools/ci/brake.mjs "$BASE"
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm knip

@@ -6,11 +6,16 @@ const newestOf = (/** @type {string[]} */ names) => names.toSorted().at(-1);
 const early = (/** @type {string} */ name, /** @type {string} */ newest) =>
   `${name} sorts before ${newest}, which is applied already: it would run after migrations written without it. Give it a later name (CLAUDE.md, "Migrations").`;
 
+const foldersIn = (/** @type {string} */ dir) =>
+  readdirSync(dir).filter((m) => existsSync(join(dir, m, "migration.sql")));
+
 /** A folder's migrations, by name. */
 export const migrationsIn = (dir = "prisma/migrations") =>
-  readdirSync(dir).filter(
-    (m) => /^\d{14}_/.test(m) && existsSync(join(dir, m, "migration.sql")),
-  );
+  foldersIn(dir).filter((m) => /^\d{14}_/.test(m));
+
+/** The folders only Prisma would take for a migration: no check here sees them. */
+export const oddMigrationsIn = (dir = "prisma/migrations") =>
+  foldersIn(dir).filter((m) => !/^\d{14}_/.test(m));
 
 /** One line per name a change may not bring (CLAUDE.md, "Migrations"): a migration on main gone or renamed, a new one that sorts before main's newest, or a new name a day past both today and the newest. @typedef {{ migrations: string[], versions: string[] }} Names @param {{ was: Names, now: Names, today: string }} change today as 20261222 */
 export function nameProblems({ was, now, today }) {
