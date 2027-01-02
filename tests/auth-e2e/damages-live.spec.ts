@@ -22,7 +22,7 @@ import {
 import { fileOf } from "../support/drawing-files";
 import { receiveAsOwner } from "../support/received";
 import { drafted, running as scripted } from "../support/edit-forms";
-import { hears, nudge, presence } from "../support/live";
+import { hears, isLiveFetch, nudge, presence } from "../support/live";
 import { markedBefore } from "../support/marked-before";
 import { pastGuard } from "../support/past-guard";
 import { expect, test } from "../support/test";
@@ -428,21 +428,19 @@ test("a drawing that fails as a live fetch is answered leaves the step with its 
   const first = await as(browser, t.reception);
   const page = await as(browser, first);
   const own = await fileOf(first, "suv", stepUrl(d.id));
-  const answered = page.waitForEvent(
+  const fetched = page.waitForEvent(
     "requestfinished",
-    (r) => r.method() === "POST" && r.url().includes("/app/recibir"),
+    (r) => r.method() === "POST" && isLiveFetch(r.postData()),
   );
-  // The preload, the scripts' try and their second one, which waits for the live fetch.
-  let asked = 0;
+  // However many times the browser asks for it, no try fails before the live fetch is answered.
   await page.route(own, async (r) => {
-    asked += 1;
-    if (asked === 3) {
-      await nudge(db, t.reception.id);
-      await answered;
-    }
+    await fetched;
     await r.abort();
   });
-  await page.goto(stepUrl(d.id));
+  await page.goto(stepUrl(d.id), { waitUntil: "commit" });
+  await hears(page, `person:${t.reception.id}`);
+  await nudge(db, t.reception.id);
+  await fetched;
   await expect(
     page.getByText(
       "No se pudo cargar el dibujo. Marque los daños en la lista.",
