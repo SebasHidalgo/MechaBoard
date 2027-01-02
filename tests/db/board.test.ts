@@ -243,6 +243,15 @@ describe("who has each order (R11, R12, R16)", () => {
     );
   });
 
+  it("whoever is asked for stays named, with nothing in their hands and another role", async () => {
+    const { profileId } = team.ctx.admin;
+    const b = await ask("owner", "mecanico", profileId);
+    expect(b.orders).toEqual([]);
+    expect(b.mechanics.find((m) => m.id === profileId)).toMatchObject({
+      open: 0,
+    });
+  });
+
   it("nobody of another shop's: no order, no name", async () => {
     const b = await ask("owner", "mecanico", other.ctx.mechanic.profileId);
     expect(b.orders).toEqual([]);

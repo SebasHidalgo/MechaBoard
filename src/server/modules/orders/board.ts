@@ -120,9 +120,14 @@ export async function boardOrders(
     total: open.length,
     late: open.filter((o) => o.card.late).length,
     free: open.filter((o) => o.mechanicId === null).map((o) => o.card),
-    // Whose orders can be asked for: the mechanics, and whoever else has one (R16).
+    // Whose orders can be asked for: the mechanics, whoever else has one (R16), and whoever is asked for.
     mechanics: members
-      .filter((m) => m.role === "mechanic" || has(m.profileId) > 0)
+      .filter(
+        (m) =>
+          m.role === "mechanic" ||
+          has(m.profileId) > 0 ||
+          m.profileId === mechanic,
+      )
       .map((m) => ({
         id: m.profileId,
         name: m.profile.name,
