@@ -906,7 +906,7 @@ model WorkOrder {
   state         OrderState       @default(recibido)
   // When it entered its state.
   since         DateTime         @db.Timestamptz(6)
-  // The member in charge (R16); no screen writes it until F3-C.
+  // The member in charge (R16); only the database writes it, with its line in the history.
   mechanicId    String?          @map("mechanic_id") @db.Uuid
   // Every move counts one: a move from a page left behind is refused.
   revision      Int              @default(1)
@@ -928,25 +928,30 @@ model WorkOrder {
 
 // An order's history (docs/f3.md, "The data model"): a member adds a move, the database checks it, moves the order and writes the rest.
 model WorkOrderEvent {
-  id          String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  seq         Int         @unique @default(autoincrement())
-  shopId      String      @map("shop_id") @db.Uuid
-  orderId     String      @map("order_id") @db.Uuid
-  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
-  // created, moved, delivered, sent_back, reopened or voided.
-  action      String
-  fromState   OrderState? @map("from_state")
-  toState     OrderState? @map("to_state")
+  id               String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  seq              Int         @unique @default(autoincrement())
+  shopId           String      @map("shop_id") @db.Uuid
+  orderId          String      @map("order_id") @db.Uuid
+  createdAt        DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  // created, moved, delivered, sent_back, reopened, voided, assigned, unassigned or mechanic_left.
+  action           String
+  fromState        OrderState? @map("from_state")
+  toState          OrderState? @map("to_state")
   // The order's revision after it.
-  revision    Int
+  revision         Int
   // No foreign key, as the trail's actor_id; the name as it was then, which outlives their time in the shop (R21).
-  actorId     String?     @map("actor_id") @db.Uuid
-  actorName   String?     @map("actor_name")
+  actorId          String?     @map("actor_id") @db.Uuid
+  actorName        String?     @map("actor_name")
   // Who took the vehicle, and why an order went back or left early: an erased customer's leave it (R27).
-  deliveredTo String?     @map("delivered_to")
-  reason      String?
-  shop        Shop        @relation(fields: [shopId], references: [id], onDelete: Cascade)
-  order       WorkOrder   @relation(fields: [shopId, orderId], references: [shopId, id], onDelete: Cascade, onUpdate: NoAction)
+  deliveredTo      String?     @map("delivered_to")
+  reason           String?
+  // Who has it after an assignment, and who had it before (R16, R21): no foreign key, the names as they were then.
+  toMechanicId     String?     @map("to_mechanic_id") @db.Uuid
+  toMechanicName   String?     @map("to_mechanic_name")
+  fromMechanicId   String?     @map("from_mechanic_id") @db.Uuid
+  fromMechanicName String?     @map("from_mechanic_name")
+  shop             Shop        @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  order            WorkOrder   @relation(fields: [shopId, orderId], references: [shopId, id], onDelete: Cascade, onUpdate: NoAction)
 
   @@index([shopId, orderId, seq])
   @@map("work_order_events")

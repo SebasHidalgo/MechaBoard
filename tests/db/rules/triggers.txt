@@ -22,6 +22,7 @@ CREATE TRIGGER live_signal AFTER INSERT OR DELETE OR UPDATE ON public.membership
 CREATE TRIGGER memberships_admin_only AFTER INSERT ON public.memberships FOR EACH ROW EXECUTE FUNCTION app.admin_only()
 CREATE TRIGGER memberships_guard AFTER INSERT OR DELETE OR UPDATE ON public.memberships FOR EACH ROW EXECUTE FUNCTION app.memberships_guard()
 CREATE TRIGGER memberships_log AFTER INSERT OR DELETE OR UPDATE ON public.memberships FOR EACH ROW EXECUTE FUNCTION app.memberships_log()
+CREATE TRIGGER memberships_orders BEFORE DELETE ON public.memberships FOR EACH ROW EXECUTE FUNCTION app.memberships_orders()
 CREATE TRIGGER pilot_requests_guard BEFORE INSERT ON public.pilot_requests FOR EACH ROW EXECUTE FUNCTION app.pilot_requests_guard()
 CREATE TRIGGER platform_admins_admin_only AFTER INSERT OR UPDATE ON public.platform_admins FOR EACH ROW EXECUTE FUNCTION app.admin_only()
 CREATE TRIGGER live_signal AFTER UPDATE ON public.profiles FOR EACH ROW WHEN ((old.revision <> new.revision)) EXECUTE FUNCTION app.live_signal()

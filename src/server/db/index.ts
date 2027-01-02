@@ -46,6 +46,7 @@ export {
   InviteLimitError,
   LastOwnerError,
   LinkNotAllowedError,
+  OrderMechanicError,
   OrderMovedError,
   OrderReopenError,
   ReloadLimitError,

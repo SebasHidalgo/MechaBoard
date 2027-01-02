@@ -9,6 +9,10 @@ export const orderNumber = (n: number) => `OT-${String(n).padStart(4, "0")}`;
 export const orderHref = (id: string) => `/app/ordenes/${id}`;
 export const deliverHref = (id: string) => `/app/ordenes/${id}/entregar`;
 export const sendBackHref = (id: string) => `/app/ordenes/${id}/devolver`;
+export const assignHref = (id: string) => `/app/ordenes/${id}/asignar`;
+
+/** «Sin asignar» as the form sends it: never an empty choice. */
+export const NOBODY = "nadie";
 
 /** As the database takes them (work_order_events). */
 export const DELIVERED_TO_MAX = 120;
@@ -64,9 +68,15 @@ type OrderEvent = {
   // Who takes the vehicle, and why it moved; none once erased, or kept out of this role's sight.
   deliveredTo: string | null;
   reason: string | null;
+  // Who has it after an assignment, and who had it, as they were called then; null for nobody.
+  given: string | null;
+  had: string | null;
+  // What they did was to themselves: took it, let go of it, or left the shop.
+  own: boolean;
 };
 
 const GONE = "Alguien que ya no está";
+const LEFT = "ya no está en el taller";
 
 /** What happened, in a sentence with who did it. */
 export function eventSaid(e: OrderEvent): string {
@@ -87,31 +97,64 @@ export function eventSaid(e: OrderEvent): string {
     case "sent_back":
       return `${by} la devolvió de ${named(e.from)} a ${named(e.to)}.`;
     case "reopened":
-      return `${by} reabrió la entrega: volvió a ${named(e.to)}.`;
+      return `${by} reabrió la entrega: volvió a ${named(e.to)}.${e.had ? ` Quedó sin asignar: la tenía ${e.had}.` : ""}`;
     case "voided":
       return `${by} anuló la recepción, y con ella la orden.`;
+    case "assigned": {
+      const had = e.had ? ` La tenía ${e.had}.` : "";
+      return e.own
+        ? `${by} tomó la orden.${had}`
+        : `${by} le asignó la orden a ${e.given}.${had}`;
+    }
+    case "unassigned":
+      return e.own
+        ? `${by} dejó la orden, que tenía a cargo: quedó sin asignar.`
+        : `${by} dejó la orden sin asignar. La tenía ${e.had}.`;
+    case "mechanic_left":
+      return e.own
+        ? `${by} salió del taller: la orden quedó sin asignar.`
+        : e.by
+          ? `${by} quitó a ${e.had} del taller: la orden quedó sin asignar.`
+          : `${e.had} ${LEFT}: la orden quedó sin asignar.`;
     default:
       return "";
   }
 }
 
-/** What someone did while this page still showed the order as it was: who moved it, and to what. */
+type Meanwhile = Pick<
+  OrderEvent,
+  "action" | "to" | "by" | "given" | "had" | "own"
+>;
+function did(e: Meanwhile, toMe: boolean): string {
+  switch (e.action) {
+    case "delivered":
+      return "ya la entregó";
+    case "sent_back":
+      return `la devolvió a ${named(e.to)}`;
+    case "reopened":
+      return `reabrió la entrega y está en ${named(e.to)}`;
+    case "voided":
+      return "anuló su recepción, y con ella la orden";
+    case "assigned":
+      return e.own
+        ? "ya la tomó"
+        : `se la asignó a ${toMe ? "usted" : e.given}`;
+    case "unassigned":
+      return "la dejó sin asignar";
+    default:
+      return `ya la pasó a ${named(e.to)}`;
+  }
+}
+/** What someone did while this page still showed the order as it was: who moved it and to what, or who has it now; `mine`, the reader did it; `toMe`, they have it. */
 export function movedSaid(
-  e: Pick<OrderEvent, "action" | "to" | "by">,
-  mine: boolean,
+  e: Meanwhile,
+  { mine, toMe = false }: { mine: boolean; toMe?: boolean },
 ): string {
-  const by = mine ? "Usted" : (e.by ?? "Otra persona");
-  const did =
-    e.action === "delivered"
-      ? "ya la entregó"
-      : e.action === "sent_back"
-        ? `la devolvió a ${named(e.to)}`
-        : e.action === "reopened"
-          ? `reabrió la entrega y está en ${named(e.to)}`
-          : e.action === "voided"
-            ? "anuló su recepción, y con ella la orden"
-            : `ya la pasó a ${named(e.to)}`;
-  return `${by} ${did}. Así está ahora.`;
+  const said =
+    e.action === "mechanic_left"
+      ? `${e.had} ${LEFT}, y la orden quedó sin asignar`
+      : `${mine ? "Usted" : (e.by ?? "Otra persona")} ${did(e, toMe)}`;
+  return `${said}. Así está ahora.`;
 }
 
 /** A delivery is reopened the day it was made, in Costa Rica (R7). */

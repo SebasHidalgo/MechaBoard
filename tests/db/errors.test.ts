@@ -13,6 +13,7 @@ import {
   InviteLimitError,
   LastOwnerError,
   NotMemberError,
+  OrderMechanicError,
   RoleChangedError,
   ShopInvitationError,
   withShop,
@@ -602,6 +603,16 @@ const CASES: Case[] = [
       as: "owner",
     }),
     becomes: ForbiddenError,
+  },
+  {
+    code: "MB064",
+    raised: "order_mechanic_missing",
+    statement: async (s) => ({
+      sql: "INSERT INTO work_order_events (shop_id, order_id, to_mechanic_id, revision) VALUES ($1, $2, gen_random_uuid(), 1)",
+      params: [s.shopId, (await receivedOrder(owner, s.shopId)).order],
+      as: "reception",
+    }),
+    becomes: OrderMechanicError,
   },
 ];
 

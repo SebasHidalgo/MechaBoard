@@ -55,3 +55,15 @@ export const openOrderOfCustomer = async (
       select,
     }),
   );
+
+/** How many open orders each member has: what they would leave without a mechanic (R16, R25). */
+export async function openByMember(
+  db: Prisma.TransactionClient,
+): Promise<Map<string, number>> {
+  const rows = await db.workOrder.groupBy({
+    by: ["mechanicId"],
+    where: { ...OPEN, mechanicId: { not: null } },
+    _count: true,
+  });
+  return new Map(rows.map((r) => [r.mechanicId!, r._count]));
+}

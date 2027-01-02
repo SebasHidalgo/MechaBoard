@@ -2,7 +2,7 @@
 BEGIN;
 
 -- 0. Deploy forward only: where a newer version ran, this one stops first (bootstrap-versions.txt).
-SELECT set_config('app.bootstrap_version', '20270110230000', true);
+SELECT set_config('app.bootstrap_version', '20270110231000', true);
 CREATE SCHEMA IF NOT EXISTS app;
 CREATE TABLE IF NOT EXISTS app.bootstrap_runs (
   version text PRIMARY KEY,
@@ -297,7 +297,7 @@ DECLARE
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM public.shops WHERE id = shop) THEN RETURN NULL; END IF;
   IF TG_OP = 'UPDATE' AND NEW.role = OLD.role THEN RETURN NULL; END IF;
-  INSERT INTO public.membership_events (shop_id, actor_id, subject_id, action, from_role, to_role)
+  INSERT INTO public.membership_events (shop_id, actor_id, subject_id, action, from_role, to_role, detail)
   VALUES (
     shop,
     COALESCE(app.profile_id(), CASE WHEN TG_OP = 'INSERT' THEN NEW.profile_id END),
@@ -309,7 +309,11 @@ BEGIN
       ELSE 'member.removed'
     END,
     CASE WHEN TG_OP = 'INSERT' THEN NULL ELSE OLD.role END,
-    CASE WHEN TG_OP = 'DELETE' THEN NULL ELSE NEW.role END);
+    CASE WHEN TG_OP = 'DELETE' THEN NULL ELSE NEW.role END,
+    -- How many open orders were left without a mechanic (docs/f3.md, R25): app.memberships_orders wrote each one's line in this transaction.
+    CASE WHEN TG_OP = 'DELETE' THEN nullif((
+      SELECT count(*) FROM public.work_order_events e
+      WHERE e.shop_id = shop AND e.action = 'mechanic_left' AND e.from_mechanic_id = OLD.profile_id AND e.created_at = now()), 0)::text END);
   RETURN NULL;
 END
 $$;
@@ -3121,7 +3125,9 @@ BEGIN
                                'delivered_to', CASE WHEN NOT app.is_bringer(r.shop_id, r.id, e.delivered_to, c.name) THEN e.delivered_to END,
                                'delivered_to_bringer', app.is_bringer(r.shop_id, r.id, e.delivered_to, c.name),
                                'reason', e.reason, 'created_at', e.created_at) ORDER BY e.seq)
-              FROM public.work_order_events e WHERE e.shop_id = o.shop_id AND e.order_id = o.id), '[]'))
+              FROM public.work_order_events e
+              -- Who works on it is the shop's (F3-C): a line that only says so is none of theirs.
+              WHERE e.shop_id = o.shop_id AND e.order_id = o.id AND e.action NOT IN ('assigned', 'unassigned', 'mechanic_left')), '[]'))
             FROM public.work_orders o WHERE o.shop_id = shop AND o.reception_id = r.id))
           ORDER BY r.received_at NULLS LAST, r.created_at, r.id)
         FROM public.receptions r JOIN public.vehicles v ON v.shop_id = r.shop_id AND v.id = r.vehicle_id
@@ -5029,14 +5035,14 @@ ALTER FUNCTION app.accept_email_invitation(uuid) OWNER TO app_onboarding;
 ALTER FUNCTION app.create_profile(text, text, public.role_form) OWNER TO app_onboarding;
 REVOKE CREATE ON SCHEMA app FROM app_onboarding;
 
--- 21. Work orders (docs/f3.md): born and voided with their reception, moved by adding an event, which the guard checks and applies; nobody writes an order itself.
+-- 21. Work orders (docs/f3.md): born and voided with their reception, moved and assigned by adding an event, which the guard checks and applies; nobody writes an order itself.
 GRANT SELECT ON public.work_orders TO app_user;
 DROP POLICY IF EXISTS work_orders_members ON public.work_orders;
 CREATE POLICY work_orders_members ON public.work_orders
   FOR SELECT TO app_user
   USING (shop_id = (SELECT app.shop_id()) AND (SELECT app.actor_role()) IS NOT NULL);
--- A move names its order, the state it goes to, the revision its page showed, and who takes the vehicle or why; the rest is the guard's.
-GRANT SELECT, INSERT (shop_id, order_id, to_state, revision, delivered_to, reason) ON public.work_order_events TO app_user;
+-- A move names its order, the state it goes to, the revision its page showed, and who takes the vehicle or why; an assignment, who has it from now on, or nobody, and no state. The rest is the guard's.
+GRANT SELECT, INSERT (shop_id, order_id, to_state, revision, delivered_to, reason, to_mechanic_id) ON public.work_order_events TO app_user;
 DROP POLICY IF EXISTS work_order_events_members ON public.work_order_events;
 CREATE POLICY work_order_events_members ON public.work_order_events
   FOR SELECT TO app_user
@@ -5069,6 +5075,11 @@ CREATE OR REPLACE FUNCTION app.order_move_allowed(acting public.role, move text,
     WHEN 'mechanic' THEN move = 'advance' AND in_charge END, false)
   $$;
 
+-- Who gives an order to whom, as can()'s assignOrder (R16): the office to anyone or to no one; a mechanic only to themselves, one that nobody has.
+CREATE OR REPLACE FUNCTION app.order_assign_allowed(acting public.role, is_free boolean, to_self boolean) RETURNS boolean
+  LANGUAGE sql IMMUTABLE SET search_path = ''
+  AS $$ SELECT coalesce(acting IN ('owner', 'admin', 'reception') OR (acting = 'mechanic' AND is_free AND to_self), false) $$;
+
 -- An open order of a vehicle, another than the one given: not delivered nor voided, its customer not erased (docs/f3.md, R7).
 CREATE OR REPLACE FUNCTION app.open_order_of(shop uuid, vehicle uuid, except_order uuid) RETURNS uuid
   LANGUAGE sql STABLE SET search_path = ''
@@ -5089,10 +5100,12 @@ DECLARE
   o record;
   move text;
   acting public.role := app.actor_role();
+  assigns boolean := NEW.to_state IS NULL;
+  a_member boolean := true;
 BEGIN
   NEW.actor_id := coalesce(app.profile_id(), NEW.actor_id);
   NEW.actor_name := (SELECT p.name FROM public.profiles p WHERE p.id = NEW.actor_id);
-  -- Its birth and its voiding are written by app.open_orders and app.receptions_order alone: no role may name an action.
+  -- Its birth, its voiding and its mechanic's leaving are written by app.open_orders, app.receptions_order and app.memberships_orders alone: no role may name an action.
   IF NEW.action IS NOT NULL THEN
     RETURN NEW;
   END IF;
@@ -5101,12 +5114,20 @@ BEGIN
   IF app.shop_id() IS NOT NULL AND (NEW.shop_id IS DISTINCT FROM app.shop_id() OR acting IS NULL) THEN
     RETURN NEW;
   END IF;
+  -- The shop held first, as whoever leaves it or is taken out does before their orders (app.memberships_orders); then who acts, as they are now.
+  PERFORM 1 FROM public.shops s WHERE s.id = NEW.shop_id FOR KEY SHARE;
+  acting := app.actor_role();
   -- A vehicle's reopening and its next receiving one at a time: receiving holds the vehicle too, and before its customer.
   IF NEW.to_state <> 'entregado' THEN
     PERFORM 1 FROM public.work_orders x
     JOIN public.receptions r ON r.shop_id = x.shop_id AND r.id = x.reception_id
     JOIN public.vehicles v ON v.shop_id = r.shop_id AND v.id = r.vehicle_id
     WHERE x.shop_id = NEW.shop_id AND x.id = NEW.order_id AND x.state = 'entregado' FOR NO KEY UPDATE OF v;
+  END IF;
+  -- The member held before the order, as leaving the shop does: one under way ends first, and then they are no member.
+  IF assigns AND NEW.to_mechanic_id IS NOT NULL THEN
+    PERFORM 1 FROM public.memberships m WHERE m.shop_id = NEW.shop_id AND m.profile_id = NEW.to_mechanic_id FOR KEY SHARE;
+    a_member := FOUND;
   END IF;
   -- The customer held before the order, so an erasure under way ends first and misses no text (R27).
   SELECT r.vehicle_id, c.erased_at IS NOT NULL AS erased INTO o
@@ -5126,6 +5147,29 @@ BEGIN
   -- Someone moved it since this page showed it: one wins, and the other is told (docs/f3.md, "The moves").
   IF NEW.revision IS DISTINCT FROM o.revision THEN
     RAISE EXCEPTION 'order_moved' USING ERRCODE = 'MB057';
+  END IF;
+  IF assigns THEN
+    -- Closed, or already so: no change.
+    IF o.state = 'entregado' OR o.voided_at IS NOT NULL OR NEW.to_mechanic_id IS NOT DISTINCT FROM o.mechanic_id THEN
+      RAISE EXCEPTION 'order_move' USING ERRCODE = 'MB058';
+    END IF;
+    IF app.shop_id() IS NOT NULL
+       AND NOT app.order_assign_allowed(acting, o.mechanic_id IS NULL, NEW.to_mechanic_id IS NOT DISTINCT FROM app.profile_id()) THEN
+      RAISE EXCEPTION 'order_move_not_allowed' USING ERRCODE = 'MB059';
+    END IF;
+    IF NOT a_member THEN
+      RAISE EXCEPTION 'order_mechanic_missing' USING ERRCODE = 'MB064';
+    END IF;
+    NEW.action := CASE WHEN NEW.to_mechanic_id IS NULL THEN 'unassigned' ELSE 'assigned' END;
+    NEW.to_mechanic_name := (SELECT p.name FROM public.profiles p WHERE p.id = NEW.to_mechanic_id);
+    NEW.from_mechanic_id := o.mechanic_id;
+    NEW.from_mechanic_name := (SELECT p.name FROM public.profiles p WHERE p.id = o.mechanic_id);
+    NEW.delivered_to := NULL;
+    NEW.reason := NULL;
+    NEW.revision := o.revision + 1;
+    UPDATE public.work_orders x SET mechanic_id = NEW.to_mechanic_id, revision = NEW.revision
+    WHERE x.shop_id = NEW.shop_id AND x.id = o.id;
+    RETURN NEW;
   END IF;
   move := app.order_move(o.state, NEW.to_state, o.delivered_from);
   IF move IS NULL OR o.voided_at IS NOT NULL THEN
@@ -5151,6 +5195,14 @@ BEGIN
                           WHEN 'reopen' THEN 'reopened' ELSE 'moved' END;
   NEW.from_state := o.state;
   NEW.revision := o.revision + 1;
+  NEW.to_mechanic_id := NULL;
+  -- Its mechanic left the shop after it was delivered (R7): open again, it has nobody, and its line says so.
+  IF move = 'reopen' AND o.mechanic_id IS NULL THEN
+    SELECT e.to_mechanic_id, e.to_mechanic_name INTO NEW.from_mechanic_id, NEW.from_mechanic_name
+    FROM public.work_order_events e
+    WHERE e.shop_id = NEW.shop_id AND e.order_id = o.id AND num_nonnulls(e.to_mechanic_id, e.from_mechanic_id) > 0
+    ORDER BY e.seq DESC LIMIT 1;
+  END IF;
   UPDATE public.work_orders x
   SET state = NEW.to_state, since = NEW.created_at, revision = NEW.revision,
       delivered_from = CASE WHEN NEW.to_state = 'entregado' THEN o.state END
@@ -5160,6 +5212,30 @@ END
 $$;
 CREATE OR REPLACE TRIGGER work_order_events_guard BEFORE INSERT ON public.work_order_events
   FOR EACH ROW EXECUTE FUNCTION app.work_order_events_guard();
+
+-- Someone leaves the shop, whatever ends their membership: their open orders are left with nobody, each with its line, in that transaction (R16, R21). Before the row goes, since its key empties mechanic_id by itself; a delivered one keeps the name in its history.
+CREATE OR REPLACE FUNCTION app.memberships_orders() RETURNS trigger
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
+  AS $$
+BEGIN
+  -- No shop: a cascade, which takes its orders too.
+  IF NOT EXISTS (SELECT 1 FROM public.shops s WHERE s.id = OLD.shop_id) THEN RETURN OLD; END IF;
+  WITH freed AS (
+    UPDATE public.work_orders o SET mechanic_id = NULL, revision = o.revision + 1
+    WHERE o.shop_id = OLD.shop_id AND o.mechanic_id = OLD.profile_id AND o.state <> 'entregado' AND o.voided_at IS NULL
+    RETURNING o.id, o.revision)
+  INSERT INTO public.work_order_events (shop_id, order_id, action, revision, from_mechanic_id, from_mechanic_name)
+  SELECT OLD.shop_id, f.id, 'mechanic_left', f.revision, OLD.profile_id,
+         -- An account deleted has no profile by now: the name its order was given with.
+         coalesce((SELECT p.name FROM public.profiles p WHERE p.id = OLD.profile_id),
+                  (SELECT e.to_mechanic_name FROM public.work_order_events e
+                   WHERE e.shop_id = OLD.shop_id AND e.order_id = f.id AND e.to_mechanic_id = OLD.profile_id ORDER BY e.seq DESC LIMIT 1))
+  FROM freed f;
+  RETURN OLD;
+END
+$$;
+CREATE OR REPLACE TRIGGER memberships_orders BEFORE DELETE ON public.memberships
+  FOR EACH ROW EXECUTE FUNCTION app.memberships_orders();
 
 -- Opens the order of each received reception without one (or of the one given), dated when it was received; none for a voided one nor an erased customer's. Run again, it finds none (R2).
 CREATE OR REPLACE FUNCTION app.open_orders(only_reception uuid) RETURNS integer

@@ -52,7 +52,9 @@ export type Attempt =
   // An erased customer's reception's words and photos, kept 12 months (R16, F2-I).
   | { action: "readEvidence" }
   // An order's moves (docs/f3.md, R4, R5, R7); in charge, the member the order is assigned to.
-  | { action: "moveOrder"; move: OrderMove; inCharge: boolean };
+  | { action: "moveOrder"; move: OrderMove; inCharge: boolean }
+  // Who has an order from now on (R16); free: nobody has it; self: to the person who asks.
+  | { action: "assignOrder"; free: boolean; self: boolean };
 
 const manages = (actor: Role, target: Role) => MANAGES[actor].includes(target);
 
@@ -106,6 +108,8 @@ export function can(actor: Role, a: Attempt): boolean {
       return actor === "mechanic"
         ? a.move === "advance" && a.inCharge
         : a.move !== "reopen" || actor !== "reception";
+    case "assignOrder":
+      return actor !== "mechanic" || (a.free && a.self);
   }
 }
 
