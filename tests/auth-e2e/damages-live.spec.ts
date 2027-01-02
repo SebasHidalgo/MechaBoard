@@ -426,39 +426,44 @@ test("the vehicle's type changed with a part open: a part the new drawing lacks 
   }
 });
 
-test("a drawing that fails as a live fetch is answered leaves the step with its scripts: it says so, and the list marks (F3-B)", async ({
-  browser,
-}) => {
-  const t = await team("cruzado");
-  const d = await draft(t, "suv");
-  const first = await as(browser, t.reception);
-  const page = await as(browser, first);
-  const own = await fileOf(first, "suv", stepUrl(d.id));
-  const fetched = page.waitForEvent(
-    "requestfinished",
-    (r) => r.method() === "POST" && isLiveFetch(r.postData()),
-  );
-  // However many times the browser asks for it, no try fails before the live fetch is answered.
-  await page.route(own, async (r) => {
+// WebKit asks for the file three times and Chromium twice: each try waits in its turn, and the test never needs one to come.
+for (const held of [1, 2, 3])
+  test(`a drawing that fails as a live fetch is answered, from its try ${held} on, leaves the step with its scripts: it says so, and the list marks (F3-B)`, async ({
+    browser,
+  }) => {
+    const t = await team(`cruzado${held}`);
+    const d = await draft(t, "suv");
+    const first = await as(browser, t.reception);
+    const page = await as(browser, first);
+    const own = await fileOf(first, "suv", stepUrl(d.id));
+    const fetched = page.waitForEvent(
+      "requestfinished",
+      (r) => r.method() === "POST" && isLiveFetch(r.postData()),
+    );
+    let asked = 0;
+    await page.route(own, async (r) => {
+      asked += 1;
+      if (asked >= held) await fetched;
+      await r.abort();
+    });
+    await page.goto(stepUrl(d.id), { waitUntil: "commit" });
+    await hears(page, `person:${t.reception.id}`);
+    await nudge(db, t.reception.id);
     await fetched;
-    await r.abort();
+    await expect(
+      page.getByText(
+        "No se pudo cargar el dibujo. Marque los daños en la lista.",
+      ),
+    ).toBeVisible();
+    await page
+      .getByRole("group", { name: "Capó", exact: true })
+      .locator("label")
+      .filter({ hasText: "Golpe" })
+      .click();
+    await expect(marked(page).getByRole("listitem")).toHaveText([
+      /Capó\s*Golpe/,
+    ]);
   });
-  await page.goto(stepUrl(d.id), { waitUntil: "commit" });
-  await hears(page, `person:${t.reception.id}`);
-  await nudge(db, t.reception.id);
-  await fetched;
-  await expect(
-    page.getByText(
-      "No se pudo cargar el dibujo. Marque los daños en la lista.",
-    ),
-  ).toBeVisible();
-  await page
-    .getByRole("group", { name: "Capó", exact: true })
-    .locator("label")
-    .filter({ hasText: "Golpe" })
-    .click();
-  await expect(marked(page).getByRole("listitem")).toHaveText([/Capó\s*Golpe/]);
-});
 
 test("a drawing that did not arrive, then another type's that does: the list it opened folds away, and is back with the first type", async ({
   browser,
