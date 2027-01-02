@@ -80,6 +80,12 @@ async function mark(page: Page, zone: string, name: string, kind: string) {
   await expect(sheet).toBeHidden();
 }
 
+test.afterEach(async () => {
+  const log = (globalThis as any).__log as string[] | undefined;
+  if (log && test.info().status !== test.info().expectedStatus)
+    console.log("DIAG DRAWING\n" + log.slice(-200).map((l) => "DIAG " + l).join("\n"));
+});
+
 test("two phones on the damages' step: a mark made on one appears on the other; an editor left open is never drawn over, and «Ver cambios» compares", async ({
   browser,
 }) => {
@@ -428,7 +434,19 @@ test("a drawing that did not arrive, then another type's that does: the list it 
   const first = await as(browser, t.reception);
   const page = await as(browser, first);
   const own = await fileOf(first, "suv", stepUrl(d.id));
-  await page.route(own, (r) => r.abort());
+  const log: string[] = [];
+  const t0 = Date.now();
+  const note = (x: string) => log.push(`${Date.now() - t0} ${x}`);
+  (globalThis as any).__log = log;
+  page.on("console", (m) => note(`console ${m.type()} ${m.text().slice(0, 300)}`));
+  page.on("request", (r) => note(`request ${r.resourceType()} ${r.url().slice(0, 140)}`));
+  page.on("requestfailed", (r) => note(`failed ${r.url().slice(0, 140)}`));
+  page.on("requestfinished", (r) => own(new URL(r.url())) && note(`FINISHED ${r.url().slice(0, 140)}`));
+  page.on("framenavigated", (f) => note(`navigated ${f.url()}`));
+  await page.route(own, (r) => {
+    note("route aborts");
+    return r.abort();
+  });
   await page.goto(stepUrl(d.id));
   const hood = page.getByRole("group", { name: "Capó", exact: true });
   await expect(hood).toBeVisible();

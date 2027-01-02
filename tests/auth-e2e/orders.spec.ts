@@ -82,12 +82,36 @@ async function everyWidth(page: Page, what: string) {
   await page.setViewportSize(was);
 }
 
+test.afterEach(() => {
+  const log = (globalThis as any).__log as string[] | undefined;
+  if (log && test.info().status !== test.info().expectedStatus)
+    console.log("DIAG ORDER\n" + log.slice(-200).map((l) => "DIAG " + l).join("\n"));
+});
+
 test("from the reception to the delivery: one step at a time, sent back with its reason, and the customer's name one tap away", async ({
   browser,
 }) => {
   const t = await arrange.team("orden");
   const o = await received(t);
   const page = await as(browser, t.reception);
+  const t0 = Date.now();
+  const log: string[] = [];
+  const note = (x: string) => log.push(`${Date.now() - t0} ${x}`);
+  page.on("console", (m) => note(`console ${m.type()} ${m.text().slice(0, 300)}`));
+  page.on("request", (r) => note(`request ${r.method()} ${r.url().slice(0, 140)}`));
+  page.on("requestfailed", (r) => note(`failed ${r.url().slice(0, 140)}`));
+  page.on("framenavigated", (f) => note(`navigated ${f.url()}`));
+  await page.addInitScript(() => {
+    const say = (e: Event) => {
+      const el = e.target as Element;
+      console.debug("EV", e.type, el?.tagName, (el?.textContent ?? "").slice(0, 30), "y", Math.round((e as MouseEvent).clientY ?? -1), "sy", Math.round(scrollY), "ih", innerHeight, "iw", innerWidth, "pb", document.body?.style.paddingBottom, "prevented", e.defaultPrevented);
+    };
+    for (const k of ["pointerdown", "pointerup", "click", "submit", "touchstart", "touchend", "pointercancel"])
+      addEventListener(k, say, true);
+  });
+  test.info().annotations.push({ type: "log", description: "" });
+  (globalThis as any).__log = log;
+
 
   // Reached from the reception's page, which says its state.
   await page.goto(`/app/recepciones/${o.reception}`);
