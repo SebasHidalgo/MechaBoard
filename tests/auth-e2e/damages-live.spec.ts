@@ -22,7 +22,7 @@ import {
 import { fileOf } from "../support/drawing-files";
 import { receiveAsOwner } from "../support/received";
 import { drafted, running as scripted } from "../support/edit-forms";
-import { hears, presence } from "../support/live";
+import { hears, nudge, presence } from "../support/live";
 import { markedBefore } from "../support/marked-before";
 import { pastGuard } from "../support/past-guard";
 import { expect, test } from "../support/test";
@@ -418,6 +418,42 @@ test("the vehicle's type changed with a part open: a part the new drawing lacks 
     ).toHaveText(["Rayón", "Golpe", "Óxido"]);
     await page.context().close();
   }
+});
+
+test("a drawing that fails as a live fetch is answered leaves the step with its scripts: it says so, and the list marks (F3-B)", async ({
+  browser,
+}) => {
+  const t = await team("cruzado");
+  const d = await draft(t, "suv");
+  const first = await as(browser, t.reception);
+  const page = await as(browser, first);
+  const own = await fileOf(first, "suv", stepUrl(d.id));
+  const answered = page.waitForEvent(
+    "requestfinished",
+    (r) => r.method() === "POST" && r.url().includes("/app/recibir"),
+  );
+  // The preload, the scripts' try and their second one, which waits for the live fetch.
+  let asked = 0;
+  await page.route(own, async (r) => {
+    asked += 1;
+    if (asked === 3) {
+      await nudge(db, t.reception.id);
+      await answered;
+    }
+    await r.abort();
+  });
+  await page.goto(stepUrl(d.id));
+  await expect(
+    page.getByText(
+      "No se pudo cargar el dibujo. Marque los daños en la lista.",
+    ),
+  ).toBeVisible();
+  await page
+    .getByRole("group", { name: "Capó", exact: true })
+    .locator("label")
+    .filter({ hasText: "Golpe" })
+    .click();
+  await expect(marked(page).getByRole("listitem")).toHaveText([/Capó\s*Golpe/]);
 });
 
 test("a drawing that did not arrive, then another type's that does: the list it opened folds away", async ({

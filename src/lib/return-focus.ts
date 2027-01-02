@@ -18,7 +18,8 @@ function landing(around: Element[]) {
   return null;
 }
 
-function land(around: Element[], options?: FocusOptions) {
+/** The focus to the closest of those sections still in the page, on its heading. */
+export function land(around: Element[], options?: FocusOptions) {
   const heading = landing(around);
   if (!heading) return;
   heading.tabIndex = -1;

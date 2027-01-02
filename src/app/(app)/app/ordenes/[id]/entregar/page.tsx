@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
+import { KeepsFocus } from "@/components/live/keeps-focus";
 import { NotFoundHere } from "@/components/page-answers";
 import { ShopShown } from "@/components/session-guard";
 import { orderHref } from "@/lib/orders";
@@ -46,49 +47,53 @@ export default async function Page({
   if (!move || o.owner.name === null) {
     const moved = o.state === "entregado" || o.voided;
     return (
-      <Closed
-        order={o}
-        shown={<ShopShown shopId={ctx.shopId} />}
-        header={stepHeader(o, title)}
-        title={
-          o.voided
-            ? "Esta orden está anulada"
-            : o.state === "entregado"
-              ? "Este vehículo ya se entregó"
-              : o.erased
-                ? "Los datos de su cliente se borraron"
-                : `Entregar es para ${roleName("owner")}, ${roleName("admin")} y ${roleName("reception")}`
-        }
-      >
-        {moved
-          ? undefined
-          : o.erased
-            ? ERASED_ORDER
-            : `Cuando vengan por el vehículo, avísele a ${roleName("reception")}.`}
-      </Closed>
+      <KeepsFocus>
+        <Closed
+          order={o}
+          shown={<ShopShown shopId={ctx.shopId} />}
+          header={stepHeader(o, title)}
+          title={
+            o.voided
+              ? "Esta orden está anulada"
+              : o.state === "entregado"
+                ? "Este vehículo ya se entregó"
+                : o.erased
+                  ? "Los datos de su cliente se borraron"
+                  : `Entregar es para ${roleName("owner")}, ${roleName("admin")} y ${roleName("reception")}`
+          }
+        >
+          {moved
+            ? undefined
+            : o.erased
+              ? ERASED_ORDER
+              : `Cuando vengan por el vehículo, avísele a ${roleName("reception")}.`}
+        </Closed>
+      </KeepsFocus>
     );
   }
   return (
-    <StepPage
-      order={o}
-      shown={<ShopShown shopId={ctx.shopId} />}
-      shopId={ctx.shopId}
-      profileId={ctx.profileId}
-      since={since}
-      title={title}
-      name="entregar"
-      answer={await carriedAnswer(await searchParams)}
-      how={HOW}
-    >
-      <DeliverForm
+    <KeepsFocus>
+      <StepPage
+        order={o}
+        shown={<ShopShown shopId={ctx.shopId} />}
         shopId={ctx.shopId}
-        orderId={o.id}
-        revision={o.revision}
-        state={o.state}
-        customer={o.owner.name}
-        formToken={newFormToken()}
-        cancelHref={orderHref(o.id)}
-      />
-    </StepPage>
+        profileId={ctx.profileId}
+        since={since}
+        title={title}
+        name="entregar"
+        answer={await carriedAnswer(await searchParams)}
+        how={HOW}
+      >
+        <DeliverForm
+          shopId={ctx.shopId}
+          orderId={o.id}
+          revision={o.revision}
+          state={o.state}
+          customer={o.owner.name}
+          formToken={newFormToken()}
+          cancelHref={orderHref(o.id)}
+        />
+      </StepPage>
+    </KeepsFocus>
   );
 }
