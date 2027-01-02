@@ -57,20 +57,21 @@ export async function databaseState(db) {
 const versionOf = (/** @type {string} */ sql) =>
   sql.match(/'app\.bootstrap_version', '(\d{14})'/)?.[1];
 
-/** The bootstrap of a commit, or null. @param {string} commit */
-function bootstrapAt(commit) {
-  try {
-    return git("show", `${commit}:${BOOTSTRAP}`);
-  } catch {
-    return null;
-  }
-}
+/** The bootstrap of a commit, null when it had none; a commit that can't be read throws. @param {string} commit */
+const bootstrapAt = (commit) =>
+  git("ls-tree", "--name-only", commit, "--", BOOTSTRAP).trim()
+    ? git("show", `${commit}:${BOOTSTRAP}`)
+    : null;
 
 /** The texts a bootstrap version may have run there with: the one of the last deploy, or, when that one had another version, every text it had in main or in a branch merged to it, since a deploy by hand may have run any. @param {string | null} version @param {string | null} since */
 function bootstrapsOf(version, since) {
   if (!version) return [];
-  const last = since && bootstrapAt(since);
-  if (last && versionOf(last) === version) return [last];
+  try {
+    const last = since && bootstrapAt(since);
+    if (last && versionOf(last) === version) return [last];
+  } catch {
+    // Said by locksChanged, which can't read it either.
+  }
   const commits = git("rev-list", "--full-history", "HEAD", "--", BOOTSTRAP)
     .split("\n")
     .filter(Boolean);

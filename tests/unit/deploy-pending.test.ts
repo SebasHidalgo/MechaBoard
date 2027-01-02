@@ -208,6 +208,13 @@ describe("the bootstrap that database ran last", () => {
     expect(reasons(after, V2)).toEqual([]);
   });
 
+  it("stops the job when a commit of its history can't be read", () => {
+    const { before } = merged("DELETE FROM u;", "SELECT 1 WHERE false;");
+    const blob = git("rev-parse", "HEAD^2^:prisma/sql/bootstrap.sql");
+    rmSync(join(dir, ".git/objects", blob.slice(0, 2), blob.slice(2)));
+    expect(() => reasons(before, V2)).toThrow();
+  });
+
   it("is read past a commit that had no such file", () => {
     commit();
     rmSync(join(dir, "prisma/sql/bootstrap.sql"));
