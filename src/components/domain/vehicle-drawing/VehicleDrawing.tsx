@@ -48,6 +48,8 @@ export function VehicleDrawing({
   onFailed?: () => void;
 }) {
   const [failed, setFailed] = useState<Drawing | null>(null);
+  // Another drawing: back at the first, it says so again.
+  if (failed && failed !== drawing) setFailed(null);
   const Drawn = DRAWN[drawing];
   if (failed === drawing)
     return (

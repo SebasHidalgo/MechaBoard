@@ -66,7 +66,10 @@ export function BoardClock({
   useEffect(() => {
     // Counted from here: a phone's own clock may be wrong.
     const drawn = cameAt(now);
+    const shown = Date.now();
     let turned = false;
+    // The first fetch since this board was shown: each new board brings another `now`.
+    let asked: number | null = null;
     const tick = () => {
       const ms = Math.max(0, Date.now() - drawn);
       setPassed({ since: now, ms });
@@ -80,7 +83,11 @@ export function BoardClock({
       const time = Date.now();
       const long = (since: number | null | undefined) =>
         typeof since === "number" && time - since > BEHIND;
-      const unanswered = long(live?.waiting.current);
+      const last = live?.refreshedAt.current ?? 0;
+      const waiting = live?.waiting.current ?? null;
+      if (last > shown) asked ??= waiting ? Math.max(waiting, shown) : last;
+      // One asked for before this board counts from here: the board was just read.
+      const unanswered = long(asked ?? (waiting && Math.max(waiting, shown)));
       // A newer version is the toast's to say: only a reload helps there.
       setBehind(
         live?.stale()
@@ -91,7 +98,7 @@ export function BoardClock({
               ? "cut"
               : null,
       );
-      if (unanswered && long(live?.refreshedAt.current)) live?.refresh();
+      if ((unanswered || long(waiting)) && long(last)) live?.refresh();
     };
     tick();
     look();
@@ -120,7 +127,8 @@ export function BoardClock({
         {/* Under the bar, so someone further down sees it too. */}
         <div
           role="status"
-          className="sticky top-[calc(var(--top-bar)+0.5rem)] z-10 empty:hidden"
+          data-behind={behind ?? undefined}
+          className="sticky top-[calc(var(--top-bar)+0.5rem)] z-board empty:hidden"
         >
           {behind && (
             <Notice tone="warning" title="La pizarra puede no estar al día">
@@ -203,12 +211,17 @@ class BoardKept extends Component<{ at: string; children: ReactNode }> {
       scrollY > 0 &&
       was.at === this.props.at
     ) {
-      // The middle one: a card may have changed place by itself.
+      // The middle one, a tie for the smaller move: a card may have changed place by itself.
       const shifts = seen.cards
         .filter((c) => c.at.isConnected)
         .map((c) => c.at.getBoundingClientRect().top - c.top)
         .sort((a, b) => a - b);
-      const moved = shifts[shifts.length >> 1];
+      const middle = shifts.length >> 1;
+      const moved =
+        shifts.length % 2 ||
+        Math.abs(shifts[middle]) < Math.abs(shifts[middle - 1])
+          ? shifts[middle]
+          : shifts[middle - 1];
       if (moved) scrollBy({ top: moved, behavior: "instant" });
     }
     if (!seen.focused || seen.focused.at.isConnected) return;

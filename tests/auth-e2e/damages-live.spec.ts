@@ -462,7 +462,7 @@ test("a drawing that fails as a live fetch is answered leaves the step with its 
   await expect(marked(page).getByRole("listitem")).toHaveText([/Capó\s*Golpe/]);
 });
 
-test("a drawing that did not arrive, then another type's that does: the list it opened folds away", async ({
+test("a drawing that did not arrive, then another type's that does: the list it opened folds away, and is back with the first type", async ({
   browser,
 }) => {
   const t = await team("otrotipo");
@@ -487,14 +487,18 @@ test("a drawing that did not arrive, then another type's that does: the list it 
   const hood = page.getByRole("group", { name: "Capó", exact: true });
   await expect(hood).toBeVisible();
   await hears(page, ":customers");
-  await written(
-    t.owner,
-    "UPDATE vehicles SET type = 'automobile' WHERE id = $1 RETURNING id",
-    [d.vehicle],
-  );
+  const is = (type: string) =>
+    written(
+      t.owner,
+      "UPDATE vehicles SET type = $2 WHERE id = $1 RETURNING id",
+      [d.vehicle, type],
+    );
+  await is("automobile");
   await expect(drawn(page, "hood")).toBeVisible();
   await expect(hood).toBeHidden();
   await expect(page.getByText("Marcar en una lista")).toBeHidden();
+  await is("suv");
+  await expect(hood).toBeVisible();
 });
 
 test("a reception whose only mark is one of before, discarded: «Empezar otra con esto» leaves the step to answer, never «Sin daños visibles»", async ({
