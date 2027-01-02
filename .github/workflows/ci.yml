@@ -1,11 +1,9 @@
-name: CI
+name: Diag
 
 # Once per change, within a counted minutes budget (docs/deploy.md §5.10).
 on:
-  pull_request:
   push:
-    branches: [main]
-  workflow_dispatch:
+    branches: [f3c-diag]
 
 # Main's runs never cancel: each checks only its own push, so a cancelled one leaves a merge unchecked.
 concurrency:
@@ -27,69 +25,6 @@ env:
   DATABASE_URL: postgresql://mechaboard_runtime@127.0.0.1:1/placeholder
 
 jobs:
-  # Always runs (its tests read the docs); tells db whether the change touches code.
-  checks:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    outputs:
-      code: ${{ steps.changes.outputs.code }}
-    steps:
-      # Keeps the read-only token: changed.mjs fetches the base commit, which a private repository refuses without it.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - id: changes
-        env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: node tools/ci/changed.mjs "$BASE" >> "$GITHUB_OUTPUT"
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm format:check
-      - run: pnpm env:check
-      # The base commit is here since changed.mjs fetched it.
-      - run: node tools/ci/migration-names.mjs "$BASE"
-        env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-      - run: pnpm lint
-      - run: pnpm typecheck
-      - run: pnpm knip
-      - run: pnpm test
-
-  # Tenant isolation against a throwaway Postgres on Supabase's major version; never the Supabase project.
-  db:
-    needs: checks
-    if: needs.checks.outputs.code != 'false'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    services:
-      postgres:
-        image: postgres:17-alpine
-        env:
-          POSTGRES_PASSWORD: postgres
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 2s --health-timeout 5s --health-retries 30
-    env:
-      # Tests run as a mirror of Supabase's non-superuser postgres: superuser-only SQL fails here first.
-      TEST_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/postgres
-      TEST_DATABASE_URL: postgresql://postgres_supabase:postgres@localhost:5432/mechaboard_test
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      # Supabase roles → lockdown → migrations, each in one transaction → bootstrap → RLS and grants check → seed.
-      - run: node tools/db/test-db.mjs --no-docker
-      - run: pnpm exec vitest run --config vitest.db.config.mts
-
   # The app, built once for e2e and every part of auth-e2e, beside checks; not a required check: those two fail when it does (docs/deploy.md §5.10).
   build:
     runs-on: ubuntu-latest
@@ -128,18 +63,14 @@ jobs:
           # Every job run again in the same run uploads it again.
           overwrite: true
 
-  e2e:
+  # The living guide's baseline, drawn where CI compares it and printed for the branch.
+  baseline:
     needs: build
-    # Runs after a build that didn't pass, whatever stopped it, to fail itself: GitHub counts a skipped job as passed.
-    if: ${{ needs.build.outputs.code != 'false' && (!cancelled() || needs.build.result != 'success') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     env:
-      # Pull requests and manual runs: WebKit and visuals too; main's pushes, the fast set.
-      E2E_FULL: ${{ github.event_name != 'push' && '1' || '' }}
+      E2E_FULL: "1"
     steps:
-      # Without the build there is nothing to test, and this required check says so.
-      - run: test "${{ needs.build.result }}" = success
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -155,15 +86,15 @@ jobs:
       - run: tar --zstd -xf build.tar.zst && node tools/ci/built.mjs check
       - uses: ./.github/actions/browsers
         with:
-          browsers: chromium${{ env.E2E_FULL && ' webkit' || '' }}
-      - run: pnpm e2e
-      # Cut off by its time limit too: the traces of the tests that failed before it.
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure() || cancelled()
-        with:
-          name: playwright-traces
-          path: test-results/
-          retention-days: 7
+          browsers: chromium webkit
+      - run: pnpm e2e visual.spec --grep 'visual /design$' --update-snapshots=all
+      - run: |
+          git status --short
+          for f in desktop mobile; do
+            p=tests/e2e/visual.spec.ts-snapshots/visual-design-1-$f-chromium-linux.png
+            sha256sum "$p"
+            base64 -w 8000 "$p" | sed "s/^/PNG-$f|/"
+          done
 
   # Email-code sign-in on the production build against a local Supabase stack (Mailpit catches the code).
   auth-e2e-shard:
@@ -172,14 +103,14 @@ jobs:
     if: needs.build.outputs.code != 'false'
     runs-on: ubuntu-latest
     # A tenth of the tests' time on one worker, after the stack's start (docs/deploy.md §5.10).
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       # The CLI's first registry refuses the runners; this is the one it turns to after 12 s.
       SUPABASE_INTERNAL_IMAGE_REGISTRY: ghcr.io
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -199,25 +130,35 @@ jobs:
       - uses: ./.github/actions/browsers
         with:
           browsers: chromium webkit
-      - run: node tools/ci/parts.mjs ${{ matrix.shard }}/${{ strategy.job-total }} part.txt
       # Waits for the stack, prints what it said and ends as it did.
       - run: |
           timeout 300 bash -c 'until [ -s ~/stack.exit ]; do sleep 1; done' || true
           cat ~/stack.log
           exit "$(cat ~/stack.exit || echo 1)"
-      # Pictures of the screens this change's own specs see, for its review: this repository's pull requests only, with made-up people (docs/deploy.md §5.10).
-      - if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-        env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-        run: node tools/ci/shots.mjs "$BASE" >> "$GITHUB_ENV"
-      - run: pnpm exec playwright test -c playwright.auth.config.ts --test-list part.txt
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ !cancelled() && env.AUTH_SHOTS != '' }}
-        with:
-          name: pantallas-${{ matrix.shard }}
-          path: pantallas/
-          retention-days: 5
-          if-no-files-found: ignore
+      - env:
+          AUTH_SHOTS: pantallas
+        run: |
+          mkdir -p pantallas
+          t() { pnpm exec playwright test -c playwright.auth.config.ts "$@"; }
+          case ${{ matrix.shard }} in
+            1) t /assign.spec --project=phone-webkit ;;
+            2) t assign-board --project=phone-webkit ;;
+            3) t /assign.spec assign-board --project=other-device ;;
+            4) t assign-live board-live --project=desktop-webkit ;;
+            5) t assign-live board-live --project=desktop-chromium ;;
+            6) t board.spec still --project=phone-webkit ;;
+            7) t orders.spec toast team.spec --project=phone-webkit ;;
+            8) t orders.spec toast team.spec still --project=other-device ;;
+          esac
+      # A few screens, to look at them from the log.
+      - if: ${{ !cancelled() && matrix.shard < 3 }}
+        run: |
+          ls -la pantallas || true
+          for f in pantallas/*-390.png pantallas/*-1440.png; do
+            [ -f "$f" ] || continue
+            echo "NAME|$(basename "$f")|$(sha256sum "$f" | cut -c1-16)"
+            base64 -w 8000 "$f" | sed "s/^/SHOT-$(basename "$f" .png)|/"
+          done
       # Cut off by its time limit too: the traces of the tests that failed before it.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure() || cancelled()
@@ -226,11 +167,3 @@ jobs:
           path: test-results/
           retention-days: 7
 
-  # The required check, under its old name: green only when the build and every shard passed, or a docs-only change skipped them; red even in a cancelled run.
-  auth-e2e:
-    needs: [build, auth-e2e-shard]
-    if: always()
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    steps:
-      - run: test "${{ needs.build.result }}" = success && { test "${{ needs.build.outputs.code }}" = false || test "${{ needs.auth-e2e-shard.result }}" = success; }
