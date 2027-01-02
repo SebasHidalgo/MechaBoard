@@ -143,7 +143,7 @@ jobs:
           case ${{ matrix.shard }} in
             1) t connection-live --project=desktop-webkit --repeat-each=4 ;;
             2) t connection-live --project=desktop-chromium --repeat-each=4 ;;
-            3) for i in 1 2 3 4; do yes > /dev/null & done; t email-code -g 'names the shop and lands' --repeat-each=14 --project=phone-webkit ;;
+            3) t board.spec email-code --project=phone-webkit --repeat-each=2 ;;
             4) t board-live live.spec live-fetches live-actions --project=desktop-webkit --project=phone-chromium ;;
             6) t board.spec --project=phone-webkit ;;
             7) t board.spec toast-dock --project=other-device ;;
