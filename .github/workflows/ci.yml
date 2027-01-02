@@ -111,7 +111,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [2]
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -141,8 +141,8 @@ jobs:
         run: |
           t() { pnpm exec playwright test -c playwright.auth.config.ts "$@"; }
           case ${{ matrix.shard }} in
-            1) t connection-live -g leaving --project=desktop-webkit ;;
-            2) t connection-live -g 'changing shop' --project=desktop-webkit --repeat-each=3 ;;
+            1) t connection-live --project=desktop-webkit --repeat-each=2 ;;
+            2) t connection-live --project=desktop-chromium --repeat-each=2 ;;
             6) t board.spec --project=phone-webkit ;;
             7) t board.spec toast-dock --project=other-device ;;
             8) t board-live damages-live --project=desktop-webkit ;;
