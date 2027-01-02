@@ -13,6 +13,8 @@ export type Live = {
   hold: () => () => void;
   // When a signal last made the screen fetch: rows that arrive with it are marked.
   refreshedAt: { current: number };
+  // A deploy since the page loaded: it fetches no more, and a toast asks to reload.
+  stale: () => boolean;
 };
 export const LiveContext = createContext<Live | null>(null);
 

@@ -68,7 +68,7 @@ export function Board({
       now={now.getTime()}
       turn={board.turn.getTime()}
     >
-      <BoardKept>
+      <BoardKept at={boardHref(ask)}>
         {/* A move, a vehicle received, voided or delivered, its date; a customer's name only while it is searched (docs/realtime.md). */}
         <LiveRefresh
           topic={topics.customers(shopId)}
@@ -105,30 +105,47 @@ export function Board({
                 <ul className="grid grid-cols-3 gap-2">
                   {BOARD_STATES.map((state) => {
                     const { icon: Icon, label } = ORDER_STATE_META[state];
+                    const words = (
+                      <>
+                        <span className="flex items-center justify-between">
+                          <span className="font-display numeric text-app-title leading-none font-extrabold">
+                            {in_(state).length}
+                          </span>
+                          <Icon
+                            aria-hidden="true"
+                            weight="bold"
+                            className="size-4.5"
+                          />
+                        </span>
+                        <span className="text-app-meta font-bold">
+                          {SHORT[state] ?? label}
+                        </span>
+                      </>
+                    );
                     return (
                       <li key={state}>
-                        <ToColumn
-                          state={state}
-                          className={cn(
-                            tile,
-                            ring,
-                            "border-border-strong bg-surface-raised active:bg-surface-sunken",
-                          )}
-                        >
-                          <span className="flex items-center justify-between">
-                            <span className="font-display numeric text-app-title leading-none font-extrabold">
-                              {in_(state).length}
-                            </span>
-                            <Icon
-                              aria-hidden="true"
-                              weight="bold"
-                              className="size-4.5"
-                            />
+                        {/* Nothing found has no columns to go to. */}
+                        {shown ? (
+                          <ToColumn
+                            state={state}
+                            className={cn(
+                              tile,
+                              ring,
+                              "border-border-strong bg-surface-raised active:bg-surface-sunken",
+                            )}
+                          >
+                            {words}
+                          </ToColumn>
+                        ) : (
+                          <span
+                            className={cn(
+                              tile,
+                              "border-border-subtle text-ink-muted",
+                            )}
+                          >
+                            {words}
                           </span>
-                          <span className="text-app-meta font-bold">
-                            {SHORT[state] ?? label}
-                          </span>
-                        </ToColumn>
+                        )}
                       </li>
                     );
                   })}

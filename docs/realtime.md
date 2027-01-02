@@ -54,8 +54,8 @@ Built in F3-B (`src/app/(app)/app/pizarra/`; `tests/auth-e2e/board-live.spec.ts`
 
 - **The filters are the address's,** so a live fetch draws the board with the same ones.
 - **The focus and the scroll stay.** The focus follows its card to its new column; once the card has left the board it goes to its column's title. What was on screen stays where it was: the browser anchors it, and where it does not (Safari) the board scrolls by what came or went above it.
-- **Time passes by itself.** «3 h» goes on from the server's time, never the device's clock, once a minute. The board fetches again when a date comes, so «Atrasado» shows with nothing moved, and when the day ends, so «hoy» is today's.
-- **When it may be behind, it says so.** The hub tells a screen whether its topic is heard (`follow`). Unheard for 10 s, or with a fetch unanswered for 10 s, the board shows «La pizarra puede estar atrasada», fetches once a minute and as soon as the browser is back online, and the notice goes once it is heard again.
+- **Time passes by itself.** «3 h» goes on from the server's time, never the device's clock, once a minute, and after Back too. The board fetches again when a date comes, so «Atrasado» shows with nothing moved, and when the day ends, so «hoy» is today's.
+- **When it may be behind, it says so.** The hub tells a screen whether its topic is heard (`follow`). Unheard for 10 s, or with a fetch unanswered for 10 s, the board shows «La pizarra puede no estar al día» until it is heard and answered again. Meanwhile it asks again by itself: once a minute while unheard, every 10 to 15 s while a fetch has no answer, and as soon as the browser is back online. After a deploy it says nothing of its own: the toast that asks to reload does.
 
 An order's pages keep the focus too: when another person's move takes the button it was on, it goes to its section's heading (`src/components/live/keeps-focus.tsx`).
 

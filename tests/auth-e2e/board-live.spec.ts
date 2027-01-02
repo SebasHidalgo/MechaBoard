@@ -29,7 +29,7 @@ const column = (page: Page, state: string) =>
   columns(page).locator(`[data-column="${state}"]`);
 const inColumn = (page: Page, state: string, o: { id: string }) =>
   column(page, state).locator(`[data-order="${o.id}"]`);
-const BEHIND = "La pizarra puede estar atrasada";
+const BEHIND = "La pizarra puede no estar al día";
 
 test("a move, a vehicle received, a date, a delivery and a voiding show in another window, marked, with no reload", async ({
   browser,
@@ -183,6 +183,50 @@ test("the connection cut: the board says it may be behind, and catches up by its
     timeout: 60_000,
   });
   await expect(page.getByText(BEHIND)).toHaveCount(0, { timeout: 60_000 });
+});
+
+test("a date that comes: «Atrasado» shows with nothing moved", async ({
+  browser,
+}) => {
+  const t = await team("llega");
+  const o = await orders.open(t);
+  await orders.dated(
+    o.reception,
+    "promised_at = now() + interval '20 seconds'",
+  );
+  const page = await as(browser, t.mechanic);
+  await page.goto("/app");
+  await expect(inColumn(page, "recibido", o)).toContainText(/Para hoy, /);
+  await expect(inColumn(page, "recibido", o)).not.toContainText("Atrasado");
+  await expect(inColumn(page, "recibido", o)).toContainText("Atrasado", {
+    timeout: 40_000,
+  });
+});
+
+test("the server out of reach while the board still hears: it says so, without blinking, and catches up once it answers", async ({
+  browser,
+}) => {
+  const t = await team("sinserver");
+  const o = await orders.open(t);
+  const page = await as(browser, t.owner);
+  await page.goto("/app");
+  await hears(page, ":customers");
+  await page.route("**/app", (r) =>
+    r.request().method() === "POST" ? r.abort() : r.continue(),
+  );
+  await orders.move(t, o.id, "diagnostico");
+  const notice = page.getByText(BEHIND);
+  await expect(notice).toBeVisible({ timeout: 30_000 });
+  // Two more tries fail, and it stays.
+  for (let i = 0; i < 40; i += 1) {
+    expect(await notice.isVisible()).toBe(true);
+    await page.waitForTimeout(500);
+  }
+  await page.unroute("**/app");
+  await expect(inColumn(page, "diagnostico", o)).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(notice).toHaveCount(0);
 });
 
 test("an order's page: another person's move takes the button the focus was on, and the focus goes to what comes next", async ({

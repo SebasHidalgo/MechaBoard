@@ -88,7 +88,7 @@ describe("a day near the one it is, in Costa Rica", () => {
       "Era para ayer, 9:00\u00a0a.\u00a0m.",
     );
     expect(due("listo", "2027-01-13T09:00")).toBe(
-      "Lista desde ayer, 3:15\u00a0p.\u00a0m.",
+      "Listo desde ayer, 3:15\u00a0p.\u00a0m.",
     );
   });
 });

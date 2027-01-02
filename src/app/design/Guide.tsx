@@ -737,7 +737,7 @@ export function Guide({ today }: { today: string }) {
             vehicle="Nissan Frontier 2017"
             reported={null}
             waited="1 h"
-            due="Lista desde hoy, 9:15 a. m."
+            due="Listo desde hoy, 9:15 a. m."
           />
         </div>
         <div className="mt-6 max-w-md rounded-panel border-2 border-border-strong bg-surface-raised p-app-xl">

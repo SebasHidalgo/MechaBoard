@@ -90,6 +90,7 @@ export function LiveProvider({
         return hubRef.current;
       },
       refreshedAt,
+      stale: () => state.current.stale,
       refresh: () => {
         if (timer.current) clearTimeout(timer.current);
         timer.current = setTimeout(() => {

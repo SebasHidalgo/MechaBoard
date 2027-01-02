@@ -3,6 +3,7 @@ import pg from "pg";
 import { signIn } from "../support/auth";
 import { arranged, type Person } from "../support/damages";
 import { fits } from "../support/fits";
+import { liveDoor, withoutLive } from "../support/live";
 import { ordersOf } from "../support/orders";
 import { shots } from "../support/shots";
 import { expect, test } from "../support/test";
@@ -21,6 +22,9 @@ const SOON =
   "received_at = now() - interval '5 days', accepted_at = now() - interval '5 days', promised_at = now() + interval '3 days'";
 const PENDING =
   "accepted_via = 'link', accepted_at = NULL, accepted_by = NULL, accepted_staff_id = NULL, notice_version = NULL";
+
+const BEHIND = "La pizarra puede no estar al día";
+const NAMES = /Dora Ñ|Núñez Mora|Cliente Ñ/;
 
 async function as(browser: Browser, who: Person) {
   const page = await (
@@ -91,7 +95,7 @@ test("a full shop: each order in its state, by width, its card whole and its mar
   await orders.dated(ready.reception, LATE);
   const gone = await orders.open(t, { state: "entregado" });
   await db.query(
-    "UPDATE vehicles SET make = 'Mercedes-Benz', model = $2, year = 2019 WHERE id = $1",
+    "UPDATE vehicles SET make_other = 'Mercedes-Benz', model_other = $2, year = 2019 WHERE id = $1",
     [late.vehicle, "Sprinter Extralarga de carga"],
   );
   // A busy shop's: sixty open.
@@ -102,12 +106,17 @@ test("a full shop: each order in its state, by width, its card whole and its mar
     });
 
   const page = await as(browser, t.owner);
-  const answer = await page.goto("/app");
-  expect(await answer!.text()).not.toMatch(/Dora Ñ|Núñez Mora|Cliente Ñ/);
+  await page.goto("/app");
   await expect(
     page.getByRole("heading", { level: 1, name: "La pizarra" }),
   ).toBeVisible();
   await expect(cards(page)).toHaveCount(60);
+  expect(await board(page).innerHTML()).not.toMatch(NAMES);
+  // Nor in the page's data: a mechanic's page has no list under the board that names anyone.
+  const mechanic = await as(browser, t.mechanic);
+  const answer = await mechanic.goto("/app");
+  await expect(cards(mechanic)).toHaveCount(60);
+  expect(await answer!.text()).not.toMatch(NAMES);
   await expect(card(page, gone)).toHaveCount(0);
 
   // The late one first, then the one due, then the one with no date.
@@ -127,7 +136,7 @@ test("a full shop: each order in its state, by width, its card whole and its mar
   await expect(card(page, soon)).toContainText(/Para el /);
   await expect(card(page, undated)).toContainText("Sin fecha todavía");
   await expect(card(page, pending)).toContainText("Sin aceptar");
-  await expect(card(page, ready)).toContainText(/Lista desde hoy, /);
+  await expect(card(page, ready)).toContainText(/Listo desde hoy, /);
   await expect(columns(page).getByText("Atrasado")).toHaveCount(1);
   await expect(columns(page).getByText("Sin aceptar")).toHaveCount(1);
 
@@ -147,8 +156,11 @@ test("a full shop: each order in its state, by width, its card whole and its mar
   }
   await shots(page, "pizarra-llena");
 
-  // On a phone: each state with its count, and a tap goes to it.
+  // On a phone: each state with its count, and a tap goes to it; «Recibir» is at the thumb alone.
   await page.setViewportSize({ width: 390, height: 844 });
+  await expect(
+    page.getByRole("link", { name: "Recibir un vehículo" }),
+  ).toBeHidden();
   const to = states(page).getByRole("link", { name: /3\s*Reparación/ });
   await to.click();
   await expect(
@@ -216,6 +228,7 @@ test("the filters are the address's: by plate, by customer and late, and the way
     ),
   ).toBeVisible();
   await expect(columns(page)).toHaveCount(0);
+  await expect(states(page).getByRole("link")).toHaveCount(1);
   await shots(page, "pizarra-sin-resultados");
   await board(page).getByRole("link", { name: "Ver todas" }).click();
   await expect(page).toHaveURL(/\/app$/);
@@ -309,7 +322,7 @@ test("the four roles see the same board; another shop's order never shows, by an
     // What only who receives has, under it.
     for (const name of ["En curso", "Esperan aceptación"])
       await expect(page.getByRole("region", { name })).toHaveCount(
-        mechanic || name === "Esperan aceptación" ? 0 : 1,
+        mechanic ? 0 : 1,
       );
     for (const address of [
       `/app?q=${encodeURIComponent("Vecina Ñ Única")}`,
@@ -364,6 +377,35 @@ test("a shop with nothing in it yet, and a column with nothing", async ({
   await orders.open(t);
   await owner.goto("/app");
   await expect(columns(owner).getByText("Ninguna por ahora.")).toHaveCount(4);
+});
+
+test("the board's clock: what waits goes on by itself, after Back too, and a board that gets no answer says so until it does", async ({
+  browser,
+}) => {
+  const t = await team("reloj");
+  const o = await orders.open(t);
+  const page = await as(browser, t.owner);
+  await withoutLive(page);
+  const door = await liveDoor(page);
+  await page.clock.install();
+  await page.goto("/app");
+  await expect(card(page, o)).toContainText("1 min");
+  await page.clock.fastForward("06:00");
+  await expect(card(page, o)).toContainText(/[67] min/);
+  await expect(page.getByText(BEHIND)).toBeVisible();
+
+  // Back shows the board read before, and the time that went by since.
+  await card(page, o).getByRole("link").click();
+  await expect(page).toHaveURL(new RegExp(`${o.at}$`));
+  await page.clock.fastForward("20:00");
+  await page.goBack();
+  await expect(page).toHaveURL(/\/app$/);
+  await expect(card(page, o)).toContainText(/2[5-9] min/);
+
+  // Its answer comes: read again, by the server's clock.
+  await door.release();
+  await page.clock.fastForward("01:05");
+  await expect(card(page, o)).toContainText(/\b[1-3] min/);
 });
 
 test("«Entregadas»: the latest first, twenty a page, each one its order, and the way back to the board", async ({
