@@ -85,7 +85,7 @@ export function BoardClock({
         typeof since === "number" && time - since > BEHIND;
       const last = live?.refreshedAt.current ?? 0;
       const waiting = live?.waiting.current ?? null;
-      if (last > shown) asked ??= last;
+      if (last > shown) asked ??= waiting ? Math.max(waiting, shown) : last;
       // One asked for before this board counts from here: the board was just read.
       const unanswered = long(asked ?? (waiting && Math.max(waiting, shown)));
       // A newer version is the toast's to say: only a reload helps there.

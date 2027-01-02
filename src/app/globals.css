@@ -414,7 +414,7 @@
 }
 /* While the board says it may be behind, a section link lands under that notice too. */
 :root:has([data-behind]:not([style*="display: none"] *)) {
-  scroll-padding-top: calc(var(--top-bar) + 9rem);
+  scroll-padding-top: calc(var(--top-bar) + 10.5rem);
 }
 /* Five columns need the room; only the page shown counts, as above. */
 :root:has([data-wide]:not([style*="display: none"] *)) {
