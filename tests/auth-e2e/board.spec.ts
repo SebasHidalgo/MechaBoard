@@ -388,17 +388,23 @@ test("the board's clock: what waits goes on by itself, after Back too, and a boa
   const o = await orders.open(t);
   const page = await as(browser, t.owner);
   await withoutLive(page);
-  const door = await liveDoor(page);
   await page.clock.install();
   await page.goto("/app");
+  const door = await liveDoor(page);
   await expect(card(page, o)).toContainText("1 min");
+  // The board counts from when its scripts run: unheard, it then says so in ten seconds.
+  await expect(async () => {
+    await page.clock.runFor("00:05");
+    await expect(page.getByText(BEHIND)).toBeVisible({ timeout: 100 });
+  }).toPass();
   await page.clock.fastForward("06:00");
-  await expect(card(page, o)).toContainText(/[67] min/);
-  await expect(page.getByText(BEHIND)).toBeVisible();
+  await expect(card(page, o)).toContainText(/[6-8] min/);
 
-  // Back shows the board read before, and the time that went by since.
+  // A live fetch asked for as the page leaves would hold it until its answer: this one left first.
+  await door.arrived();
   await card(page, o).getByRole("link").click();
   await expect(page).toHaveURL(new RegExp(`${o.at}$`));
+  // Back shows the board read before, and the time that went by since.
   await page.clock.fastForward("20:00");
   await page.goBack();
   await expect(page).toHaveURL(/\/app$/);
