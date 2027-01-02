@@ -102,7 +102,7 @@ export function assertLocalStack(source, who) {
 }
 
 const VIA_DEPLOY =
-  "The hosted database is reached only through pnpm db:deploy:hosted (docs/deploy.md §2.1).";
+  "The hosted database is reached only by GitHub's deploy job and by pnpm db:deploy:hosted (docs/deploy.md §2.1).";
 
 /** @param {{ processEnv: Record<string, string | undefined>, fileEnv: Record<string, string | undefined>, argv: string[] }} where @param {string} who */
 export function assertDatabaseTarget({ processEnv, fileEnv, argv }, who) {
@@ -142,6 +142,7 @@ const platform = {
   VERCEL_BRANCH_URL: opt(z.string()),
   VERCEL_REGION: opt(z.string()),
   NEXT_RUNTIME: opt(z.enum(["nodejs", "edge"])),
+  GITHUB_REF: opt(z.string()),
 };
 const slug = z
   .string()
@@ -236,7 +237,11 @@ export const scriptSchema = z.object({
   HOSTED_ENV_FILE: opt(z.string()),
   // Set by Git for Windows' shell; its window gives a program no terminal to type the ref in.
   MSYSTEM: opt(z.string()),
-  // Set only by pnpm db:deploy:hosted, for its own steps, once the project ref was typed.
+  // Only in GitHub's environment hosted-db, beside the key: the project the deploy job may reach (tools/deploy/apply.mjs).
+  HOSTED_PROJECT_REF: opt(
+    z.string().regex(/^[a-z0-9]{20}$/, "must be a project ref"),
+  ),
+  // Set only for the deploy's own steps, by pnpm db:deploy:hosted once the project ref was typed, or by GitHub's deploy job.
   HOSTED_DEPLOY_REF: opt(
     z.string().regex(/^[a-z0-9]{20}$/, "must be a project ref"),
   ),

@@ -1,0 +1,125 @@
+name: Deploy DB
+
+# The hosted database, after each merge: Vercel holds production until deploy-db passes (docs/deploy.md §5.15).
+on:
+  push:
+    branches: [main]
+
+# One deploy at a time, each in its turn, never cut halfway; one that waits for an approval holds the next.
+concurrency:
+  group: deploy-db
+  queue: max
+
+permissions:
+  actions: read
+  contents: read
+
+# No cache in any job here: the ones with the key run only what the lockfile names, as the registry serves it.
+jobs:
+  # Without the key: CI passed on this commit, and nothing newer is deployed.
+  ready:
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    outputs:
+      last: ${{ steps.ready.outputs.last }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - id: ready
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: node tools/deploy/job.mjs ready "$GITHUB_OUTPUT"
+
+  # Reads what is pending there; the brake says whether it can go on by itself.
+  plan:
+    needs: ready
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: hosted-db
+    outputs:
+      brake: ${{ steps.plan.outputs.brake }}
+      reasons: ${{ steps.plan.outputs.reasons }}
+    steps:
+      # The whole history: the brake compares with the bootstrap that database ran last.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile
+      - id: plan
+        env:
+          DIRECT_URL: ${{ secrets.DIRECT_URL }}
+          HOSTED_PROJECT_REF: ${{ secrets.HOSTED_PROJECT_REF }}
+          LAST: ${{ needs.ready.outputs.last }}
+        run: node tools/deploy/job.mjs plan "$LAST" "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
+
+  # Waits for Guillermo, the environment's reviewer; then checks that the approval is on record, for this run.
+  approval:
+    needs: plan
+    if: needs.plan.outputs.brake == 'stop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: hosted-db-approval
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ github.run_id }}
+          OWNER: ${{ github.repository_owner }}
+        run: node tools/deploy/job.mjs approved "$RUN" "$OWNER"
+
+  # The same steps as pnpm db:deploy:hosted: after a clear plan, or an approved one.
+  apply:
+    needs: [ready, plan, approval]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && ((needs.plan.outputs.brake == 'clear' && needs.approval.result == 'skipped') || (needs.plan.outputs.brake == 'stop' && needs.approval.result == 'success')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: hosted-db
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: node tools/deploy/job.mjs current
+      - env:
+          DIRECT_URL: ${{ secrets.DIRECT_URL }}
+          HOSTED_PROJECT_REF: ${{ secrets.HOSTED_PROJECT_REF }}
+          LAST: ${{ needs.ready.outputs.last }}
+          REASONS: ${{ needs.plan.outputs.reasons }}
+        run: node tools/deploy/job.mjs apply "$LAST" "$REASONS"
+
+  # The check Vercel waits for: always reports, and is green only when the deploy ran. Renamed, Vercel would wait forever.
+  deploy-db:
+    needs: [ready, plan, approval, apply]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: test "${{ needs.apply.result }}" = success
