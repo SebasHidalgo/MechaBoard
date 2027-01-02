@@ -111,7 +111,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -144,7 +144,8 @@ jobs:
             1) t connection-live --project=desktop-webkit --repeat-each=4 ;;
             2) t connection-live --project=desktop-chromium --repeat-each=4 ;;
             3) t board.spec email-code --project=phone-webkit --repeat-each=2 ;;
-            4) t board-live live.spec live-fetches live-actions --project=desktop-webkit --project=phone-chromium ;;
+            4) t /live.spec --project=desktop-webkit ;;
+            5) t board-live live-fetches live-actions --project=desktop-chromium --project=phone-chromium --project=phone-webkit ;;
             6) t board.spec --project=phone-webkit ;;
             7) t board.spec toast-dock --project=other-device ;;
             8) t board-live damages-live --project=desktop-webkit ;;
