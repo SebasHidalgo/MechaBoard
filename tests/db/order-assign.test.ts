@@ -587,6 +587,61 @@ describe("someone leaves the shop (R16, R21, R25)", () => {
     },
   );
 
+  it("signals the orders they had open, and none of the ones they delivered", async () => {
+    const w = await withOrders("Ñ señales");
+    await owner.query("DELETE FROM realtime.messages WHERE topic LIKE $1", [
+      `shop:${shop.shopId}:%`,
+    ]);
+    await removeMember(shop.ctx.owner, w.one.membership);
+    const { rows } = await owner.query<{ id: string }>(
+      "SELECT DISTINCT payload->>'id' AS id FROM realtime.messages WHERE topic = $1 AND payload->>'kind' = 'reception'",
+      [`shop:${shop.shopId}:customers`],
+    );
+    expect(rows.map((r) => r.id).sort()).toEqual(
+      w.open.map((o) => o.reception).sort(),
+    );
+  });
+
+  it("gone while their delivery is reopened: open again, it has nobody, and its line", async () => {
+    const one = await member("Ñ reabren");
+    const o = await receivedOrder(owner, shop.shopId);
+    await give(shop.ctx.owner, o.order, one.id);
+    await moveOrder(shop.ctx.owner, o.order, {
+      to: "entregado",
+      revision: "2",
+      deliveredTo: "Ana Ñ",
+      reason: "Se va de viaje.",
+    });
+    const reopening = await owner.connect();
+    try {
+      await reopening.query("BEGIN");
+      await reopening.query(
+        "SELECT set_config('app.profile_id', $1, true), set_config('app.shop_id', $2, true)",
+        [idOf("owner"), shop.shopId],
+      );
+      await reopening.query(
+        "INSERT INTO work_order_events (shop_id, order_id, to_state, revision) VALUES ($1, $2, 'recibido', 3)",
+        [shop.shopId, o.order],
+      );
+      const gone = owner.query("DELETE FROM profiles WHERE id = $1", [one.id]);
+      await vi.waitFor(async () => {
+        const { rows } = await owner.query(
+          "SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE 'DELETE FROM profiles%'",
+        );
+        expect(rows).toHaveLength(1);
+      });
+      await reopening.query("COMMIT");
+      await gone;
+    } finally {
+      reopening.release();
+    }
+    expect((await ofOrder(o.order)).mechanic_id).toBeNull();
+    expect(await last(o.order)).toMatchObject({
+      action: "mechanic_left",
+      from_mechanic_name: "Ñ reabren",
+    });
+  });
+
   it("with no order, or only delivered ones, Historial says nothing of them", async () => {
     const one = await member("Ñ sin órdenes");
     const o = await receivedOrder(owner, shop.shopId, {

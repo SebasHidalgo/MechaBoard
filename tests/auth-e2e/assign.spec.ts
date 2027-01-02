@@ -115,6 +115,7 @@ test("the office gives an order, changes who has it and leaves it with nobody, e
   ).toHaveAccessibleDescription(
     "Así está ahora. Elija otra opción, o cancele.",
   );
+  await expect(choice(page, "Sin asignar")).toBeFocused();
 
   await tile(page, long.name).click();
   await save(page).click();

@@ -73,7 +73,7 @@ export default async function Page({
   const members = await membersToAssign(ctx);
   return (
     <KeepsFocus>
-      {/* How many each one has changes with any order, and who there is with the team. */}
+      {/* How many each one has changes with any order. */}
       <LiveRefresh
         topic={topics.customers(ctx.shopId)}
         since={since}

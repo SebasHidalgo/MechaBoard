@@ -195,7 +195,7 @@ test("a date that comes: «Atrasado» shows with nothing moved", async ({
     o.reception,
     "promised_at = now() + interval '20 seconds'",
   );
-  await page.goto("/app");
+  await page.goto("/app?ver=todas");
   await expect(inColumn(page, "recibido", o)).toContainText(/Para hoy, /);
   await expect(inColumn(page, "recibido", o)).not.toContainText("Atrasado");
   await expect(inColumn(page, "recibido", o)).toContainText("Atrasado", {

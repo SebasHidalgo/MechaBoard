@@ -643,7 +643,7 @@ function ListedSelect({
           ) : (
             os.map((o) => (
               <option key={o.value} value={o.value}>
-                {o.label}
+                {o.note ? `${o.label} (${o.note})` : o.label}
               </option>
             ))
           ),

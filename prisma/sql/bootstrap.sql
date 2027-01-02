@@ -5218,8 +5218,9 @@ CREATE OR REPLACE FUNCTION app.memberships_orders() RETURNS trigger
   LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
   AS $$
 BEGIN
-  -- No shop: a cascade, which takes its orders too.
-  IF NOT EXISTS (SELECT 1 FROM public.shops s WHERE s.id = OLD.shop_id) THEN RETURN OLD; END IF;
+  -- Held first, whoever deletes: a move or an assignment under way ends, and this sees it. No shop: a cascade, which takes its orders too.
+  PERFORM 1 FROM public.shops s WHERE s.id = OLD.shop_id FOR UPDATE;
+  IF NOT FOUND THEN RETURN OLD; END IF;
   WITH freed AS (
     UPDATE public.work_orders o SET mechanic_id = NULL, revision = o.revision + 1
     WHERE o.shop_id = OLD.shop_id AND o.mechanic_id = OLD.profile_id AND o.state <> 'entregado' AND o.voided_at IS NULL
@@ -5290,9 +5291,9 @@ CREATE OR REPLACE TRIGGER receptions_order AFTER INSERT ON public.receptions
   FOR EACH ROW WHEN (NEW.status <> 'draft') EXECUTE FUNCTION app.receptions_order();
 CREATE OR REPLACE TRIGGER receptions_order_change AFTER UPDATE ON public.receptions
   FOR EACH ROW WHEN (OLD.status IS DISTINCT FROM NEW.status) EXECUTE FUNCTION app.receptions_order();
--- A voiding is its reception's signal already.
+-- A voiding is its reception's signal already; a delivered one's mechanic leaving the shop changes nothing anyone sees.
 CREATE OR REPLACE TRIGGER live_signal AFTER UPDATE ON public.work_orders
-  FOR EACH ROW WHEN (OLD.voided_at IS NOT DISTINCT FROM NEW.voided_at) EXECUTE FUNCTION app.live_signal();
+  FOR EACH ROW WHEN (OLD.voided_at IS NOT DISTINCT FROM NEW.voided_at AND OLD.revision <> NEW.revision) EXECUTE FUNCTION app.live_signal();
 -- The receptions from before, and any received between the migration and here: the triggers above hold receptions' writers until this commits, so none falls between (docs/deploy.md §5.1).
 SELECT app.open_orders(NULL);
 

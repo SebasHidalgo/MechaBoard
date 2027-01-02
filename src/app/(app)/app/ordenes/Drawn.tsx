@@ -95,9 +95,13 @@ export function useDrawnOrder<T extends string>(
       return;
     const errors = answer.fieldErrors;
     const field = fields.find((f) => errors[f]);
-    form.current
-      ?.querySelector<HTMLElement>(`[name="${field}"]:not([type=hidden])`)
-      ?.focus();
+    const its = `[name="${field}"]:not([type=hidden])`;
+    const box = form.current;
+    // A group's chosen one, as Tab would.
+    (
+      box?.querySelector<HTMLElement>(`${its}:checked`) ??
+      box?.querySelector<HTMLElement>(its)
+    )?.focus();
   }, [answer, carriedHere, form, fields]);
   useEffect(() => {
     if (pending) sentFrom.current = document.activeElement;

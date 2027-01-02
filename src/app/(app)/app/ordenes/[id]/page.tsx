@@ -288,7 +288,7 @@ function Next({ o, shopId, me }: { o: Order; shopId: string; me: string }) {
             pendingLabel="Tomando…"
           />
           <p className="max-w-[62ch] text-ink-muted">
-            No la tiene nadie. Al tomarla queda a su cargo, y usted la mueve.
+            No la tiene nadie: al tomarla, queda a su cargo.
           </p>
         </div>
       )}
