@@ -396,8 +396,24 @@ test("the board's clock: what waits goes on by itself, after Back too, and a boa
   await expect(page.getByText(BEHIND)).toBeVisible();
 
   // Back shows the board read before, and the time that went by since.
+  const t0 = Date.now();
+  const trail: string[] = [];
+  for (const e of ["request", "requestfinished", "requestfailed"] as const)
+    page.on(e, (r) => {
+      const h = r.headers();
+      if ("next-action" in h || "rsc" in h)
+        trail.push(`${Date.now() - t0} ${e} ${r.method()} ${new URL(r.url()).pathname}${"next-router-prefetch" in h ? " prefetch" : ""}`);
+    });
+  void door.arrived().then(() => trail.push(`${Date.now() - t0} live fetch at the door`));
   await card(page, o).getByRole("link").click();
-  await expect(page).toHaveURL(new RegExp(`${o.at}$`));
+  trail.push(`${Date.now() - t0} clicked`);
+  await expect(page).toHaveURL(new RegExp(`${o.at}$`)).catch(async (e) => {
+    await door.release();
+    const then = await page.waitForURL(new RegExp(`${o.at}$`), { timeout: 5000 }).then(() => "went once released", () => "never went");
+    console.log(`CLOCK LOST ${then} | ${trail.join(" | ")}`);
+    throw e;
+  });
+  console.log(`CLOCK ok ${trail.join(" | ")}`);
   await page.clock.fastForward("20:00");
   await page.goBack();
   await expect(page).toHaveURL(/\/app$/);
