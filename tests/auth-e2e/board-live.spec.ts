@@ -226,7 +226,8 @@ test("the server out of reach while the board still hears: it says so, without b
   await expect(inColumn(page, "diagnostico", o)).toBeVisible({
     timeout: 30_000,
   });
-  await expect(notice).toHaveCount(0);
+  // The card may have come with a fetch already on its way: the notice goes with the next try, 15 s at most.
+  await expect(notice).toHaveCount(0, { timeout: 30_000 });
 });
 
 test("an order's page: another person's move takes the button the focus was on, and the focus goes to what comes next", async ({
