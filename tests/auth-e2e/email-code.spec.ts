@@ -91,7 +91,7 @@ test("a new person signs in with a code, names the shop and lands in /app", asyn
   const at = (w: string) => trail.push(`${Date.now() - t0} ${w}`);
   page.on("framenavigated", (f) => f === page.mainFrame() && at(`NAV ${f.url()}`));
   for (const e of ["request", "requestfinished", "requestfailed"] as const)
-    page.on(e, (r) => {
+    page.on(e as "request", (r) => {
       const h = r.headers();
       if (r.isNavigationRequest() || "next-action" in h || "rsc" in h)
         at(`${e} ${r.method()} ${new URL(r.url()).pathname}${"next-router-prefetch" in h ? " prefetch" : ""}${r.isNavigationRequest() ? " doc" : ""}`);

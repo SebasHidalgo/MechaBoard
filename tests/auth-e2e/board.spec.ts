@@ -399,7 +399,7 @@ test("the board's clock: what waits goes on by itself, after Back too, and a boa
   const t0 = Date.now();
   const trail: string[] = [];
   for (const e of ["request", "requestfinished", "requestfailed"] as const)
-    page.on(e, (r) => {
+    page.on(e as "request", (r) => {
       const h = r.headers();
       if ("next-action" in h || "rsc" in h)
         trail.push(`${Date.now() - t0} ${e} ${r.method()} ${new URL(r.url()).pathname}${"next-router-prefetch" in h ? " prefetch" : ""}`);
