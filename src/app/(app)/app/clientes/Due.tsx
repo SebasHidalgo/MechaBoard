@@ -8,7 +8,7 @@ import { topics } from "@/shared/live";
 import { dayOf } from "../recibir/parts";
 import { KeepForm } from "./KeepForm";
 
-/** the board page's list for the owner (R15, F2-K2): whom the shop has not seen in 5 years, the day their data goes, «Conservar» and «Borrar ahora»; live. */
+/** The board page's list for the owner (R15, F2-K2): whom the shop has not seen in 5 years, the day their data goes, «Conservar» and «Borrar ahora»; live. */
 export function DueCustomers({
   shopId,
   since,

@@ -37,11 +37,14 @@ function cameAt(now: number) {
 
 /** The board's clock, from the server's: how long each card waits goes on by itself, and at `turn` (a date that comes, or the day's end) the board is read again. It says when it may be behind, and keeps asking. */
 export function BoardClock({
+  at,
   topic,
   now,
   turn,
   children,
 }: {
+  // The board's address: another one is the person's own filter.
+  at: string;
   topic: string;
   // When the server read the board, and when it next reads otherwise.
   now: number;
@@ -50,7 +53,7 @@ export function BoardClock({
 }) {
   const live = useContext(LiveContext);
   const [passed, setPassed] = useState({ since: now, ms: 0 });
-  const [behind, setBehind] = useState(false);
+  const [behind, setBehind] = useState<"cut" | "unanswered" | null>(null);
   // When the topic was last heard; null while it is.
   const silent = useRef<number | null>(null);
   useEffect(() => {
@@ -63,10 +66,7 @@ export function BoardClock({
   useEffect(() => {
     // Counted from here: a phone's own clock may be wrong.
     const drawn = cameAt(now);
-    const shown = Date.now();
     let turned = false;
-    // The first fetch with no answer yet: each answer brings another `now`.
-    let asked: number | null = null;
     const tick = () => {
       const ms = Math.max(0, Date.now() - drawn);
       setPassed({ since: now, ms });
@@ -77,19 +77,30 @@ export function BoardClock({
       live?.refresh();
     };
     const look = () => {
-      const at = Date.now();
-      const last = live?.refreshedAt.current ?? 0;
-      if (last > shown) asked ??= last;
-      const cut = silent.current !== null && at - silent.current > BEHIND;
-      const unanswered = asked !== null && at - asked > BEHIND;
+      const time = Date.now();
+      const long = (since: number | null | undefined) =>
+        typeof since === "number" && time - since > BEHIND;
+      const unanswered = long(live?.waiting.current);
       // A newer version is the toast's to say: only a reload helps there.
-      setBehind((cut || unanswered) && !live?.stale());
-      if (unanswered && at - last > BEHIND) live?.refresh();
+      setBehind(
+        live?.stale()
+          ? null
+          : unanswered
+            ? "unanswered"
+            : long(silent.current)
+              ? "cut"
+              : null,
+      );
+      if (unanswered && long(live?.refreshedAt.current)) live?.refresh();
     };
     tick();
+    look();
     const every = setInterval(tick, MINUTE);
     const looks = setInterval(look, LOOK);
-    const at = setTimeout(tick, Math.max(0, turn - now - (shown - drawn)));
+    const ends = setTimeout(
+      tick,
+      Math.max(0, turn - now - (Date.now() - drawn)),
+    );
     // A phone put away stops its timers.
     const back = () => document.visibilityState === "visible" && tick();
     document.addEventListener("visibilitychange", back);
@@ -98,22 +109,29 @@ export function BoardClock({
     return () => {
       clearInterval(every);
       clearInterval(looks);
-      clearTimeout(at);
+      clearTimeout(ends);
       document.removeEventListener("visibilitychange", back);
       removeEventListener("online", online);
     };
   }, [live, now, turn]);
   return (
     <Now value={now + (passed.since === now ? passed.ms : 0)}>
-      <div role="status" className="empty:hidden">
-        {behind && (
-          <Notice tone="warning" title="La pizarra puede no estar al día">
-            No hay conexión con el servidor. Cuando vuelva, la pizarra se pone
-            al día sola.
-          </Notice>
-        )}
-      </div>
-      {children}
+      <BoardKept at={at}>
+        {/* Under the bar, so someone further down sees it too. */}
+        <div
+          role="status"
+          className="sticky top-[calc(var(--top-bar)+0.5rem)] z-10 empty:hidden"
+        >
+          {behind && (
+            <Notice tone="warning" title="La pizarra puede no estar al día">
+              {behind === "cut"
+                ? "Los cambios de los demás pueden tardar hasta un minuto en verse."
+                : "No hay conexión con el servidor. Cuando vuelva, la pizarra se pone al día sola."}
+            </Notice>
+          )}
+        </div>
+        {children}
+      </BoardKept>
     </Now>
   );
 }
@@ -138,17 +156,24 @@ export function ToColumn({ state, ...props }: ComponentProps<"a"> & Of) {
 
 const ORDER = "[data-order]";
 type Seen = {
-  focused: { order: string; column: string; around: Element[] } | null;
+  focused: {
+    at: Element;
+    // Its card's, if it is on one.
+    order: string;
+    column: string;
+    around: Element[];
+  } | null;
   // The cards on screen, and where each was.
   cards: { at: HTMLElement; top: number }[];
 };
 
 /** The board drawn again under someone (`at`, its address): the focus follows its card to its new column, and what they were reading stays where it was. */
-export class BoardKept extends Component<{ at: string; children: ReactNode }> {
+class BoardKept extends Component<{ at: string; children: ReactNode }> {
   root: HTMLDivElement | null = null;
   getSnapshotBeforeUpdate(): Seen | null {
     if (!this.root) return null;
-    const at = document.activeElement?.closest<HTMLElement>(ORDER);
+    const at = document.activeElement;
+    const own = at?.closest<HTMLElement>(ORDER);
     const cards = [...this.root.querySelectorAll<HTMLElement>(ORDER)].flatMap(
       (card) => {
         const { top, bottom } = card.getBoundingClientRect();
@@ -159,9 +184,11 @@ export class BoardKept extends Component<{ at: string; children: ReactNode }> {
       focused:
         at && this.root.contains(at)
           ? {
-              order: at.dataset.order!,
+              at,
+              order: own?.dataset.order ?? "",
               column:
-                at.closest<HTMLElement>("[data-column]")?.dataset.column ?? "",
+                own?.closest<HTMLElement>("[data-column]")?.dataset.column ??
+                "",
               around: sectionsOf(at),
             }
           : null,
@@ -176,11 +203,16 @@ export class BoardKept extends Component<{ at: string; children: ReactNode }> {
       scrollY > 0 &&
       was.at === this.props.at
     ) {
-      const stays = seen.cards.find((c) => c.at.isConnected);
-      const moved = stays && stays.at.getBoundingClientRect().top - stays.top;
+      // The middle one: a card may have changed place by itself.
+      const shifts = seen.cards
+        .filter((c) => c.at.isConnected)
+        .map((c) => c.at.getBoundingClientRect().top - c.top)
+        .sort((a, b) => a - b);
+      const moved = shifts[shifts.length >> 1];
       if (moved) scrollBy({ top: moved, behavior: "instant" });
     }
-    if (!seen.focused || document.activeElement !== document.body) return;
+    if (!seen.focused || seen.focused.at.isConnected) return;
+    if (document.activeElement !== document.body) return;
     const { order, column, around } = seen.focused;
     const next =
       this.root.querySelector<HTMLElement>(
@@ -189,14 +221,17 @@ export class BoardKept extends Component<{ at: string; children: ReactNode }> {
       this.root.querySelector<HTMLElement>(
         `[data-column="${CSS.escape(column)}"] h2`,
       );
-    // The last card gone, the columns too.
+    // Not a card's, or the last card gone and the columns with it.
     if (!next) return land(around, { preventScroll: true });
     if (next.matches("h2")) next.tabIndex = -1;
     next.focus({ preventScroll: true });
   }
   render() {
     return (
-      <div ref={(el) => void (this.root = el)} className="contents">
+      <div
+        ref={(el) => void (this.root = el)}
+        className="flex min-w-0 flex-col gap-5 md:gap-6"
+      >
         {this.props.children}
       </div>
     );
