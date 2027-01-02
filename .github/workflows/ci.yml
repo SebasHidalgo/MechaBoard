@@ -177,7 +177,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5]
+        shard: [1, 2, 3, 4, 5, 6, 7]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -207,13 +207,13 @@ jobs:
         run: |
           t() { pnpm exec playwright test -c playwright.auth.config.ts "$@"; }
           case ${{ matrix.shard }} in
-            1) t zz-old --project=desktop-chromium --repeat-each=40 ;;
-            2) for i in 1 2 3 4; do yes > /dev/null & done; t zz-old --project=desktop-chromium --repeat-each=30 ;;
-            3) t damages-live -g 'a drawing that fails as a live' --project=desktop-chromium --project=desktop-webkit --repeat-each=25 ;;
-            4) for i in 1 2 3 4; do yes > /dev/null & done; t damages-live -g 'a drawing that fails as a live' --project=desktop-chromium --project=desktop-webkit --repeat-each=20 ;;
-            5) cp tests/old-drawing.txt src/components/domain/vehicle-drawing/VehicleDrawing.tsx; rm -rf .next; pnpm build > /dev/null; t damages-live -g 'a drawing that fails as a live' --project=desktop-chromium --project=desktop-webkit --repeat-each=4 ;;
-            6) t board.spec --project=phone-webkit ;;
-            7) t board.spec toast-dock --project=other-device ;;
+            1) t zz-old-live zz-timer-live --project=desktop-chromium --project=desktop-webkit --repeat-each=20 ;;
+            2) for i in 1 2 3 4; do yes > /dev/null & done; t zz-old-live --project=desktop-chromium --repeat-each=30 ;;
+            3) for i in 1 2 3 4; do yes > /dev/null & done; t orders.spec board.spec toast-dock --project=phone-webkit --repeat-each=3 ;;
+            4) for i in 1 2 3 4; do yes > /dev/null & done; t board-live connection-live --project=desktop-webkit --project=desktop-chromium --repeat-each=3 ;;
+            5) cp tests/old-drawing.txt src/components/domain/vehicle-drawing/VehicleDrawing.tsx; rm -rf .next; pnpm build > /dev/null; node tools/ci/built.mjs stamp; t damages-live -g 'a drawing that fails as a live' --project=desktop-chromium --project=desktop-webkit --repeat-each=4 ;;
+            6) for i in 1 2 3 4; do yes > /dev/null & done; t orders.spec board.spec toast-dock --project=other-device --repeat-each=3 ;;
+            7) for i in 1 2 3 4; do yes > /dev/null & done; t /live.spec --project=desktop-chromium --project=desktop-webkit --repeat-each=2 ;;
             8) t board-live damages-live --project=desktop-webkit ;;
             9) t board-live damages-live --project=desktop-chromium ;;
             10) t orders.spec toast-dock owner-screens --project=phone-webkit ;;
