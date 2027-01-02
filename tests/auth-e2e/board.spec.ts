@@ -391,11 +391,24 @@ test("the board's clock: what waits goes on by itself, after Back too, and a boa
   await page.clock.install();
   await page.goto("/app");
   await expect(card(page, o)).toContainText("1 min");
+  // The board counts from when its scripts run.
+  await expect
+    .poll(() =>
+      card(page, o)
+        .getByRole("link")
+        .evaluate((a) =>
+          Object.keys(a).some((k) => k.startsWith("__reactProps")),
+        ),
+    )
+    .toBe(true);
+  await page.clock.runFor(1000);
   await page.clock.fastForward("06:00");
   await expect(card(page, o)).toContainText(/[67] min/);
   await expect(page.getByText(BEHIND)).toBeVisible();
 
   // Back shows the board read before, and the time that went by since.
+  // A live fetch asked for as the page leaves would hold it until its answer: this one left first.
+  await door.arrived();
   await card(page, o).getByRole("link").click();
   await expect(page).toHaveURL(new RegExp(`${o.at}$`));
   await page.clock.fastForward("20:00");
