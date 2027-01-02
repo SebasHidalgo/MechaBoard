@@ -33,16 +33,14 @@ async function as(browser: Browser, email: string) {
   await signIn(page, email);
   return page;
 }
-// The error page shown, even for an instant.
+// The error page shown, or what React says as it goes to draw it: a page being left may not live to show it.
 function errorPages(page: Page) {
-  const shown: string[] = [];
-  page.on("console", (m) => m.type() === "error" && console.log(`SAID ${page.url()} ${m.text().slice(0, 160)}`));
-  page.on("requestfailed", (r) => r.method() === "POST" && console.log(`FAILED ${r.url()}`));
+  const said: string[] = [];
   page.on("console", (m) => {
-    if (m.type() === "error" && m.text().includes("page.error"))
-      shown.push(m.text());
+    if (m.type() === "error" && /page\.error|^TypeError/.test(m.text()))
+      said.push(m.text());
   });
-  return shown;
+  return said;
 }
 const sameDocument = (page: Page) =>
   page.evaluate(() => "__same" in window && window.__same === true);
