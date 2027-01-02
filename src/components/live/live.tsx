@@ -67,7 +67,8 @@ function fetchAgain(
     })
     .finally(() => {
       s.busy = false;
-      if (s.again) fetchAgain(s, at, waiting);
+      // With no connection, the retry asks for both.
+      if (s.again && !s.retry) fetchAgain(s, at, waiting);
     });
 }
 

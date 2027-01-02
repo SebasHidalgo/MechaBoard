@@ -125,6 +125,8 @@ test("a save pressed while a live fetch has gone silent goes out once that one i
   await nudge(forms.db, t[f.me].id);
   await silent;
   await page.getByRole("button", { name: f.save, exact: true }).click();
+  await page.waitForTimeout(3000);
+  expect(await it.now()).not.toMatchObject({ notes: f.mine });
   await expect
     .poll(it.now, { timeout: 40_000 })
     .toMatchObject({ notes: f.mine });

@@ -94,6 +94,7 @@ A live fetch's answer streams: Next applies its first rows while the rest is on 
 - **Limits.**
   - A person's own save whose answer is cut short still gives the error page, with the save made.
   - A link followed while a live fetch is out drops it, and Next asks for the new page once more by itself ("How it works", 4): that one is no action of ours, and one cut short can still lose the screen.
+  - A page whose answer always takes more than 20 s never catches up: the board says so, and the other screens stay as they were read.
   - A server that dies halfway through an answer looks the same as a lost connection: the page asks again, and only the server's own log tells.
 
 ## The address and the scroll
