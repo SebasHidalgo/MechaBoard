@@ -6,6 +6,7 @@ import { linked } from "../support/link-code";
 import { receiveAsOwner } from "../support/received";
 import { expect, test } from "../support/test";
 import { pastGuard } from "../support/past-guard";
+import { delivered } from "../support/delivered";
 
 // What each state of a reception offers on its page, and what each action's address says once it may not (docs/f2.md, "What each state allows", F2-K2). The server's and the database's refusals: tests/db/reception-states.test.ts.
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
@@ -62,12 +63,15 @@ test("received and pending offer every action; voided or with its customer erase
     );
     return d.id;
   };
-  const erase = (reception: string) =>
-    arrange.written(
+  const erase = async (reception: string) => {
+    // Delivered first, as an erasure asks; that the erasure alone closes it is the database's tests'.
+    await delivered({ reception });
+    return arrange.written(
       t.owner,
       "UPDATE customers SET erased_at = now() WHERE id = (SELECT customer_id FROM receptions WHERE id = $1) RETURNING id",
       [reception],
     );
+  };
   const open = await received();
   const pending = (await linked(arrange, t)).id;
   const voided = await received();

@@ -7,6 +7,7 @@ import { as } from "./support/contexts";
 import { rollback } from "./support/rollback";
 import { teamShop } from "./support/team";
 import { mobile, plateOf } from "../support/unique";
+import { delivered } from "../support/delivered";
 
 // Step 7's photos (docs/f2.md, R9, F2-I): the rows, the step's rule, who sees them, retention, and Storage's own policies.
 
@@ -122,13 +123,15 @@ const seenAs = (t: Team, role: Role, receptionId: string) =>
     "SELECT slot FROM reception_photos WHERE reception_id = $1",
     [receptionId],
   ).then((r) => (typeof r === "string" ? r : r.length));
-const erase = (customerId: string) =>
-  as(
+const erase = async (customerId: string) => {
+  await delivered({ customer: customerId });
+  return as(
     "app_user",
     ctx(shop, "owner"),
     "UPDATE customers SET erased_at = now() WHERE id = $1",
     [customerId],
   );
+};
 // A reception's dates moved back, past what its guard lets anyone write.
 async function aged(id: string, set: string) {
   const c = await owner.connect();
@@ -638,6 +641,7 @@ describe("the files' deletion queue", () => {
         "SELECT set_config('app.profile_id', $1, true), set_config('app.shop_id', $2, true)",
         [shop.ctx.owner.profileId, shop.shopId],
       );
+      await delivered({ customer: d.customer });
       await c.query("UPDATE customers SET erased_at = now() WHERE id = $1", [
         d.customer,
       ]);

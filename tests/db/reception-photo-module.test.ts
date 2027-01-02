@@ -33,6 +33,7 @@ import type { ShopContext } from "@/server/db";
 import { receiveAsOwner } from "../support/received";
 import { teamShop } from "./support/team";
 import { mobile, plateOf } from "../support/unique";
+import { delivered } from "../support/delivered";
 
 type PhotoInput = NonNullable<ReturnType<typeof photoInput>>;
 
@@ -658,6 +659,7 @@ describe("removing and opening (F2-I, R9, R12, R16)", () => {
     const r = await receivedWithPhotos();
     for (const role of ["owner", "admin", "reception", "mechanic"] as const)
       expect(await photoFile(shop.ctx[role], r.ids[0])).toMatch(/\.jpg$/);
+    await delivered({ customer: r.customer });
     await owner.query("UPDATE customers SET erased_at = now() WHERE id = $1", [
       r.customer,
     ]);

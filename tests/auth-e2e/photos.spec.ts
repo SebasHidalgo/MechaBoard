@@ -19,6 +19,7 @@ import { hears, liveDoor, presence } from "../support/live";
 import { literal } from "../support/regex";
 import { expect, test } from "../support/test";
 import { toast } from "../support/toasts";
+import { delivered } from "../support/delivered";
 
 // Step 7, «Fotos» (F2-I; docs/f2.md, R9): the five, a damage's, the extra ones, the send and its retry, what is kept, who sees them, Storage's own refusals.
 const db = new pg.Pool({ connectionString: process.env.DIRECT_URL });
@@ -1077,6 +1078,7 @@ test("each role: a mechanic never sends one and sees a received reception's in t
   expect(await rowsOf(d.id)).toHaveLength(6);
 
   // The customer erased: the owner and the admin still see them; the mechanic no longer.
+  await delivered({ reception: d.id });
   await written(
     t.owner,
     "UPDATE customers SET erased_at = now() WHERE id = (SELECT customer_id FROM receptions WHERE id = $1) RETURNING id",
