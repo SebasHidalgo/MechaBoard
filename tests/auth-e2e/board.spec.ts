@@ -399,11 +399,11 @@ test("the board's clock: what waits goes on by itself, after Back too, and a boa
   await page.clock.fastForward("06:00");
   await expect(card(page, o)).toContainText(/[6-8] min/);
 
-  // Back shows the board read before, and the time that went by since.
   // A live fetch asked for as the page leaves would hold it until its answer: this one left first.
   await door.arrived();
   await card(page, o).getByRole("link").click();
   await expect(page).toHaveURL(new RegExp(`${o.at}$`));
+  // Back shows the board read before, and the time that went by since.
   await page.clock.fastForward("20:00");
   await page.goBack();
   await expect(page).toHaveURL(/\/app$/);
