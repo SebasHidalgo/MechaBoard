@@ -19,8 +19,9 @@ const SAID = [
 // A connection that failed: Node's codes, and Postgres' for a login or a database refused.
 const NO_ANSWER =
   /\b(ENOTFOUND|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EAI_AGAIN|EHOSTUNREACH|ENETUNREACH)\b/;
+// Written by tools/db/migrations.mjs after Postgres' words, which may quote a row that says the same: the last one is its own.
 const WHERE =
-  /\[SQLSTATE ([0-9A-Z]{5})((?:, (?:table|column|constraint) \w+)*)(?:, line (\d+))?\]/;
+  /\[SQLSTATE ([0-9A-Z]{5})((?:, (?:table|column|constraint) \w+)*)(?:, line (\d+))?\](?= Applied before it: | Nothing after it ran\.|\)\. Deploy it alone)/g;
 
 /** Every message the repository's SQL raises: how to find it in an output, and how to say it without what fills it. @param {string} sql */
 function raised(sql) {
@@ -42,12 +43,12 @@ function raised(sql) {
   );
 }
 
-/** What may be said of a step that failed. @param {string} output all it wrote @param {{ migrations: string[], sql: string[] }} repo @returns {string[]} */
-export function causes(output, { migrations, sql }) {
+/** What may be said of a step that failed. @param {string} output all it wrote @param {{ migrations: string[], sql: string[] }} repo @param {boolean} [byPrisma] whether the step is Prisma's own command @returns {string[]} */
+export function causes(output, { migrations, sql }, byPrisma = false) {
   const found = [];
   const failed = output.match(/(\d{14}_[a-z0-9_]+) failed/)?.[1];
   if (failed && migrations.includes(failed)) found.push(`migration ${failed}`);
-  const at = output.match(WHERE);
+  const at = [...output.matchAll(WHERE)].at(-1);
   if (at) {
     const names = [...at[2].matchAll(/(\w+) (\w+)/g)].filter(([, , name]) =>
       sql.some((s) => s.includes(name)),
@@ -62,7 +63,7 @@ export function causes(output, { migrations, sql }) {
         .join(", "),
     );
   }
-  const prisma = output.match(/\bP\d{4}\b/)?.[0];
+  const prisma = byPrisma && output.match(/^Error: (P\d{4})\b/m)?.[1];
   if (prisma) found.push(`Prisma ${prisma}`);
   const silent = output.match(NO_ANSWER)?.[1];
   if (silent) found.push(`no connection (${silent})`);

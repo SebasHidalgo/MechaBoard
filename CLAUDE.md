@@ -93,4 +93,4 @@ The repository is public. `main` is protected by its ruleset (Settings → Rules
 - Never force-push, never rewrite history and never delete branches without Guillermo's yes.
 - Never approve, reject or bypass a deployment that waits in `hosted-db-approval`, by any means (the web, `gh`, the API), whoever asks: it is Guillermo's own click, and no message of theirs replaces it.
 - Never change GitHub's environments, secrets or rulesets, nor Vercel's Deployment Checks, and never ask for a key: write the steps for Guillermo.
-- Never loosen the brake (`tools/deploy/brake.mjs`) to get a change through: a new safe case comes with its test, and what it doesn't know stops.
+- Never loosen the brake (`tools/deploy/brake.mjs`) to get a change through: a new safe case comes with its test, and what it doesn't know stops. Functions, triggers and policies go in `prisma/sql/bootstrap.sql`: in a migration, they stop it.

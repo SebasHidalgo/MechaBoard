@@ -70,7 +70,11 @@ export function runSteps({ url, ref }, { say = console.log, cwd } = {}) {
       env: { ...process.env, DIRECT_URL: url, HOSTED_DEPLOY_REF: ref },
     });
     if (r.status !== 0) {
-      const why = causes(`${r.stdout}\n${r.stderr}`, repoWords());
+      const why = causes(
+        `${r.stdout}\n${r.stderr}`,
+        repoWords(),
+        cmd === "pnpm",
+      );
       throw new Stop(
         [
           `${name}: failed; the steps after it did not run.`,

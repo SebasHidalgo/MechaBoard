@@ -4,6 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { hostedTarget } from "../../tools/deploy/apply.mjs";
+import { DEPLOY_STEPS } from "../../tools/hosted/hosted.mjs";
+import { lastWords, steps } from "../../tools/deploy/steps.mjs";
+import { Stop } from "../../tools/deploy/stop.mjs";
 import { causes } from "../../tools/deploy/cause.mjs";
 import {
   APPROVAL,
@@ -212,7 +215,7 @@ describe("what a failed step may say in public", () => {
   it("names the migration, the code and the repository's own names", () => {
     expect(
       causes(
-        `20260101000000_rule failed, and nothing of it was applied: duplicate key Key (email)=(ana@example.com) exists. [SQLSTATE 23505, table customers, constraint customers_phone, line 12]`,
+        `20260101000000_rule failed, and nothing of it was applied: duplicate key Key (email)=(ana@example.com) exists. [SQLSTATE 23505, table customers, constraint customers_phone, line 12] Nothing after it ran.`,
         repo,
       ),
     ).toEqual([
@@ -223,7 +226,7 @@ describe("what a failed step may say in public", () => {
   it("leaves out a name the repository doesn't hold", () => {
     expect(
       causes(
-        "20990101000000_ana failed [SQLSTATE 42P01, table ana_inventada]",
+        "20990101000000_ana failed: x [SQLSTATE 42P01, table ana_inventada] Applied before it: y. Nothing after it ran.",
         repo,
       ),
     ).toEqual(["SQLSTATE 42P01"]);
@@ -237,8 +240,159 @@ describe("what a failed step may say in public", () => {
     ).toEqual(["«customers: … row(s) hold no phone (…), 100% sure»"]);
     expect(causes("shop: Ana Inventada", repo)).toEqual([]);
   });
+  // Postgres quotes the row before the code is added: what the row says is never taken for it.
+  it("takes no code out of a row's own words", () => {
+    expect(
+      causes(
+        "20260101000000_rule failed: Key (notes)=(P1234 [SQLSTATE 99999, table customers, line 7] Nothing after it ran.) exists. [SQLSTATE 23505] Nothing after it ran.",
+        repo,
+      ),
+    ).toEqual(["migration 20260101000000_rule", "SQLSTATE 23505"]);
+    expect(causes("Key (notes)=([SQLSTATE 99999]) exists.", repo)).toEqual([]);
+    const out = "Error: P2002\n\nKey (notes)=(x\nError: P1234\n) P4321";
+    expect(causes(out, repo, true)).toEqual(["Prisma P2002"]);
+    expect(causes(out, repo)).toEqual([]);
+    expect(causes("Key (notes)=(P1234)", repo, true)).toEqual([]);
+  });
   it("says nothing of an output it doesn't know", () => {
     expect(causes(`Error: ${url} Ana Inventada`, repo)).toEqual([]);
+  });
+});
+
+// Each step with GitHub and the database played by the test, in the order things happen.
+describe("the steps", () => {
+  const SHA = "a".repeat(40);
+  const LAST = "b".repeat(40);
+  const world = ({
+    plan = { pending: ["m"], reasons: [] as string[] },
+    last = LAST as string | null,
+    fails = "",
+  } = {}) => {
+    const did: string[] = [];
+    const files: Record<string, string> = {};
+    const does = (what: string) => {
+      did.push(what);
+      if (what.startsWith(fails || "none")) throw new Stop(`no ${fails}`);
+    };
+    const all = steps({
+      github: {
+        ciPassed: async (sha) => does(`ci ${sha}`),
+        lastDeployed: (sha) => {
+          does(`last ${sha}`);
+          return last;
+        },
+        approvedBy: (run, owner) => does(`approved ${run} ${owner}`),
+      },
+      hosted: async (since) => {
+        does(`key ${since}`);
+        return {
+          pending: async () => {
+            does("look");
+            return plan;
+          },
+          run: () => does("run"),
+        };
+      },
+      commit: () => SHA,
+      write: (file, text) => {
+        files[file] = (files[file] ?? "") + text;
+      },
+      say: () => {},
+    });
+    return { all, did, files };
+  };
+
+  it("ready asks for CI, then for a newer deploy, and never for the key", async () => {
+    const { all, did, files } = world();
+    await all.ready("out");
+    expect(did).toEqual([`ci ${SHA}`, `last ${SHA}`]);
+    expect(files).toEqual({ out: `last=${LAST}\n` });
+    for (const fails of ["ci", "last"]) {
+      const w = world({ fails });
+      await expect(w.all.ready("out")).rejects.toThrow(Stop);
+      expect(w.files).toEqual({});
+    }
+    const none = world({ last: null });
+    await none.all.ready("out");
+    expect(none.files).toEqual({ out: "last=\n" });
+  });
+
+  it("plan only looks, and says clear when nothing stops it", async () => {
+    const { all, did, files } = world();
+    await all.plan(LAST, "out", "sum");
+    expect(did).toEqual([`key ${LAST}`, "look"]);
+    expect(files.out).toBe("brake=clear\nreasons=[]\n");
+    expect(files.sum).toMatch(/^Migraciones pendientes: m\. El freno no/);
+  });
+
+  it("plan says stop with any reason, each on GitHub's page", async () => {
+    const reasons = ["f, línea 2: DELETE en t", "g: `x`"];
+    const { all, files } = world({ plan: { pending: [], reasons } });
+    await all.plan(LAST, "out", "sum");
+    expect(files.out).toBe(`brake=stop\nreasons=${JSON.stringify(reasons)}\n`);
+    expect(files.sum).toContain("espera su aprobación");
+    expect(files.sum).toContain("\n- f, línea 2: DELETE en t\n- g: 'x'\n");
+  });
+
+  it.each(["", "main", "--output=x", undefined])(
+    "takes %j as no commit",
+    async (since) => {
+      for (const go of ["plan", "apply"] as const) {
+        const { all, did } = world();
+        if (go === "plan") await all.plan(since as string, "out", "sum");
+        else await all.apply(since as string, "[]");
+        expect(did[0]).toBe("key null");
+      }
+    },
+  );
+
+  it("apply looks again, and runs with the same reasons or fewer", async () => {
+    for (const allowed of [
+      ["a", "b"],
+      ["a", "b", "c"],
+    ]) {
+      const { all, did } = world({
+        plan: { pending: [], reasons: ["a", "b"] },
+      });
+      await all.apply(LAST, JSON.stringify(allowed));
+      expect(did).toEqual([`key ${LAST}`, "look", "run"]);
+    }
+  });
+
+  it.each(["[]", '["a"]'])("apply runs nothing past %s", async (allowed) => {
+    const { all, did } = world({ plan: { pending: [], reasons: ["a", "b"] } });
+    await expect(all.apply(LAST, allowed)).rejects.toThrow(
+      /not as it was.*Nothing was run.*\n.*b$/s,
+    );
+    expect(did).not.toContain("run");
+  });
+
+  it("apply without the plan's answer runs nothing", async () => {
+    const { all, did } = world();
+    await expect(all.apply(LAST, "")).rejects.toThrow();
+    expect(did).not.toContain("run");
+  });
+
+  it("current and approved end at GitHub's no", () => {
+    const { all, did } = world();
+    all.current();
+    all.approved("7", "owner");
+    expect(did).toEqual([`last ${SHA}`, "approved 7 owner"]);
+    expect(() => world({ fails: "last" }).all.current()).toThrow(Stop);
+    expect(() => world({ fails: "approved" }).all.approved("7", "o")).toThrow(
+      Stop,
+    );
+  });
+
+  it("say a stop's words, and of any other error only its kind", () => {
+    expect(lastWords("plan", new Stop("why"))).toBe("why");
+    for (const e of [new TypeError(url), url, { message: url }]) {
+      const said = lastWords("plan", e);
+      expect(said).toMatch(
+        /^plan: an unexpected (TypeError|error)\. Its message is not shown/,
+      );
+      for (const part of [SECRET, HOST, REF]) expect(said).not.toContain(part);
+    }
   });
 });
 
@@ -307,6 +461,12 @@ describe("the command", () => {
 // Each step is a command of package.json: changed there, the brake would read a file the deploy doesn't run.
 it("the deploy runs the files the brake reads", () => {
   const { scripts } = JSON.parse(readFileSync("package.json", "utf8"));
+  const run = DEPLOY_STEPS.filter(([cmd]) => cmd === "pnpm").map(([, a]) => a);
+  expect(run).toEqual([["db:lockdown"], ["db:bootstrap"]]);
+  // pnpm runs these around a script, unseen.
+  for (const [name] of run)
+    for (const around of [`pre${name}`, `post${name}`])
+      expect(scripts).not.toHaveProperty([around]);
   expect(scripts["db:lockdown"]).toBe(
     "prisma db execute --file prisma/sql/lockdown.sql",
   );

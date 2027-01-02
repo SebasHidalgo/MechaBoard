@@ -73,7 +73,7 @@ function checkout(change: (dir: string) => void = () => {}) {
 import { Stop } from "./tools/deploy/stop.mjs";
 const [url, what] = process.argv.slice(2);
 try {
-  const plan = await pendingOn(url, null);
+  const plan = await pendingOn(url, "${git(dir, "rev-parse", "HEAD").trim()}");
   if (what === "plan") console.log(JSON.stringify(plan));
   else runSteps({ url, ref: "abcdefghijklmnopqrst" });
 } catch (e) {
