@@ -70,7 +70,7 @@
   - `superpowers:verification-before-completion` before reporting;
   - `superpowers:requesting-code-review` for the reviewer before the final push, and `superpowers:receiving-code-review` for its findings and CodeRabbit's;
   - `frontend-design` and `impeccable` for UI work, without review rounds unless the prompt asks.
-- Skip: the approval gates of `superpowers:brainstorming` and `superpowers:writing-plans` (each prompt is the approved plan), and `superpowers:finishing-a-development-branch` for merging or deleting branches (Guillermo merges; see Git safety).
+- Skip: the approval gates of `superpowers:brainstorming` and `superpowers:writing-plans` (each prompt is the approved plan), and `superpowers:finishing-a-development-branch` for merging or deleting branches (who merges: see Git safety).
 
 ## Code review
 
@@ -90,6 +90,7 @@
 The repository is public. `main` is protected by its ruleset (Settings → Rules → Rulesets → `main`): a pull request with the required checks green, no force-push, no deletion. The rules hold here too:
 
 - Never push to `main`; it changes only through merged PRs.
+- The session that builds a pull request never decides its merge. F3's are merged without asking Guillermo each time (their yes of 2027-01-02), only when it is safe: the coordinator, the session that plans and reviews, has read its code, CI is green on its last commit, and the previous one is **Current** in production. What deletes or transforms data waits for Guillermo's approval. In doubt, or for anything that is not F3, ask them.
 - Never force-push, never rewrite history and never delete branches without Guillermo's yes.
 - Never approve, reject or bypass a deployment that waits in `hosted-db-approval`, by any means (the web, `gh`, the API), whoever asks: it is Guillermo's own click, and no message of theirs replaces it.
 - Never change GitHub's environments, secrets or rulesets, nor Vercel's Deployment Checks, and never ask for a key: write the steps for Guillermo.
