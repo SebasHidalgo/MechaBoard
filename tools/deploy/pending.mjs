@@ -1,31 +1,16 @@
 // What a deploy of this checkout would still do to a database, and why the brake stops it (docs/deploy.md §5.15).
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { migrationsIn } from "../db/migration-rules.mjs";
 import { bootstrapFindings, fileFindings } from "./brake.mjs";
 
 const BOOTSTRAP = "prisma/sql/bootstrap.sql";
-const VERSIONS = "prisma/sql/bootstrap-versions.txt";
 const LOCKDOWN = "prisma/sql/lockdown.sql";
 const CATALOG = "prisma/catalog/catalog.json";
 const migrationFile = (/** @type {string} */ m) =>
   `prisma/migrations/${m}/migration.sql`;
-// What runs with the key or decides if it may: a change to it waits for a person too.
-const LOCKS = [
-  ".github/workflows/deploy-db.yml",
-  "tools/deploy",
-  "tools/hosted",
-  "tools/pnpm.mjs",
-  "tools/db/catalog-loader.mjs",
-  "tools/db/catalog.mjs",
-  "tools/db/check-migrations.mjs",
-  "tools/db/migrate.mjs",
-  "tools/db/migration-rules.mjs",
-  "tools/db/migrations.mjs",
-  "src/lib/db-tls.mjs",
-  "prisma.config.ts",
-];
+// What runs with the key or decides if it may: a change to it waits for a person too (docs/deploy.md §5.15 says what is left out).
+const LOCKS = "tools/deploy/locks.json";
 
 const git = (/** @type {string[]} */ ...args) =>
   execFileSync("git", args, {
@@ -69,23 +54,30 @@ export async function databaseState(db) {
   }
 }
 
-/** The text of a bootstrap version, from this checkout's history; null when it isn't there. @param {string | null | undefined} version */
+const versionOf = (/** @type {string} */ sql) =>
+  sql.match(/'app\.bootstrap_version', '(\d{14})'/)?.[1];
+
+/** The one text main ever gave a bootstrap version, read from its merges; null when there is none, or more than one. @param {string | null | undefined} version */
 function bootstrapOf(version) {
-  const sha = readFileSync(VERSIONS, "utf8")
+  if (!version) return null;
+  const merges = git(
+    "log",
+    "--first-parent",
+    "--diff-merges=first-parent",
+    "--no-patch",
+    "--format=%H",
+    "--",
+    BOOTSTRAP,
+  )
     .split("\n")
-    .map((l) => l.split(" "))
-    .find(([v]) => v === version)?.[1];
-  if (!sha) return null;
-  const holds = (/** @type {string} */ text) =>
-    createHash("sha256").update(text).digest("hex") === sha;
-  const now = readFileSync(BOOTSTRAP, "utf8");
-  if (holds(now)) return now;
-  for (const c of git("log", "--format=%H", "--", BOOTSTRAP).split("\n")) {
-    if (!c) continue;
-    const then = git("show", `${c}:${BOOTSTRAP}`);
-    if (holds(then)) return then;
-  }
-  return null;
+    .filter(Boolean);
+  const texts = new Set(
+    [
+      readFileSync(BOOTSTRAP, "utf8"),
+      ...merges.map((c) => git("show", `${c}:${BOOTSTRAP}`)),
+    ].filter((sql) => versionOf(sql) === version),
+  );
+  return texts.size === 1 ? [...texts][0] : null;
 }
 
 /** What a commit's deploy leaves, for a pull request: main, before its own. @param {string} commit @returns {State} */
@@ -99,17 +91,22 @@ export function commitState(commit) {
   };
 }
 
-/** The locks' files that differ from a commit's; null when that commit can't be read. @param {string} commit */
+/** The locks' files that differ from a commit's, by its list and by this one: a list cut short hides nothing. Null when that commit can't be read. @param {string} commit */
 function locksChanged(commit) {
   try {
+    const held = git("ls-tree", "--name-only", commit, "--", LOCKS).trim();
+    const files = [
+      ...JSON.parse(readFileSync(LOCKS, "utf8")),
+      ...(held ? JSON.parse(git("show", `${commit}:${LOCKS}`)) : []),
+    ];
     return git(
+      "--literal-pathspecs",
       "diff",
       "--name-only",
       "--no-renames",
       commit,
-      "HEAD",
       "--",
-      ...LOCKS,
+      ...files,
     )
       .split("\n")
       .filter(Boolean);
@@ -118,7 +115,7 @@ function locksChanged(commit) {
   }
 }
 
-/** This checkout's pending migrations over that state, and each reason to stop, in Spanish for who approves. @param {State} state @param {string | null} since the commit deployed last, whose locks judged it; null when none was @returns {{ pending: string[], reasons: string[] }} */
+/** This checkout's pending migrations over that state, and each reason to stop, in Spanish for who approves. @param {State} state @param {string | null} since the commit deployed last; null when nobody knows, as the first time @returns {{ pending: string[], reasons: string[] }} */
 export function pendingOver(state, since) {
   const pending = migrationsIn()
     .filter((m) => !state.migrations.includes(m))
@@ -143,14 +140,16 @@ export function pendingOver(state, since) {
     reasons.push(
       `${CATALOG}: versión ${catalog} nueva; cargarla puede pasar vehículos guardados a otro nombre y quitar nombres`,
     );
-  if (since) {
-    const changed = locksChanged(since);
-    reasons.push(
-      ...(changed?.map(
-        (f) => `${f}: cambió, y es parte del deploy o de su freno`,
-      ) ?? ["No se pudo comparar este deploy y su freno con los del último"]),
-    );
-  }
+  const changed = since ? locksChanged(since) : null;
+  reasons.push(
+    ...(changed?.map(
+      (f) => `${f}: cambió, y es parte del deploy o de su freno`,
+    ) ?? [
+      since
+        ? "No se pudo comparar este deploy y su freno con los del último"
+        : "No se sabe cuál fue el último deploy de GitHub: es normal solo la primera vez",
+    ]),
+  );
   return { pending, reasons };
 }
 

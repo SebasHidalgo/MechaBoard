@@ -4,13 +4,15 @@
 
 /** `text` is the same for the same words, whatever their spacing and comments; `sql` is the file's. @typedef {{ line: number, tokens: Token[], text: string, sql: string }} Statement */
 
+// What Postgres reads in its own way: a lone \r ends a comment, other scripts' letters and spaces, U&"…", names it decodes.
+const STRANGE = /[^\t\n\f\x20-\x7e\u0080-\uffff]/;
+
 const RULES = /** @type {[Token["kind"] | null, RegExp][]} */ ([
-  [null, /\s+|--[^\n]*/y],
-  // E'…' keeps its backslashes; U&'…' and the other prefixes read as a word, then a string.
+  [null, /[ \t\n\f]+|--[^\n]*/y],
   ["text", /[eE]'(?:[^'\\]|\\[\s\S]|'')*'|'(?:[^']|'')*'/y],
   ["name", /"(?:[^"]|"")+"/y],
   ["body", /\$([A-Za-z_]\w*)?\$[\s\S]*?\$\1\$/y],
-  ["word", /[A-Za-z_\u0080-\uffff][\w$\u0080-\uffff]*/y],
+  ["word", /(?![uU]&["'])[A-Za-z_][\w$]*/y],
   ["sign", /\d+(?:\.\d+)?|::|\$\d+|[-+*/<>=~!@#%^&|`?.,;:()[\]]/y],
 ]);
 
@@ -42,6 +44,7 @@ export function tokens(sql) {
   const found = [];
   let at = 0;
   let line = 1;
+  if (STRANGE.test(sql)) throw new Error("it holds a control character");
   while (at < sql.length) {
     if (sql.startsWith("/*", at)) {
       const end = commentEnd(sql, at);
@@ -56,6 +59,9 @@ export function tokens(sql) {
     if (!rule) throw new Error(`line ${line} can't be read`);
     const [kind, r] = rule;
     const raw = sql.slice(at, r.lastIndex);
+    // Two strings in a row are one to Postgres, and the first says how the second is read.
+    if (kind === "text" && found.at(-1)?.kind === "text")
+      throw new Error(`line ${line} can't be read: two strings in a row`);
     if (kind)
       found.push({
         kind,

@@ -1,0 +1,21 @@
+[
+  ".github/workflows/deploy-db.yml",
+  "tools/deploy",
+  "tools/hosted",
+  "tools/pnpm.mjs",
+  "tools/env/files.mjs",
+  "tools/catalog/inputs.mjs",
+  "tools/db/catalog-loader.mjs",
+  "tools/db/catalog.mjs",
+  "tools/db/check-migrations.mjs",
+  "tools/db/check-rls.mjs",
+  "tools/db/migrate.mjs",
+  "tools/db/migration-rules.mjs",
+  "tools/db/migrations.mjs",
+  "tools/db/runtime-role.mjs",
+  "src/lib/db-tls.mjs",
+  "src/lib/env.mjs",
+  "src/lib/supabase-ca.mjs",
+  "prisma.config.ts",
+  "pnpm-lock.yaml"
+]

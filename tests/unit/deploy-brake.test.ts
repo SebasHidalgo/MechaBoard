@@ -29,9 +29,22 @@ describe("cutting SQL into statements", () => {
     "/* open",
     'SELECT "open',
     "\\copy t",
-  ])("refuses what it cannot read: %s", (sql) => {
+    // What Postgres reads another way: a lone \r ends a comment, a string may go on in the next line, a name may be in code.
+    "SELECT 1; -- a\rDELETE FROM t;",
+    "SELECT 1;\u000bDELETE FROM t;",
+    "SELECT\u00a01;",
+    "SELECT 1; \ufeffSELECT 2;",
+    "\u0130NSERT INTO t VALUES (1);",
+    "SELECT E'a'\n'\\'; DELETE FROM t; --';",
+    'DROP POLICY U&"\\0070" ON t;',
+    "SELECT u&'x';",
+  ])("refuses what it cannot read: %j", (sql) => {
     expect(() => statements(sql)).toThrow();
     expect(whys(sql)).toEqual([expect.stringMatching(/no se puede leer/)]);
+  });
+
+  it("reads other scripts inside a string, a comment or a name", () => {
+    expect(whys("COMMENT ON TABLE t IS 'Diseño'; -- é")).toEqual([]);
   });
 });
 
@@ -53,9 +66,13 @@ describe("the brake on a migration", () => {
     ["ALTER TABLE t ENABLE ROW LEVEL SECURITY;"],
     ["DROP INDEX i; DROP POLICY IF EXISTS p ON t; DROP FUNCTION f(int);"],
     ["GRANT SELECT, DELETE ON t TO r; REVOKE TRUNCATE ON t FROM r;"],
-    // A function's body runs when something calls it, not as it is defined.
     [
-      "CREATE OR REPLACE FUNCTION f() RETURNS void LANGUAGE sql AS $$ DELETE FROM t $$;",
+      "CREATE TABLE n (a int DEFAULT 1 CHECK (a > 0), b varchar(5), c character varying(5), d numeric(3, 2), e timestamptz(3) DEFAULT CURRENT_TIMESTAMP(3), UNIQUE (a, b), PRIMARY KEY (a), CONSTRAINT f FOREIGN KEY (a) REFERENCES public.link(id) ON DELETE SET NULL (a));",
+    ],
+    ["ALTER TABLE t ADD COLUMN c int REFERENCES link(id);"],
+    ["CREATE INDEX i ON t USING gin (a) WHERE (lower(b) = 'x');"],
+    [
+      "DO $$ DECLARE n int := 0; BEGIN FOR n IN SELECT a FROM t LOOP n := n + 1; EXIT WHEN n > 9; END LOOP; EXCEPTION WHEN others THEN RAISE; END $$;",
     ],
     // A new table has no rows of before.
     ["CREATE TABLE n (a int); INSERT INTO n (a) SELECT a FROM t;"],
@@ -86,6 +103,40 @@ describe("the brake on a migration", () => {
     ["ALTER TABLE t DISABLE ROW LEVEL SECURITY;", /no conoce/],
     ["ALTER TABLE t RENAME COLUMN a TO b;", /no conoce/],
     ["ALTER TABLE t ADD COLUMN b int DEFAULT app.purge();", /llamada a purge/],
+    // A function of ours runs for each row wherever a column, a rule or an index names it.
+    [
+      "ALTER TABLE t ADD COLUMN b int GENERATED ALWAYS AS (app.purge()) STORED;",
+      /llamada a purge/,
+    ],
+    ["ALTER TABLE t ADD CHECK (app.purge());", /llamada a purge/],
+    ["ALTER TABLE t ADD CONSTRAINT c CHECK (purge(a));", /llamada a purge/],
+    ["ALTER TABLE t ALTER a SET DEFAULT app.purge();", /llamada a purge/],
+    ["CREATE INDEX i ON t (app.purge(a));", /llamada a purge/],
+    ["CREATE INDEX i ON ONLY t (a) WHERE (purge(a));", /llamada a purge/],
+    ["CREATE TABLE n (a int DEFAULT app.purge());", /llamada a purge/],
+    [
+      "CREATE TABLE n (a int CHECK (pg_catalog.lower(a) = ''));",
+      /llamada a lower/,
+    ],
+    [
+      "CREATE TABLE n (a int DEFAULT set_config('search_path', 'x', false));",
+      /llamada a set_config/,
+    ],
+    // Code in a migration could run on the rows it writes next: it goes in the bootstrap.
+    [
+      "CREATE FUNCTION public.lower(varchar) RETURNS text LANGUAGE sql AS $$ SELECT 1 $$;",
+      /no conoce/,
+    ],
+    [
+      "CREATE TRIGGER g BEFORE INSERT ON n FOR EACH ROW EXECUTE FUNCTION app.purge();",
+      /no conoce/,
+    ],
+    ["CREATE POLICY p ON t USING (app.purge());", /no conoce/],
+    // A name with a dot of its own is another table's.
+    ['CREATE TABLE "public.u" (a int);', /no conoce/],
+    ['ALTER TABLE "a b" ADD COLUMN c int;', /no conoce/],
+    ["ALTER TABLE x.y.z ADD COLUMN c int;", /no conoce/],
+    ["REASSIGN OWNED BY a TO b;", /no conoce/],
     // Its triggers may write the rows beside it.
     ["INSERT INTO t (a) VALUES (1);", /INSERT en t, que ya existe/],
     [
@@ -122,12 +173,33 @@ describe("the brake on a migration", () => {
       /DO con una llamada a purge/,
     ],
     ["DO $$ BEGIN ALTER TABLE t DROP COLUMN a; END $$;", /DO con ALTER/],
+    [
+      "DO $$ BEGIN ALTER TABLE t VALIDATE CONSTRAINT c, DROP a; END $$;",
+      /DO con ALTER/,
+    ],
+    ["DO $$ BEGIN REASSIGN OWNED BY a TO b; END $$;", /DO con REASSIGN/],
+    ["DO $$ BEGIN x; END $$;", /DO con «x»/],
+    ["DO $$ BEGIN NULL; checkpoint; END $$;", /DO con «checkpoint»/],
     ["DO LANGUAGE plperl $$ unlink 'x' $$;", /no conoce/],
     ["DO $$ BEGIN 'open END $$;", /DO que no se puede leer/],
   ])("stops: %s", (sql, why) => {
     const found = whys(sql);
     expect(found).toHaveLength(1);
     expect(found[0]).toMatch(why);
+  });
+
+  // Each of these words alone is enough to stop a block that should only read.
+  it.each(
+    "insert update delete truncate merge drop create alter execute perform call copy grant revoke refresh lock set reset do import security comment cluster reindex reassign vacuum analyze notify listen commit rollback discard prepare load nextval setval set_config".split(
+      " ",
+    ),
+  )("stops a DO block and an INSERT that say %s", (w) => {
+    expect(whys(`DO $$ BEGIN IF true THEN ${w} x; END IF; END $$;`)).toEqual([
+      `un bloque DO con ${w.toUpperCase()}`,
+    ]);
+    expect(
+      whys(`CREATE TABLE n (a int); INSERT INTO n SELECT 1 ${w} x;`),
+    ).toEqual(["un INSERT en n que hace algo más"]);
   });
 
   it("names the line, and every reason of a file", () => {
@@ -174,6 +246,69 @@ CREATE OR REPLACE FUNCTION app.inner(a text) RETURNS text LANGUAGE sql AS $$ SEL
     expect(bootstrapFindings(now, was)).toEqual([
       { line: 5, why: "UPDATE en t, y cambió app.inner" },
     ]);
+  });
+
+  it("sees that function through a body's spacing, its comments and its strings", () => {
+    const calls = (by: string, does: string) =>
+      file(
+        "20260101000000",
+        `CREATE OR REPLACE FUNCTION app.outer() RETURNS int LANGUAGE plpgsql AS $$ BEGIN ${by} END $$;
+CREATE OR REPLACE FUNCTION app.inner() RETURNS int LANGUAGE sql AS $$ SELECT ${does} $$;
+SELECT app.outer();`,
+      );
+    for (const by of [
+      "RETURN app /* x */ . -- y\n inner ();",
+      'RETURN "app"."inner"();',
+      "EXECUTE 'SELECT APP.\"inner\" ()';",
+    ]) {
+      expect(bootstrapFindings(calls(by, "2"), calls(by, "1"))).toEqual([
+        {
+          line: expect.any(Number),
+          why: expect.stringMatching(/cambió app\.inner$/),
+        },
+      ]);
+      expect(bootstrapFindings(calls(by, "1"), calls(by, "1"))).toEqual([]);
+    }
+  });
+
+  it("lets its functions, triggers and policies through, in schema app alone", () => {
+    const now = (sql: string) =>
+      bootstrapFindings(file("20260102000000", sql), was);
+    expect(
+      now(
+        "CREATE OR REPLACE FUNCTION app.f() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN DELETE FROM t; END $$; CREATE TRIGGER g BEFORE UPDATE ON t FOR EACH ROW EXECUTE FUNCTION app.f(); CREATE POLICY p ON t USING (app.f());",
+      ),
+    ).toEqual([]);
+    for (const name of ["f", "public.lower", '"app.f"', "pg_catalog.now"])
+      expect(
+        now(
+          `CREATE FUNCTION ${name}() RETURNS int LANGUAGE sql AS $$ SELECT 1 $$;`,
+        ),
+      ).toHaveLength(1);
+  });
+
+  it("takes no table as new: the bootstrap runs again over its rows", () => {
+    expect(
+      bootstrapFindings(
+        file(
+          "20260102000000",
+          "CREATE TABLE n (a int); INSERT INTO n VALUES (1);",
+        ),
+        was,
+      ),
+    ).toEqual([{ line: 3, why: "INSERT en n, que ya existe" }]);
+  });
+
+  it("stops at a body it can't read", () => {
+    expect(
+      bootstrapFindings(
+        file(
+          "20260102000000",
+          "CREATE FUNCTION app.f() RETURNS int LANGUAGE sql AS $$ SELECT 'open $$;",
+        ),
+        was,
+      ),
+    ).toEqual([{ line: 1, why: expect.stringMatching(/no se puede leer/) }]);
   });
 
   it("knows nothing when it can't tell what ran there last", () => {
