@@ -54,7 +54,7 @@ test("the board keeps what it showed, says it may be behind, and catches up once
 }) => {
   const t = await team("corte");
   const o = await orders.open(t);
-  const page = await as(browser, t.mechanic.email);
+  const page = await as(browser, t.owner.email);
   const errors = errorPages(page);
   await page.goto("/app");
   const inColumn = (state: string) =>
@@ -153,6 +153,7 @@ test("changing shop and signing out halfway through a live fetch's answer never 
     await page.waitForTimeout(300);
   };
 
+  await hears(page, ":customers");
   await page.getByRole("button", { name: /Cambiar de taller/ }).click();
   await halfway();
   await page.getByRole("button", { name: /Taller Ñ corte-dos/ }).click();

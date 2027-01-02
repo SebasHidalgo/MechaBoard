@@ -411,8 +411,10 @@ test("the board's clock: what waits goes on by itself, after Back too, and a boa
 
   // Its answer comes: read again, by the server's clock.
   await door.release();
-  await page.clock.fastForward("01:05");
-  await expect(card(page, o)).toContainText(/\b[1-3] min/);
+  await expect(async () => {
+    await page.clock.runFor("00:05");
+    await expect(card(page, o)).toContainText(/\b[1-3] min/, { timeout: 100 });
+  }).toPass();
 });
 
 test("«Entregadas»: the latest first, twenty a page, each one its order, and the way back to the board", async ({

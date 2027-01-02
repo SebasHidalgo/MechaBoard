@@ -1229,6 +1229,7 @@ test("an order moved on one screen moves on the other, on its reception and on t
 
   const lucia = await as(browser, t.reception, PHONE);
   await lucia.goto(order);
+  await hears(lucia, ":customers");
   await lucia.getByRole("button", { name: "Empezar diagnóstico" }).click();
   for (const page of pages)
     await expect(
