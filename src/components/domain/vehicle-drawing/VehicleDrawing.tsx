@@ -1,23 +1,31 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { Component, Suspense, type ComponentType } from "react";
+import { Component, type ComponentType } from "react";
 import { type Drawing, DRAWINGS, type Mark } from "@/lib/damage";
 import { corners } from "./Corners";
 import type { DrawingProps, Pick } from "./picking";
 
+// A file that did not come fails as it is drawn, not as it loads: refused as a live fetch was answered, React left the whole page without its scripts (F3-B).
+const missing = (why: unknown) =>
+  function MissingDrawing(): never {
+    throw why;
+  };
+
 // A vehicle's drawing in step 5 (docs/f2.md, R8): each one is a file of its own, and only the one shown is loaded.
 const DRAWN: Record<Drawing, ComponentType<DrawingProps>> = {
-  car: dynamic(() => import("./views/car").then(corners)),
-  suv: dynamic(() => import("./views/suv").then(corners)),
-  van: dynamic(() => import("./views/van").then(corners)),
-  pickup: dynamic(() => import("./views/pickup").then(corners)),
-  truck: dynamic(() => import("./views/truck").then(corners)),
-  tractor: dynamic(() => import("./views/tractor").then(corners)),
-  bus: dynamic(() => import("./views/bus").then(corners)),
-  motorcycle: dynamic(() => import("./views/motorcycle").then(corners)),
-  quad: dynamic(() => import("./views/quad").then(corners)),
-  other: dynamic(() => import("./views/other").then(corners)),
+  car: dynamic(() => import("./views/car").then(corners, missing)),
+  suv: dynamic(() => import("./views/suv").then(corners, missing)),
+  van: dynamic(() => import("./views/van").then(corners, missing)),
+  pickup: dynamic(() => import("./views/pickup").then(corners, missing)),
+  truck: dynamic(() => import("./views/truck").then(corners, missing)),
+  tractor: dynamic(() => import("./views/tractor").then(corners, missing)),
+  bus: dynamic(() => import("./views/bus").then(corners, missing)),
+  motorcycle: dynamic(() =>
+    import("./views/motorcycle").then(corners, missing),
+  ),
+  quad: dynamic(() => import("./views/quad").then(corners, missing)),
+  other: dynamic(() => import("./views/other").then(corners, missing)),
 };
 
 // A drawing whose file did not come leaves the step standing: its list marks too.
@@ -54,11 +62,8 @@ export function VehicleDrawing({
 }) {
   const Drawn = DRAWN[drawing];
   return (
-    // Its file is waited for here alone: waited by the whole page, one that failed as a live fetch was answered left it dead (F3-B).
-    <Suspense>
-      <Loaded key={drawing} onFailed={onFailed}>
-        <Drawn zones={DRAWINGS[drawing]} marks={marks} pick={pick} />
-      </Loaded>
-    </Suspense>
+    <Loaded key={drawing} onFailed={onFailed}>
+      <Drawn zones={DRAWINGS[drawing]} marks={marks} pick={pick} />
+    </Loaded>
   );
 }

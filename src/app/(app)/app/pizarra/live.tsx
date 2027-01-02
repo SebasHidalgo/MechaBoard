@@ -26,6 +26,15 @@ const MINUTE = 60_000;
 const LOOK = 5_000;
 const BEHIND = 10_000;
 
+// When each board came, by the browser's clock: Back shows one read a while ago.
+const came = new Map<number, number>();
+function cameAt(now: number) {
+  const at = came.get(now) ?? Date.now();
+  came.set(now, at);
+  for (const old of [...came.keys()].slice(0, -20)) came.delete(old);
+  return at;
+}
+
 /** The board's clock, from the server's: how long each card waits goes on by itself, and at `turn` (a date that comes, or the day's end) the board is read again. It says when it may be behind, and keeps asking. */
 export function BoardClock({
   topic,
@@ -53,29 +62,34 @@ export function BoardClock({
   }, [live, topic]);
   useEffect(() => {
     // Counted from here: a phone's own clock may be wrong.
-    const drawn = Date.now();
-    let asked = false;
+    const drawn = cameAt(now);
+    const shown = Date.now();
+    let turned = false;
+    // The first fetch with no answer yet: each answer brings another `now`.
+    let asked: number | null = null;
     const tick = () => {
       const ms = Math.max(0, Date.now() - drawn);
       setPassed({ since: now, ms });
       // Unheard, a board a minute old is read again.
       const old = silent.current !== null && ms >= MINUTE;
-      if (asked || (now + ms < turn && !old)) return;
-      asked = true;
+      if (turned || (now + ms < turn && !old)) return;
+      turned = true;
       live?.refresh();
     };
     const look = () => {
       const at = Date.now();
+      const last = live?.refreshedAt.current ?? 0;
+      if (last > shown) asked ??= last;
       const cut = silent.current !== null && at - silent.current > BEHIND;
-      // Asked for, and not here: its answer draws the board with another `now`.
-      const from = live?.refreshedAt.current ?? 0;
-      const unanswered = from > drawn && at - from > BEHIND;
-      setBehind(cut || unanswered);
-      if (unanswered) live?.refresh();
+      const unanswered = asked !== null && at - asked > BEHIND;
+      // A newer version is the toast's to say: only a reload helps there.
+      setBehind((cut || unanswered) && !live?.stale());
+      if (unanswered && at - last > BEHIND) live?.refresh();
     };
+    tick();
     const every = setInterval(tick, MINUTE);
     const looks = setInterval(look, LOOK);
-    const at = setTimeout(tick, Math.max(0, turn - now));
+    const at = setTimeout(tick, Math.max(0, turn - now - (shown - drawn)));
     // A phone put away stops its timers.
     const back = () => document.visibilityState === "visible" && tick();
     document.addEventListener("visibilitychange", back);
@@ -93,8 +107,9 @@ export function BoardClock({
     <Now value={now + (passed.since === now ? passed.ms : 0)}>
       <div role="status" className="empty:hidden">
         {behind && (
-          <Notice tone="warning" title="La pizarra puede estar atrasada">
-            Se cortó la conexión. Cuando vuelva, la pizarra se pone al día sola.
+          <Notice tone="warning" title="La pizarra puede no estar al día">
+            No hay conexión con el servidor. Cuando vuelva, la pizarra se pone
+            al día sola.
           </Notice>
         )}
       </div>
@@ -128,8 +143,8 @@ type Seen = {
   cards: { at: HTMLElement; top: number }[];
 };
 
-/** The board drawn again under someone: the focus follows its card to its new column, and what they were reading stays where it was. */
-export class BoardKept extends Component<{ children: ReactNode }> {
+/** The board drawn again under someone (`at`, its address): the focus follows its card to its new column, and what they were reading stays where it was. */
+export class BoardKept extends Component<{ at: string; children: ReactNode }> {
   root: HTMLDivElement | null = null;
   getSnapshotBeforeUpdate(): Seen | null {
     if (!this.root) return null;
@@ -153,10 +168,14 @@ export class BoardKept extends Component<{ children: ReactNode }> {
       cards,
     };
   }
-  componentDidUpdate(_: unknown, __: unknown, seen: Seen | null) {
+  componentDidUpdate(was: { at: string }, _: unknown, seen: Seen | null) {
     if (!this.root || !seen) return;
-    // Safari keeps no place by itself when rows come or go above it.
-    if (!CSS.supports("overflow-anchor", "auto")) {
+    // Safari keeps no place by itself when rows come or go above it; at the top, or with a filter of one's own, no browser does.
+    if (
+      !CSS.supports("overflow-anchor", "auto") &&
+      scrollY > 0 &&
+      was.at === this.props.at
+    ) {
       const stays = seen.cards.find((c) => c.at.isConnected);
       const moved = stays && stays.at.getBoundingClientRect().top - stays.top;
       if (moved) scrollBy({ top: moved, behavior: "instant" });

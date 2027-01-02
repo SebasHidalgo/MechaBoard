@@ -57,7 +57,7 @@ export function whenShown(at: Date, now: Date) {
 
 /** A card's date: when it is for, when it was for, or since when a ready one waits. */
 export function dueShown(o: Due & { since: Date }, now: Date) {
-  if (o.state === "listo") return `Lista desde ${whenShown(o.since, now)}`;
+  if (o.state === "listo") return `Listo desde ${whenShown(o.since, now)}`;
   if (!o.promisedAt) return "Sin fecha todavía";
   return `${isLate(o, now) ? "Era para" : "Para"} ${whenShown(o.promisedAt, now)}`;
 }

@@ -301,9 +301,9 @@ test("a press goes where it began, though a toast comes under the finger before 
   await page.mouse.move(x, y);
   await page.mouse.down();
   // What several toasts did on «Entregar»: with no free place left, they moved as the press began.
-  await page.locator("[data-toaster]").evaluate((el, top) => {
-    el.style.top = `${top}px`;
-  }, at.y - 4);
+  await page.addStyleTag({
+    content: `[data-toaster] { top: ${at.y - 4}px !important }`,
+  });
   const over = (await card.boundingBox())!;
   expect(overlaps(over, { x, y, width: 1, height: 1 })).toBe(true);
   await page.mouse.up();

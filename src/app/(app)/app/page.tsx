@@ -68,7 +68,7 @@ export default async function Page({ searchParams }: PageProps<"/app">) {
                 <Link
                   href="/app/recibir"
                   className={buttonVariants({
-                    className: "hidden md:inline-flex",
+                    className: "max-md:hidden",
                   })}
                 >
                   <CarProfile aria-hidden="true" weight="bold" />
