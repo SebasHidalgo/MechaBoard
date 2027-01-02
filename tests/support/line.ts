@@ -5,6 +5,7 @@ import {
   type ServerResponse,
 } from "node:http";
 import type { AddressInfo } from "node:net";
+import { setTimeout } from "node:timers/promises";
 import { isLiveFetch } from "./live";
 
 /** What a live fetch's line does: whole, cut with half of its answer sent, held there, or down before any of it. */
@@ -21,7 +22,6 @@ export async function lineTo(server: string) {
   const at = new URL(server);
   let line: Line = "whole";
   let met = () => {};
-  let answered = 0;
 
   async function pass(req: IncomingMessage, res: ServerResponse) {
     const body = await read(req);
@@ -31,6 +31,9 @@ export async function lineTo(server: string) {
       req.socket.destroy();
       return met();
     }
+    // A page on its way out stays a moment: what it says meanwhile is seen.
+    if (line === "held" && !live && req.method === "POST")
+      await setTimeout(1000);
     const here = `http://${req.headers.host}`;
     const headers = { ...req.headers, host: at.host };
     for (const name of ["origin", "referer"] as const)
@@ -53,19 +56,16 @@ export async function lineTo(server: string) {
     const { location } = answer.headers;
     if (location) answer.headers.location = location.replace(server, here);
     res.writeHead(answer.statusCode!, answer.headers);
-    if (!live || line === "whole") {
-      if (live) res.on("finish", () => (answered += 1));
-      return answer.pipe(res);
-    }
+    if (!live || line === "whole") return answer.pipe(res);
     const whole = await read(answer);
     res.write(whole.subarray(0, whole.length / 2), () => {
       if (line !== "half") return met();
       line = "down";
       // Time for the browser to read that half first.
-      setTimeout(() => {
+      void setTimeout(300).then(() => {
         req.socket.destroy();
         met();
-      }, 300);
+      });
     });
   }
 
@@ -80,7 +80,6 @@ export async function lineTo(server: string) {
       line = to;
       return new Promise<void>((done) => (met = done));
     },
-    answered: () => answered,
     close: () => {
       door.closeAllConnections();
       door.close();
