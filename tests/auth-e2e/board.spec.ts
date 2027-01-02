@@ -333,9 +333,10 @@ test("the four roles see the same board; another shop's order never shows, by an
       const answer = await page.goto(address);
       const sent = await answer!.text();
       for (const o of [theirs, left]) {
-        expect(sent, address).not.toContain(o.id);
-        if (!address.includes(o.plate))
-          expect(sent, address).not.toContain(o.plate);
+        // The page repeats its own address.
+        for (const theirs of [o.id, o.plate, o.name])
+          if (!address.includes(theirs))
+            expect(sent, address).not.toContain(theirs);
       }
     }
     await page.goto("/app/ordenes/entregadas");
