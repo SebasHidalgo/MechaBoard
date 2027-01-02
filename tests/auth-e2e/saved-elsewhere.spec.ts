@@ -711,6 +711,13 @@ for (const how of ["a reload", "a refusal without scripts"] as const)
     await expect(main).toContainText(ana);
     if (scripts) await expect(main).toContainText(`Ahora es de ${beto}`);
     await page.getByRole("button", { name: "Cambiar dueño" }).click();
-    await expect(main).toContainText(`Ahora es de ${beto}`);
+    // The comparison covers the page as it opens.
+    if (scripts) {
+      await expect(pair(page, "Dueño")).toContainText(beto);
+      await expect(pair(page, "Dueño")).toContainText(ana);
+    } else {
+      await expect(page).toHaveURL(/respuesta=/);
+      await expect(main).toContainText(`Ahora es de ${beto}`);
+    }
     expect(await ownerOf(car)).toBe(passedTo);
   });
