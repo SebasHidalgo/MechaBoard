@@ -2,6 +2,7 @@ import type { Browser, Page, WebSocketRoute } from "@playwright/test";
 import pg from "pg";
 import { signIn } from "../support/auth";
 import { arranged, chipOf, type Person } from "../support/damages";
+import { running } from "../support/edit-forms";
 import { hears } from "../support/live";
 import { ordersOf } from "../support/orders";
 import { expect, test } from "../support/test";
@@ -72,6 +73,7 @@ test("a move, a vehicle received, a date, a delivery and a voiding show in anoth
 
   const owner = await as(browser, t.owner);
   await owner.goto(`/app/recepciones/${fresh.reception}/anular`);
+  await running(owner);
   await owner.getByLabel("Por qué la anula").fill("Se recibió por error.");
   await owner.getByRole("button", { name: "Anular recepción" }).click();
   await owner.getByRole("button", { name: "Sí, anular" }).click();
@@ -172,7 +174,8 @@ test("the connection cut: the board says it may be behind, and catches up by its
   });
   await page.goto("/app");
   await hears(page, ":customers");
-  await expect(page.getByText(BEHIND)).toHaveCount(0);
+  // One that took over 10 s to hear has said so, until it looks again 5 s later.
+  await expect(page.getByText(BEHIND)).toHaveCount(0, { timeout: 15_000 });
 
   cut = true;
   for (const ws of open) await ws.close({ code: 1006 });

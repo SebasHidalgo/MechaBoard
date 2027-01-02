@@ -307,6 +307,8 @@ test("a press goes where it began, though a toast comes under the finger before 
   const over = (await card.boundingBox())!;
   expect(overlaps(over, { x, y, width: 1, height: 1 })).toBe(true);
   await page.mouse.up();
+  // Under the pointer it stays, however long the next page takes.
+  await card.hover();
   await expect(page).toHaveURL(/\/app\/clientes\/nuevo$/);
   // Let go, a toast is pressed again as ever.
   await card.getByRole("button", { name: "Cerrar aviso" }).click();

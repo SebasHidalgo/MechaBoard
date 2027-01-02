@@ -2,6 +2,7 @@ import type { Browser, BrowserContext, Page } from "@playwright/test";
 import pg from "pg";
 import { signIn } from "../support/auth";
 import { arranged, chipOf, type Person, type Team } from "../support/damages";
+import { running } from "../support/edit-forms";
 import { fits } from "../support/fits";
 import { withoutLive } from "../support/live";
 import { receiveAsOwner } from "../support/received";
@@ -174,6 +175,7 @@ test("from the reception to the delivery: one step at a time, sent back with its
 
   // Reopened the same day by the owner, to where it was, once confirmed.
   await owner.goto(o.at);
+  await running(owner);
   await does(owner, "Reabrir la entrega").click();
   await owner.getByRole("button", { name: "Sí, reabrir" }).click();
   await expect(title(owner)).toHaveText(`Orden ${o.name} Listo`);
@@ -220,6 +222,7 @@ test("by keyboard: a step taken puts the focus on «Qué sigue», and the same k
   const o = await received(t);
   const page = await as(browser, t.owner);
   await page.goto(o.at);
+  await running(page);
   await does(page, "Empezar diagnóstico").focus();
   await page.keyboard.press("Enter");
   const what = next(page).getByRole("heading", { name: "Qué sigue" });
@@ -376,6 +379,7 @@ test("a vehicle in the shop: Recibir names its order, its customer is not erased
   await expect(
     owner.getByText("Su orden de trabajo se anula con ella"),
   ).toBeVisible();
+  await running(owner);
   await owner.getByLabel("Por qué la anula").fill("Se recibió por error.");
   await owner.getByRole("button", { name: "Anular recepción" }).click();
   await owner.getByRole("button", { name: "Sí, anular" }).click();

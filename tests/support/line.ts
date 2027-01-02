@@ -55,9 +55,18 @@ export async function lineTo(server: string) {
     );
     const { location } = answer.headers;
     if (location) answer.headers.location = location.replace(server, here);
-    res.writeHead(answer.statusCode!, answer.headers);
-    if (!live || line === "whole") return answer.pipe(res);
+    if (!live) {
+      res.writeHead(answer.statusCode!, answer.headers);
+      return answer.pipe(res);
+    }
+    // Chosen once it is all here: one asked for before the line changed never brings what came after.
     const whole = await read(answer);
+    if (line === "down") {
+      req.socket.destroy();
+      return met();
+    }
+    res.writeHead(answer.statusCode!, answer.headers);
+    if (line === "whole") return res.end(whole);
     res.write(whole.subarray(0, whole.length / 2), () => {
       if (line !== "half") return met();
       line = "down";
